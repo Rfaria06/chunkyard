@@ -63,6 +63,8 @@ nor Chunkyard's database.
 The worlds are in the volume `data`, in `servers/<id>`, and their backups in `backups`. To keep them in a folder of your choice, mount that folder at
 `/data` in `compose.yaml` instead. It then belongs to the user 10001, which Chunkyard and the servers run as.
 
+A server that crashes is started again right away. After the third crash within an hour Chunkyard leaves it off and says so.
+
 Servers go on without Chunkyard, also after `docker compose down`. Stop them in Chunkyard first if you want to take
 everything down. After a restart of the computer, Chunkyard starts the servers again that were running before.
 

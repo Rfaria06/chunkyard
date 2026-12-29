@@ -21,6 +21,8 @@ import chunkyard.core.server.port.ServerRuntime.RunEnd;
 final class LiveServer {
 
     private static final int REMEMBERED_LINES = 1000;
+    private static final int CRASHES_IN_A_ROW = 3;
+    private static final Duration ROW = Duration.ofHours(1);
 
     private final Set<ServerWatcher> watchers;
     private final Set<ServerWatcher> consoleWatchers = new LinkedHashSet<>();
@@ -37,6 +39,9 @@ final class LiveServer {
     private boolean wasOnline;
     private boolean crashed;
     private boolean outOfMemory;
+    /** When it ended on its own while people could play, as far as that still counts. */
+    private final Deque<Instant> crashes = new ArrayDeque<>();
+    private boolean keepLog;
 
     /** @param watchers everyone who hears about all servers. The set is shared between them and can change */
     LiveServer(Server server, ServerState state, Set<ServerWatcher> watchers) {
@@ -131,15 +136,18 @@ final class LiveServer {
         return !players.isEmpty();
     }
 
-    /** A new run begins, with an empty log. */
+    /** A new run begins, with an empty log. After a crash the old one stays, because it says what happened. */
     synchronized void started(int maxPlayers) {
         this.maxPlayers = maxPlayers;
         players.clear();
         wasOnline = false;
         crashed = false;
         outOfMemory = false;
-        log.clear();
-        consoleWatchers.forEach(watcher -> watcher.console(List.of()));
+        if (!keepLog) {
+            log.clear();
+            consoleWatchers.forEach(watcher -> watcher.console(List.of()));
+        }
+        keepLog = false;
     }
 
     synchronized void print(Instant at, String printed) {
@@ -180,7 +188,8 @@ final class LiveServer {
         remember(new LogLine(at, Kind.COMMAND, command));
     }
 
-    synchronized ServerState ended(RunEnd end) {
+    /** Becomes {@code PREPARING} if it has to be started again, be it for a restart or after a crash. */
+    synchronized ServerState ended(RunEnd end, Instant at) {
         if (!players.isEmpty() && !log.isEmpty()) {
             server = server.playedAt(log.getLast().at());
         }
@@ -194,12 +203,26 @@ final class LiveServer {
             become(ServerStatus.of(next));
         } else if (expected) {
             become(ServerStatus.of(ServerState.OFF));
+        } else if (wasOnline && !isCrashingAgainAndAgain(at)) {
+            keepLog = true;
+            become(ServerStatus.of(ServerState.PREPARING));
         } else if (end == RunEnd.OUT_OF_MEMORY || outOfMemory) {
             become(ServerStatus.failed(ErrorCode.SERVER_OUT_OF_MEMORY));
         } else {
             become(ServerStatus.failed(ErrorCode.SERVER_CRASHED));
         }
         return status.state();
+    }
+
+    private boolean isCrashingAgainAndAgain(Instant now) {
+        crashes.removeIf(crash -> crash.plus(ROW).isBefore(now));
+        crashes.add(now);
+        if (crashes.size() < CRASHES_IN_A_ROW) {
+            return false;
+        }
+        // Whoever starts it by hand has probably changed something.
+        crashes.clear();
+        return true;
     }
 
     synchronized void failed(ErrorCode problem) {

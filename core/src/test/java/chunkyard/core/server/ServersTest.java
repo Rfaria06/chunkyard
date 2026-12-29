@@ -204,8 +204,37 @@ class ServersTest {
     }
 
     @Test
-    void aCrashIsExplainedAndTheServerCanBeStartedAgain() {
+    void aServerIsStartedAgainAfterACrashUntilThatMakesNoSense() {
         Server server = onlineServer();
+        for (int crash = 1; crash < 3; crash++) {
+            var crashed = run(server);
+            crashed.prints("[12:01:00] [Server thread/ERROR]: Encountered an unexpected exception");
+            crashed.end(RunEnd.FINISHED);
+            await(() -> run(server) != crashed);
+            waitFor(server, ServerState.STARTING);
+            var recorder = new Recorder();
+            view.watch(alex, Optional.of(server.id()), recorder).run();
+            assertThat(recorder.lines).extracting(LogLine::text).contains("Encountered an unexpected exception");
+            run(server).prints(DONE);
+            waitFor(server, ServerState.ONLINE);
+        }
+        assertThat(servers.all().getFirst().wanted()).isTrue();
+        run(server).end(RunEnd.OUT_OF_MEMORY);
+        waitForProblem(server, ErrorCode.SERVER_OUT_OF_MEMORY);
+
+        control.start(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+        var crashed = run(server);
+        crashed.end(RunEnd.FAILED);
+        await(() -> run(server) != crashed);
+    }
+
+    @Test
+    void aServerThatCannotEvenStartIsExplained() {
+        Server server = createServer("One");
+        waitFor(server, ServerState.STARTING);
         run(server).prints("[12:01:00] [Server thread/ERROR]: Encountered an unexpected exception");
         run(server).end(RunEnd.FINISHED);
         waitForProblem(server, ErrorCode.SERVER_CRASHED);

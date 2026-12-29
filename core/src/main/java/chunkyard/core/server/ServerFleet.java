@@ -337,12 +337,12 @@ public final class ServerFleet {
         read(live);
     }
 
-    /** Reads what the server prints until it has ended, and starts it again if it was only stopped for a restart. */
+    /** Reads what the server prints until it has ended, and starts it again after a restart or a crash. */
     private void read(LiveServer live) throws InterruptedException {
         while (true) {
             RunEnd end = runtime.follow(live.server().id(), (at, printed) -> print(live, at, printed));
             Optional<Instant> lastPlayed = live.server().lastPlayed();
-            ServerState state = live.ended(end);
+            ServerState state = live.ended(end, clock.instant());
             rememberLastPlayed(live, lastPlayed);
             if (state == ServerState.OFF && live.server().wanted()) {
                 want(live, false);

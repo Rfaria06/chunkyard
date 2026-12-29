@@ -124,10 +124,15 @@ class MinecraftServersTest {
         button(page, "Start").click();
         waitForState(page, "Online");
         assertThat(log).not().containsText("All dimensions are saved");
+        for (int crash = 1; crash < 3; crash++) {
+            type(page, "crash");
+            assertThat(log.getByText("Done (0.123s)!")).hasCount(crash + 1,
+                    new LocatorAssertions.HasCountOptions().setTimeout(PATIENCE));
+        }
         type(page, "crash");
         waitForState(page, "Needs you");
         link(page, "Overview").click();
-        assertThat(page.getByText("The server stopped on its own.")).isVisible();
+        assertThat(page.getByText("The server stopped on its own and could not stay online.")).isVisible();
         button(page, "Try again").click();
         waitForState(page, "Online");
 

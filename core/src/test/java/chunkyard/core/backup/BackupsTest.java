@@ -167,17 +167,20 @@ class BackupsTest {
     @Test
     void aServerThatCrashesDuringItsBackupIsSavedAsItEnded() {
         ServerId server = onlineServer();
+        var crashed = runtime.runs.get(server);
         folders.write(server, "world/level.dat", "before");
         folders.beforeOpening = path -> {
             folders.beforeOpening = other -> {
             };
             folders.write(server, "world/level.dat", "saved at the end");
-            runtime.runs.get(server).end(RunEnd.FAILED);
-            await(() -> state(server) == ServerState.FAILED);
+            crashed.end(RunEnd.FAILED);
+            await(() -> state(server) == ServerState.PREPARING);
         };
 
         assertThat(unzip(server, backUp(server))).containsEntry("world/level.dat", "saved at the end");
-        assertThat(typed(server)).doesNotContain("save-on");
+        assertThat(crashed.typed).doesNotContain("save-on");
+        // It is only started again once nobody reads its files anymore.
+        await(() -> state(server) == ServerState.STARTING);
     }
 
     @Test
