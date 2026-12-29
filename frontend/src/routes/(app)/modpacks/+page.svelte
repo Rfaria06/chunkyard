@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, ask, type ModpackOffer } from '#lib/api/client.ts';
+	import { api, ask, type ModpackOffer, type Source } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import ModpackPicture from '#lib/modpacks/ModpackPicture.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -19,6 +19,7 @@
 
 	let words = $state('');
 	let topic = $state<Topic>('ALL');
+	let source = $state<Source>('MODRINTH');
 	let offers = $derived<ModpackOffer[]>(data.popular);
 	let hasMore = $derived(data.popular.length === page);
 	let problem = $state('');
@@ -27,14 +28,14 @@
 
 	async function look(skip = 0) {
 		clearTimeout(pause);
-		const wanted = { topic, words: words.trim() };
+		const wanted = { source, topic, words: words.trim() };
 		problem = '';
 		busy = true;
 		try {
 			const query = { ...wanted, skip };
 			const found = await ask(api.GET('/api/v1/catalog/modpacks', { params: { query } }));
 			// Somebody may have typed on or chosen something else meanwhile.
-			if (wanted.words === words.trim() && wanted.topic === topic) {
+			if (wanted.words === words.trim() && wanted.topic === topic && wanted.source === source) {
 				offers = skip ? [...offers, ...found] : found;
 				hasMore = found.length === page;
 				busy = false;
@@ -52,6 +53,11 @@
 
 	function choose(value: string) {
 		topic = value as Topic;
+		look();
+	}
+
+	function chooseSource(value: string) {
+		source = value as Source;
 		look();
 	}
 
@@ -75,6 +81,14 @@
 				spellcheck="false"
 			/>
 		</div>
+		{#if data.sources.length > 1}
+			<Choice
+				label={t.modpacks.source}
+				choices={data.sources.map((value) => ({ value, name: t.modpacks.sources[value] }))}
+				value={source}
+				onchange={chooseSource}
+			/>
+		{/if}
 		<Choice label={t.modpacks.topic} choices={topics} value={topic} onchange={choose} />
 	</div>
 	{#if problem}<p class="problem" role="alert">{problem}</p>{/if}

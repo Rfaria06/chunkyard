@@ -54,12 +54,18 @@ public final class FakeCatalog implements ModCatalog {
     }
 
     @Override
+    public Source source() {
+        return Source.MODRINTH;
+    }
+
+    @Override
     public List<Offer> search(Target target, String words, int skip) {
         requireOnline();
         return newest.values().stream()
                 .filter(release -> release.project().contains(words))
                 .skip(skip)
-                .map(release -> new Offer(release.project(), release.name(), "", release.friends(), 1, release.page()))
+                .map(release -> new Offer(release.project(), release.name(), "", Optional.of(release.friends()), 1,
+                        release.page()))
                 .toList();
     }
 

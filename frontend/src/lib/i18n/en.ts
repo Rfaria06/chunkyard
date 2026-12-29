@@ -131,6 +131,8 @@ export const en = {
 		text: 'Chunkyard installs it, updates it and tells friends what to download.',
 		search: 'Search',
 		searchExample: 'Name, or something like magic or factories',
+		source: 'Where to look',
+		sources: { MODRINTH: 'Modrinth', CURSEFORGE: 'CurseForge' },
 		topic: 'What it is about',
 		topics: {
 			ALL: 'All',
@@ -169,7 +171,6 @@ export const en = {
 			count === 1
 				? 'One file has to come from you, because its author wants that you download it yourself:'
 				: `${count} files have to come from you, because their authors want that you download them yourself:`,
-		bring: 'Choose the files you downloaded',
 		updating: {
 			title: (name: string, number: string) => `Update ${name} to ${number}?`,
 			text: 'The server is backed up, gets everything it needs and starts again. If it does not start, it goes back on its own.',
@@ -600,7 +601,7 @@ export const en = {
 			`Needed by ${list(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names)}`,
 		updateReady: 'Update ready',
 		current: 'Up to date',
-		unknown: 'Not on Modrinth, so without updates',
+		unknown: 'From a file, so without updates',
 		packed: 'Part of the modpack',
 		turnedOff: 'Turned off',
 		outdated: (version: string) => `Waits for a version for ${version}`,
@@ -651,6 +652,15 @@ export const en = {
 			text: 'Everything it added disappears from the world, such as its blocks and items. The server is backed up first.',
 			keep: 'Keep it',
 			remove: 'Remove'
+		},
+		byHand: {
+			title: (name: string) => `Get ${name} yourself`,
+			text: (count: number) =>
+				count === 1
+					? 'The author of this file wants that you download it yourself. Get it, and bring it here:'
+					: 'The authors of these files want that you download them yourself. Get them, and bring them here:',
+			choose: 'Choose what you downloaded',
+			later: 'Not now'
 		},
 		conflict: {
 			title: (name: string) => `${name} does not fit`,
@@ -939,6 +949,10 @@ export const en = {
 			`This server plays ${name}. You need exactly version ${number}.`,
 		modpackAdded: (names: string[]) =>
 			`Someone has added ${list(names)}, which is in the file as well.`,
+		onTheirOwn: 'These are not in the pack. Get them, and put them into its folder “mods”:',
+		without: (names: string[]) =>
+			`Turn off ${list(names)} in the pack, because the server does not have ${names.length === 1 ? 'it' : 'them'}.`,
+		onCurseForge: 'Look at it on CurseForge',
 		howTo: 'How to',
 		packSteps: [
 			'Get the Modrinth App, or use another launcher that opens .mrpack files, such as Prism.',
@@ -946,6 +960,12 @@ export const en = {
 			'Press play.'
 		],
 		modrinthApp: 'Get the Modrinth App',
+		curseForgeSteps: [
+			'Get the CurseForge App.',
+			'Press “Get the pack”, and let your browser open the app. It downloads the game and all mods.',
+			'Press play.'
+		],
+		curseForgeApp: 'Get the CurseForge App',
 		extras: 'Get a bit more',
 		extrasText: (names: string[]) =>
 			`This is up to you. With the pack for your launcher, you also have ${list(names)}.`,
@@ -1081,6 +1101,30 @@ export const en = {
 		kept: 'How long they are kept',
 		keptText:
 			'The last 12, then one a day for a week and one a week for a month. Backups you name stay forever.',
+		sources: 'Mods and modpacks',
+		withoutSetup: 'Works without setup.',
+		connected: 'Connected',
+		keyMissing: 'Needs a key of your own, which is free.',
+		keyStored: 'Your key is stored safely and never shown again.',
+		connect: 'Connect',
+		replaceKey: 'Replace key',
+		disconnect: 'Disconnect',
+		connecting: {
+			title: 'Connect CurseForge',
+			text: 'CurseForge only answers with a key, and does not allow to share one. So you need your own:',
+			steps: [
+				'Sign in to the console of CurseForge, and give your organisation any name.',
+				'Open “API keys” and copy the key.'
+			],
+			console: 'Open the console of CurseForge',
+			key: 'Your key',
+			later: 'Not now'
+		},
+		disconnecting: {
+			title: 'Disconnect CurseForge?',
+			text: 'Chunkyard forgets your key. What you have installed from there stays, but gets no updates anymore.',
+			stay: 'Stay connected'
+		},
 		about: 'This Chunkyard',
 		version: (version: string) => `Version ${version}`,
 		versionText: 'Your servers stay online while Chunkyard updates.',

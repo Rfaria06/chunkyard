@@ -1,6 +1,7 @@
 package chunkyard.core.mod;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import chunkyard.core.mod.port.JarReader.Label;
@@ -47,6 +48,22 @@ public record Mod(String file, String name, String number, Friends friends, bool
 
     Mod modified(Instant modified) {
         return new Mod(file, name, number, friends, on, outdated, chosen, packed, sha1, size, modified, release);
+    }
+
+    /** As its file says, and not the catalog. */
+    Mod described(Label label) {
+        return new Mod(file, label.name(), label.number(), label.friends(), on, outdated, chosen, packed, sha1, size,
+                modified, release);
+    }
+
+    /** @param names what some of the projects that it needs are called somewhere else. Empty if nobody knows them there */
+    Mod needing(Map<String, String> names) {
+        return new Mod(file, name, number, friends, on, outdated, chosen, packed, sha1, size, modified,
+                release.map(one -> new Release(one.project(), one.id(), one.name(), one.number(), one.maturity(),
+                        one.published(), one.friends(),
+                        one.needs().stream().map(need -> names.getOrDefault(need, need)).filter(need -> !need.isEmpty())
+                                .toList(),
+                        one.conflicts(), one.page(), one.jar())));
     }
 
     Mod known(Release release) {

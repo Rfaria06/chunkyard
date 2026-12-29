@@ -65,8 +65,8 @@ class StandInModpacks implements ModpackCatalog {
                 .filter(offer -> offer.project().contains(words)).toList();
     }
 
-    private static ModpackOffer offer(String project, String name, int mods) {
-        return new ModpackOffer(Source.MODRINTH, project, name, "About " + project, Optional.of("26.4"),
+    private ModpackOffer offer(String project, String name, int mods) {
+        return new ModpackOffer(source(), project, name, "About " + project, Optional.of("26.4"),
                 OptionalInt.of(mods), 1234, page(project));
     }
 
@@ -82,7 +82,7 @@ class StandInModpacks implements ModpackCatalog {
 
     private ModpackRelease release(String project, int number) {
         byte[] file = file(project, number);
-        return new ModpackRelease(Source.MODRINTH, project, project + "-" + number, "1." + number, Maturity.RELEASE,
+        return new ModpackRelease(source(), project, project + "-" + number, "1." + number, Maturity.RELEASE,
                 FIRST.plus(Duration.ofDays(number)), "26.4", ServerKind.NEOFORGE, page(project) + "/" + number,
                 project + " " + number, StandInCatalog.checksum("SHA-1", file), file.length);
     }

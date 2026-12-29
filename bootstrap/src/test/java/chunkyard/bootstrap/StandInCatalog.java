@@ -28,6 +28,7 @@ import chunkyard.core.mod.Maturity;
 import chunkyard.core.mod.Offer;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Release.Jar;
+import chunkyard.core.mod.Source;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.ServerKind;
 import io.quarkus.test.Mock;
@@ -94,11 +95,16 @@ class StandInCatalog implements ModCatalog {
     }
 
     @Override
+    public Source source() {
+        return Source.MODRINTH;
+    }
+
+    @Override
     public List<Offer> search(Target target, String words, int skip) {
         return NEWEST.stream()
                 .filter(release -> release.project().contains(words))
                 .map(release -> new Offer(release.project(), release.name(), "About " + release.project(),
-                        release.friends(), 1234, release.page()))
+                        Optional.of(release.friends()), 1234, release.page()))
                 .toList();
     }
 

@@ -26,7 +26,6 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.mod.ModpackContent.Item;
 import chunkyard.core.mod.ModpackMove.NewFile;
 import chunkyard.core.mod.port.JarReader.Label;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 import chunkyard.core.mod.port.ModpackCatalog;
 import chunkyard.core.server.CheckedDownload;
@@ -63,13 +62,13 @@ public final class ModpackInstaller {
             "simulation-distance", "spawn-animals", "spawn-monsters", "spawn-npcs", "spawn-protection", "view-distance");
 
     private final ModpackCatalogs catalogs;
-    private final ModCatalog mods;
+    private final ModCatalogs mods;
     private final ModShelf shelf;
     private final ServerPrograms programs;
     private final ServerFolders folders;
     private final WorldShelf worlds;
 
-    public ModpackInstaller(ModpackCatalogs catalogs, ModCatalog mods, ModShelf shelf, ServerPrograms programs,
+    public ModpackInstaller(ModpackCatalogs catalogs, ModCatalogs mods, ModShelf shelf, ServerPrograms programs,
             ServerFolders folders, WorldShelf worlds) {
         this.catalogs = catalogs;
         this.mods = mods;

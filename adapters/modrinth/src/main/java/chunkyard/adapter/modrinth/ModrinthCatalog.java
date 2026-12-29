@@ -31,6 +31,7 @@ import chunkyard.core.mod.Maturity;
 import chunkyard.core.mod.Offer;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Release.Jar;
+import chunkyard.core.mod.Source;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.ServerKind;
 import chunkyard.internet.Memory;
@@ -83,6 +84,11 @@ class ModrinthCatalog implements ModCatalog {
     }
 
     @Override
+    public Source source() {
+        return Source.MODRINTH;
+    }
+
+    @Override
     public List<Offer> search(Target target, String words, int skip) {
         List<List<String>> filters = new ArrayList<>();
         filters.add(List.of("versions:" + target.version()));
@@ -101,7 +107,7 @@ class ModrinthCatalog implements ModCatalog {
                     Project project = Project.of(hit.required("project_id").asString(), hit);
                     projects.put(project.id(), Optional.of(project));
                     return new Offer(project.id(), project.name(), hit.required("description").asString(),
-                            friends(target.kind(), environments(hit.path("environment")), project),
+                            Optional.of(friends(target.kind(), environments(hit.path("environment")), project)),
                             hit.required("downloads").asLong(), PAGES + project.id());
                 })
                 .toList());

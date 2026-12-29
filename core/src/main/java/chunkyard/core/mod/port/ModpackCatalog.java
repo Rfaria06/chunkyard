@@ -11,7 +11,10 @@ import chunkyard.core.mod.ModpackRelease;
 import chunkyard.core.mod.Source;
 import chunkyard.core.mod.Topic;
 
-/** Where modpacks come from, one for each source. Every method can throw {@code MODS_UNREACHABLE}. */
+/**
+ * Where modpacks come from, one for each source. Every method can throw {@code MODS_UNREACHABLE}, and
+ * {@code SOURCE_NOT_CONNECTED} or {@code SOURCE_KEY_WRONG} if it only answers with a key.
+ */
 public interface ModpackCatalog {
 
     Source source();

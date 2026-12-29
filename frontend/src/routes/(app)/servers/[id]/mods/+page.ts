@@ -9,10 +9,19 @@ export const load: PageLoad = async ({ params, parent, depends }) => {
 		redirect(307, `/servers/${params.id}`);
 	}
 	const path = { params: { path: { id: params.id } } };
-	const modpack = await api.GET('/api/v1/servers/{id}/modpack', path);
+	const [modpack, sources] = await Promise.all([
+		api.GET('/api/v1/servers/{id}/modpack', path),
+		show(api.GET('/api/v1/mod-sources'))
+	]);
 	return {
 		// There is none if somebody has chosen the mods one by one.
 		modpack: modpack.data,
+		// CurseForge has no plugins that Chunkyard could tell apart.
+		sources: sources
+			.filter(
+				({ source, connected }) => connected && (source === 'MODRINTH' || server.kind !== 'PAPER')
+			)
+			.map(({ source }) => source),
 		// Asked again if the layout went on without them, because then the answer says why.
 		list: mods ?? (await show(api.GET('/api/v1/servers/{id}/mods', path)))
 	};

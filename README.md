@@ -13,7 +13,8 @@ what something needs, and looks for updates. It backs up the server before a cha
 does not start with it. Friends get all the mods they need in one file.
 
 Or pick a ready-made modpack. Chunkyard installs it with everything it needs, leaves out what only works in the game of a
-player, updates it as one piece, and tells your friends exactly which version to get.
+player, updates it as one piece, and tells your friends exactly which version to get. With a key of your own, mods and
+modpacks can also come from [CurseForge](https://www.curseforge.com).
 
 When there is a new Minecraft, Chunkyard finds out whether the server and all of its mods are ready for it, and tells you as
 soon as they are. One click then moves everything together, the right Java included. If the server does not start, it goes

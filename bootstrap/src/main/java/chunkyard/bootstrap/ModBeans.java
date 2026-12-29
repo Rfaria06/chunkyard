@@ -14,6 +14,8 @@ import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
 import chunkyard.core.mod.ManageModpacks;
 import chunkyard.core.mod.ManageMods;
+import chunkyard.core.mod.ManageSources;
+import chunkyard.core.mod.ModCatalogs;
 import chunkyard.core.mod.ModChanges;
 import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
@@ -23,9 +25,11 @@ import chunkyard.core.mod.ModpackInstaller;
 import chunkyard.core.mod.ModpackNews;
 import chunkyard.core.mod.OpenPack;
 import chunkyard.core.mod.port.JarReader;
+import chunkyard.core.mod.port.KeyCheck;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModpackCatalog;
 import chunkyard.core.mod.port.PackFormat;
+import chunkyard.core.mod.port.SourceKeys;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
@@ -51,11 +55,23 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ModShelf modShelf(ServerFolders folders, ModCatalog catalog, JarReader jars) {
+    ModShelf modShelf(ServerFolders folders, ModCatalogs catalog, JarReader jars) {
         return new ModShelf(folders, catalog, jars);
     }
 
     /** Every adapter says itself which place it is for. */
+    @Produces
+    @Singleton
+    ModCatalogs modCatalogs(@Any Instance<ModCatalog> catalogs) {
+        return new ModCatalogs(catalogs.stream().toList());
+    }
+
+    @Produces
+    @Singleton
+    ManageSources manageSources(SourceKeys keys, @Any Instance<KeyCheck> checks) {
+        return new ManageSources(keys, checks.stream().toList());
+    }
+
     @Produces
     @Singleton
     ModpackCatalogs modpackCatalogs(@Any Instance<ModpackCatalog> catalogs) {
@@ -64,7 +80,7 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ModpackInstaller modpackInstaller(ModpackCatalogs catalogs, ModCatalog mods, ModShelf shelf, ServerPrograms programs,
+    ModpackInstaller modpackInstaller(ModpackCatalogs catalogs, ModCatalogs mods, ModShelf shelf, ServerPrograms programs,
             ServerFolders folders, WorldShelf worlds) {
         return new ModpackInstaller(catalogs, mods, shelf, programs, folders, worlds);
     }
@@ -86,7 +102,7 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ModChanges modChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders,
+    ModChanges modChanges(ModShelf shelf, ModCatalogs catalog, ServerPrograms programs, ServerFolders folders,
             SafetyNet net, WorldShelf worlds, ServerProperties properties, ModpackInstaller installer) {
         return new ModChanges(shelf, catalog, programs, folders, net, worlds, new SettingMove(properties, worlds), installer,
                 clock);
@@ -94,14 +110,14 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ModUpdates modUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalog catalog, ServerPrograms programs,
+    ModUpdates modUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs,
             ModpackNews modpacks) {
         return new ModUpdates(fleet, jobs, shelf, catalog, programs, modpacks, clock);
     }
 
     @Produces
     @Singleton
-    ManageMods manageMods(ServerFleet fleet, ModShelf shelf, ModCatalog catalog, ServerPrograms programs) {
+    ManageMods manageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs) {
         return new ManageMods(fleet, shelf, catalog, programs);
     }
 

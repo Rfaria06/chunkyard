@@ -25,7 +25,6 @@ import chunkyard.core.job.JobResult;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.JobRunner.Progress;
 import chunkyard.core.job.port.Jobs;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerFleet;
@@ -44,12 +43,12 @@ public final class ModUpdates implements OtherTasks {
     private final ServerFleet fleet;
     private final Jobs jobs;
     private final ModShelf shelf;
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
     private final ServerPrograms programs;
     private final ModpackNews modpacks;
     private final InstantSource clock;
 
-    public ModUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalog catalog, ServerPrograms programs,
+    public ModUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs,
             ModpackNews modpacks, InstantSource clock) {
         this.fleet = fleet;
         this.jobs = jobs;
@@ -75,7 +74,7 @@ public final class ModUpdates implements OtherTasks {
         Map<String, Release> newer = releases.isEmpty() ? new HashMap<>()
                 : new HashMap<>(catalog.fitting(Target.of(server), releases));
         releases.forEach(now -> newer.computeIfPresent(now.project(),
-                (_, newest) -> newest.published().isAfter(now.published()) ? newest : null));
+                (_, newest) -> newest.isAfter(now) ? newest : null));
         progress.reached(70);
         shelf.found(server, new Updates(Optional.of(clock.instant()), newer, newerBuild(server)));
         return JobResult.found(count(server) + (modpacks.newer(server.id()).isPresent() ? 1 : 0));
@@ -111,7 +110,7 @@ public final class ModUpdates implements OtherTasks {
             Optional<ServerId> id = Optional.of(server.id());
             Optional<Job> last = jobs.lastEnded(JobKind.LOOK_FOR_UPDATES, id);
             // Nothing is known anymore after the server got another version of Minecraft or of its modpack.
-            boolean known = shelf.updates(server).lookedAt().isPresent()
+            boolean known = shelf.updates(server).lookedAt().isPresent() && shelf.remembersUpdates(server)
                     && (shelf.modpack(server.id()).isEmpty() || modpacks.isKnown(server.id()));
             Instant next = last.filter(job -> known || job.end().orElseThrow().outcome() == Outcome.FAILED)
                     .map(job -> job.startedAt().plus(

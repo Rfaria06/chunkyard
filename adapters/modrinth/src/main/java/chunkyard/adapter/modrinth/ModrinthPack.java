@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -19,7 +20,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import chunkyard.core.mod.Pack;
 import chunkyard.core.mod.Pack.Base;
 import chunkyard.core.mod.Pack.Part;
+import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Release.Jar;
+import chunkyard.core.mod.Source;
 import chunkyard.core.mod.port.PackFormat;
 import chunkyard.core.server.ServerKind;
 import tools.jackson.databind.JsonNode;
@@ -55,8 +58,9 @@ class ModrinthPack implements PackFormat {
             files.addAll(copy(pack.modpack().get(), zip));
         }
         for (Part part : pack.parts()) {
-            if (part.mod().release().isPresent()) {
-                files.add(describe(part, part.mod().release().get().jar()));
+            Optional<Release> known = part.mod().release().filter(release -> release.source() == Source.MODRINTH);
+            if (known.isPresent()) {
+                files.add(describe(part, known.get().jar()));
             } else {
                 zip.putNextEntry(new ZipEntry(EXTRAS + "mods/" + part.mod().file()));
                 try (InputStream content = part.content().get()) {

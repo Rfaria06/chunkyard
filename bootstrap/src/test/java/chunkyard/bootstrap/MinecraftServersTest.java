@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +22,8 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import jakarta.inject.Inject;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +71,9 @@ class MinecraftServersTest {
 
     @Inject
     StandInModpacks modpacks;
+
+    @Inject
+    DataSource database;
 
     private Visitor visitor;
 
@@ -621,14 +628,83 @@ class MinecraftServersTest {
         button(page, "Create and get the files").click();
 
         assertThat(link(page, "maps-1.1.jar")).hasAttribute("href", "https://example.com/maps");
-        page.locator("#modpack-files").setInputFiles(
+        Locator files = page.getByLabel("Choose what you downloaded");
+        files.setInputFiles(
                 new FilePayload("maps-1.1.jar", "application/java-archive", StandInCatalog.jar("glass", 1)));
         assertThat(page.getByText("The modpack does not need this file")).isVisible();
-        page.locator("#modpack-files").setInputFiles(
+        files.setInputFiles(
                 new FilePayload("maps (1).jar", "application/java-archive", StandInCatalog.jar("maps", 1)));
         button(page, "Start now").click();
         waitForState(page, "Online");
         assertThat(row(page, "Maps")).containsText("Part of the modpack");
+    }
+
+    @Test
+    void curseForgeIsThereForWhoeverHasAKey() throws Exception {
+        modpacks.reset();
+        Page page = visitor.signIn("alex", "/settings");
+        assertThat(page.getByText("Needs a key of your own, which is free.")).isVisible();
+        button(page, "Connect").click();
+        page.getByLabel("Your key").fill("a wrong one");
+        button(page, "Connect").last().click();
+        assertThat(page.getByText("CurseForge does not accept this key.")).isVisible();
+        page.getByLabel("Your key").fill(StandInCurseForge.KEY);
+        button(page, "Connect").last().click();
+        assertThat(page.getByText("Your key is stored safely and never shown again.")).isVisible();
+        assertThat(page.request().get("/api/v1/mod-sources").text()).doesNotContain(StandInCurseForge.KEY);
+        try (Connection connection = database.getConnection();
+                ResultSet stored = connection.createStatement()
+                        .executeQuery("select value from setting where name = 'curseforge-key'")) {
+            assertThat(stored.next()).isTrue();
+            assertThat(stored.getString(1)).isNotEmpty().doesNotContain(StandInCurseForge.KEY);
+        }
+
+        APIResponse created = page.request().post("/api/v1/servers", RequestOptions.create().setData(Map.of(
+                "name", "Lakeview", "kind", "FABRIC", "version", "26.4", "start", false, "licenceAccepted", true)));
+        page.navigate("/servers/" + created.text().replaceAll(".*?\"id\":\"([^\"]+)\".*", "$1") + "/mods");
+        page.getByText("CurseForge", new Page.GetByTextOptions().setExact(true)).click();
+        Locator lanterns = page.getByRole(AriaRole.LISTITEM)
+                .filter(new Locator.FilterOptions().setHasText("About lanterns"));
+        lanterns.getByRole(AriaRole.BUTTON).click();
+        assertThat(page.getByText("Get Lanterns yourself")).isVisible();
+        assertThat(link(page, "fireflies-1.1.jar")).hasAttribute("href", "https://example.com/fireflies");
+        Locator files = page.getByLabel("Choose what you downloaded");
+        files.setInputFiles(new FilePayload("a.jar", "application/java-archive", StandInCatalog.jar("glass", 1)));
+        assertThat(page.getByText("This is another file.")).isVisible();
+        files.setInputFiles(new FilePayload("b.jar", "application/java-archive", StandInCatalog.jar("fireflies", 1)));
+        assertThat(row(page, "My lanterns")).isVisible();
+        assertThat(row(page, "My fireflies")).containsText("Needed by My lanterns");
+        button(page, "Start now").click();
+        waitForState(page, "Online");
+        String joinPage = page.request().get("/api/v1/servers").text().replaceAll(".*\"joinPage\":\"([^\"]+)\".*", "$1");
+        try (Visitor friend = new Visitor(app)) {
+            friend.page().navigate(joinPage);
+            assertThat(link(friend.page(), "My fireflies"))
+                    .hasAttribute("href", "https://www.curseforge.com/projects/200");
+            Download pack = friend.page().waitForDownload(() -> link(friend.page(), "Get the pack").click());
+            try (ZipFile zip = new ZipFile(pack.path().toFile())) {
+                assertThat(zip.stream().map(ZipEntry::getName)).contains("client-overrides/mods/lanterns-1.1.jar")
+                        .doesNotContain("client-overrides/mods/fireflies-1.1.jar");
+            }
+        }
+
+        page.navigate("/modpacks");
+        page.getByText("CurseForge", new Page.GetByTextOptions().setExact(true)).click();
+        assertThat(page.getByRole(AriaRole.ARTICLE)).hasCount(1);
+        link(page, "Use this pack").click();
+        createServer(page, "Cloudhome");
+        page.navigate(link(page, "Open join page").getAttribute("href"));
+        assertThat(link(page, "Get the pack")).hasAttribute("href",
+                "curseforge://install?addonId=skyforge&fileId=skyforge-1");
+        assertThat(page.getByText("This server plays Skyforge. You need exactly version 1.1.")).isVisible();
+
+        page.navigate("/settings");
+        button(page, "Disconnect").first().click();
+        button(page, "Disconnect").last().click();
+        assertThat(page.getByText("Needs a key of your own, which is free.")).isVisible();
+        page.navigate("/modpacks");
+        assertThat(heading(page, "Pick a modpack")).isVisible();
+        assertThat(page.getByText("CurseForge", new Page.GetByTextOptions().setExact(true))).hasCount(0);
     }
 
     @Test
@@ -713,6 +789,8 @@ class MinecraftServersTest {
             assertThat(robin.request().post("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/upgrades/undo").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/modpack/update").text()).contains("admin_only");
+            assertThat(robin.request().get("/api/v1/mod-sources").text()).contains("admin_only");
+            assertThat(robin.request().delete("/api/v1/mod-sources/CURSEFORGE/key").text()).contains("admin_only");
             for (String path : List.of("", "/MODRINTH/skyforge", "/MODRINTH/skyforge/picture")) {
                 assertThat(robin.request().get("/api/v1/catalog/modpacks" + path).text()).contains("admin_only");
             }

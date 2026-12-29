@@ -10,6 +10,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { plain } from '#lib/mods/news.ts';
+	import BringFiles from '#lib/mods/BringFiles.svelte';
 	import { sizeOf } from '#lib/size.ts';
 	import { moment } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -34,7 +35,6 @@
 	let updating: Dialog;
 	let undoing: Dialog;
 	let newsDialog: Dialog;
-	let files = $state<HTMLInputElement>();
 
 	/** The files that only a person can download, for the server itself or for its update. */
 	const missing = $derived(modpack.missing.length ? modpack.missing : (check?.missing ?? []));
@@ -91,10 +91,10 @@
 
 	const start = () => run(() => ask(api.POST('/api/v1/servers/{id}/start', path)));
 
-	const bring = (chosen: FileList | null | undefined) =>
+	const bring = (chosen: File[]) =>
 		run(async () => {
 			try {
-				for (const file of chosen ?? []) {
+				for (const file of chosen) {
 					percent = 0;
 					await upload(
 						`/api/v1/servers/${server.id}/modpack/files?name=${encodeURIComponent(file.name)}`,
@@ -106,7 +106,6 @@
 				if (check) check = await ask(api.GET('/api/v1/servers/{id}/modpack/update', path));
 			} finally {
 				percent = undefined;
-				if (files) files.value = '';
 			}
 		});
 </script>
@@ -174,30 +173,7 @@
 	{#if missing.length || percent !== undefined}
 		<div class="missing">
 			<p>{words.missing(missing.length)}</p>
-			<ol>
-				{#each missing as { file, page } (file)}
-					<li>
-						{#if page}
-							<a href={page} target="_blank" rel="noreferrer">{file}</a>
-						{:else}{file}{/if}
-					</li>
-				{/each}
-			</ol>
-			<input
-				bind:this={files}
-				type="file"
-				id="modpack-files"
-				multiple
-				disabled={busy}
-				onchange={() => bring(files?.files)}
-			/>
-			<label for="modpack-files">
-				{#if percent === undefined}
-					{words.bring}
-				{:else}
-					{t.mods.uploading} <span class="mono">{t.server.steps.percent(percent)}</span>
-				{/if}
-			</label>
+			<BringFiles files={missing} {percent} disabled={busy} onchoose={bring} />
 		</div>
 	{:else if !modpack.installed && (now === 'OFF' || now === 'FAILED')}
 		<Button main disabled={busy} onclick={start}>{t.mods.start}</Button>
@@ -289,8 +265,7 @@
 		color: var(--warning);
 	}
 
-	ul,
-	ol {
+	ul {
 		margin: 0;
 		padding-left: 18px;
 	}
@@ -309,34 +284,6 @@
 		gap: 10px;
 		padding-top: 14px;
 		border-top: 1px solid var(--line);
-	}
-
-	.missing li {
-		padding: 3px 0;
-		overflow-wrap: anywhere;
-	}
-
-	input {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		opacity: 0;
-	}
-
-	label {
-		align-self: flex-start;
-		padding: 8px 14px;
-		border: 1px solid #333;
-		border-radius: 9px;
-		background: linear-gradient(#262626, #1f1f1f);
-		font-size: 13px;
-		font-weight: 500;
-		cursor: pointer;
-	}
-
-	input:focus-visible + label {
-		outline: 3px solid var(--text);
-		outline-offset: 2px;
 	}
 
 	.news {

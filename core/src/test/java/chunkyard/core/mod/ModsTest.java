@@ -45,26 +45,27 @@ class ModsTest {
     private static final ModpackCatalogs NO_MODPACKS = new ModpackCatalogs(List.of());
 
     private final FakeCatalog catalog = new FakeCatalog();
+    private final ModCatalogs sources = new ModCatalogs(List.of(catalog));
     private ModShelf shelf;
     private WorldShelf worlds;
     private BackupVault backups;
     private final Playground ground = new Playground(this::changes);
     private final BackupTestVault vault = new BackupTestVault(ground, backups, worlds, ZoneOffset.UTC);
-    private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, catalog, ground.programs,
+    private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs,
             new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, catalog, ground.programs);
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
 
     ModsTest() {
         updates.teach(vault.runner);
     }
 
     private StartChanges changes(Playground ground) {
-        shelf = new ModShelf(ground.folders, catalog, new Labels());
+        shelf = new ModShelf(ground.folders, sources, new Labels());
         worlds = new WorldShelf(ground.folders, ground.properties);
         backups = new BackupVault(new InMemoryStorage(), ground.folders);
-        return new ModChanges(shelf, catalog, ground.programs, ground.folders,
+        return new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
-                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, catalog, shelf,
+                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, sources, shelf,
                         ground.programs, ground.folders, worlds), () -> ground.runtime.now);
     }
 
@@ -126,7 +127,7 @@ class ModsTest {
         mods.add(ground.alex, server, "backpacks");
 
         assertThat(list(server)).extracting(ModNow::waiting).containsOnly(Optional.of(Waiting.ADD)).hasSize(3);
-        assertThat(mods.search(ground.alex, server, "back", 0)).singleElement()
+        assertThat(mods.search(ground.alex, server, Source.MODRINTH, "back", 0)).singleElement()
                 .extracting(ManageMods.Found::there).isEqualTo(true);
         assertThat(ground.folders.contains(server, "mods")).isFalse();
         ground.restart(server);
@@ -484,7 +485,7 @@ class ModsTest {
         assertRefused(ErrorCode.MODS_IMPOSSIBLE, () -> mods.list(ground.alex, vanilla));
         assertRefused(ErrorCode.MOD_NOT_FOUND, () -> mods.remove(ground.alex, server, some));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.list(ground.robin, server));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.search(ground.robin, server, "", 0));
+        assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.search(ground.robin, server, Source.MODRINTH, "", 0));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.check(ground.robin, server, "backpacks"));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.add(ground.robin, server, "backpacks"));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.upload(ground.robin, server, "a.jar", content("a")));

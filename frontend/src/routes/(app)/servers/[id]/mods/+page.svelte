@@ -5,12 +5,14 @@
 		ask,
 		upload,
 		type Mod,
+		type ModCheck,
 		type ModOffer,
 		type Mods,
 		type Refusal
 	} from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import BringFiles from '#lib/mods/BringFiles.svelte';
 	import Find from '#lib/mods/Find.svelte';
 	import ServerModpack from '#lib/modpacks/ServerModpack.svelte';
 	import ModPicture from '#lib/mods/ModPicture.svelte';
@@ -64,9 +66,18 @@
 	let chosen = $state.raw<Mod>();
 	let news = $state('');
 	let conflict = $state.raw<{ name: string; others: string[] }>();
+	/** What only a person can download, for a mod that they want, and what happens when all of it is there. */
+	let byHand = $state.raw<{
+		name: string;
+		project: string;
+		files: ModCheck['byHand'];
+		goOn: () => void;
+	}>();
+	let byHandProblem = $state('');
 	let newsDialog: Dialog;
 	let removal: Dialog;
 	let conflictDialog: Dialog;
+	let byHandDialog: Dialog;
 	let files: HTMLInputElement;
 
 	const rows = $derived(showingAll ? sorted : sorted.slice(0, Math.max(shownAtFirst, changes)));
@@ -77,7 +88,8 @@
 		}
 	});
 
-	async function run(request: () => Promise<Mods>) {
+	/** @param bring what to do if somebody has to download something first */
+	async function run(request: () => Promise<Mods>, bring?: () => Promise<void>) {
 		problem = '';
 		busy = true;
 		try {
@@ -85,7 +97,11 @@
 			live.refresh();
 			return true;
 		} catch (failure) {
-			problem = (failure as Error).message;
+			if (bring && (failure as Refusal).code === 'mod_by_hand') {
+				await bring();
+			} else {
+				problem = (failure as Error).message;
+			}
 			return false;
 		} finally {
 			busy = false;
@@ -104,6 +120,8 @@
 		} catch (failure) {
 			if ((failure as Refusal).code === 'mod_conflict') {
 				await explainConflict(offer);
+			} else if ((failure as Refusal).code === 'mod_by_hand') {
+				await askForFiles(offer.name, project, () => add(offer));
 			} else {
 				problem = (failure as Error).message;
 			}
@@ -112,11 +130,44 @@
 		}
 	}
 
-	async function explainConflict({ name, project }: ModOffer) {
-		const query = { project };
-		const check = await ask(
-			api.GET('/api/v1/servers/{id}/mods/check', { params: { path: { id }, query } })
+	const checkOf = (project: string) =>
+		ask(
+			api.GET('/api/v1/servers/{id}/mods/check', { params: { path: { id }, query: { project } } })
 		);
+
+	async function askForFiles(name: string, project: string, goOn: () => void) {
+		byHand = { name, project, files: (await checkOf(project)).byHand, goOn };
+		byHandProblem = '';
+		byHandDialog.open();
+	}
+
+	async function bring(chosen: File[]) {
+		if (!byHand) return;
+		byHandProblem = '';
+		try {
+			for (const file of chosen) {
+				percent = 0;
+				const check: ModCheck = await upload<ModCheck>(
+					`/api/v1/servers/${id}/mods/by-hand?project=${encodeURIComponent(byHand.project)}`,
+					'application/java-archive',
+					file,
+					(sent) => (percent = sent)
+				);
+				byHand = { ...byHand, files: check.byHand };
+			}
+		} catch (failure) {
+			byHandProblem = (failure as Error).message;
+		} finally {
+			percent = undefined;
+		}
+		if (!byHand.files.length) {
+			byHandDialog.close();
+			byHand.goOn();
+		}
+	}
+
+	async function explainConflict({ name, project }: ModOffer) {
+		const check = await checkOf(project);
 		conflict = { name, others: check.conflicts };
 		conflictDialog.open();
 	}
@@ -142,8 +193,11 @@
 	const updateSoftware = () =>
 		run(() => ask(api.POST('/api/v1/servers/{id}/mods/software/update', path)));
 
-	const update = (mod: Mod) =>
-		run(() => ask(api.POST('/api/v1/servers/{id}/mods/{mod}/update', pathTo(mod))));
+	const update = (mod: Mod): Promise<boolean> =>
+		run(
+			() => ask(api.POST('/api/v1/servers/{id}/mods/{mod}/update', pathTo(mod))),
+			() => askForFiles(mod.name, mod.project ?? '', () => update(mod))
+		);
 
 	const turn = (mod: Mod, on: boolean) =>
 		run(() => ask(api.PUT('/api/v1/servers/{id}/mods/{mod}/on', { ...pathTo(mod), body: { on } })));
@@ -351,7 +405,14 @@
 		</section>
 	{/if}
 
-	<Find {server} suggest={!list.mods.length && !data.modpack} {there} {adding} onadd={add} />
+	<Find
+		{server}
+		sources={data.sources}
+		suggest={!list.mods.length && !data.modpack}
+		{there}
+		{adding}
+		onadd={add}
+	/>
 
 	<div class="upload">
 		<input
@@ -460,6 +521,17 @@
 		{/if}
 	{/if}
 </div>
+
+<Dialog bind:this={byHandDialog} title={byHand ? t.mods.byHand.title(byHand.name) : ''}>
+	{#if byHand}
+		<p>{t.mods.byHand.text(byHand.files.length)}</p>
+		<BringFiles files={byHand.files} {percent} disabled={percent !== undefined} onchoose={bring} />
+		{#if byHandProblem}<p class="problem" role="alert">{byHandProblem}</p>{/if}
+	{/if}
+	{#snippet actions()}
+		<Button onclick={() => byHandDialog.close()}>{t.mods.byHand.later}</Button>
+	{/snippet}
+</Dialog>
 
 <Dialog
 	bind:this={newsDialog}

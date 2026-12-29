@@ -11,11 +11,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.mod.ModFit.Fit;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 
 /**
@@ -24,14 +24,14 @@ import chunkyard.core.mod.port.ModCatalog.Target;
  */
 final class ModPlan {
 
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
     private final Target target;
     private final List<Mod> installed;
     private Changes changes;
     /** What the catalog has said, as the same can be needed again and again. */
     private final Map<String, Optional<Release>> asked = new HashMap<>();
 
-    ModPlan(ModCatalog catalog, Target target, List<Mod> installed, Changes changes) {
+    ModPlan(ModCatalogs catalog, Target target, List<Mod> installed, Changes changes) {
         this.catalog = catalog;
         this.target = target;
         this.installed = installed;
@@ -137,10 +137,13 @@ final class ModPlan {
      *
      * <p>What belongs to a modpack is as it has to be already.
      *
-     * @param fitting what the catalog has for that version, by project
+     * @param offered what the catalog has for that version, by project
      * @return how it looks for each mod that was turned on
      */
-    List<ModFit> move(Map<String, Release> fitting) {
+    List<ModFit> move(Map<String, Release> offered) {
+        // Nobody could download the others in the middle of it.
+        Map<String, Release> fitting = offered.values().stream().filter(release -> !release.isByHand())
+                .collect(Collectors.toMap(Release::project, release -> release));
         Changes before = changes;
         List<Mod> all = mods();
         Map<Mod, ModFit> missing = new LinkedHashMap<>();

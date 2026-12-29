@@ -19,7 +19,7 @@ record Updates(Optional<Instant> lookedAt, Map<String, Release> releases, Option
     Optional<Release> of(Mod mod, List<Mod> all) {
         return mod.release()
                 .flatMap(known -> Optional.ofNullable(releases.get(known.project()))
-                        .filter(newest -> newest.published().isAfter(known.published())))
+                        .filter(newest -> newest.isAfter(known)))
                 .filter(newest -> {
                     Mod updated = Mod.of(newest, newest.jar().name(), mod.chosen());
                     return all.stream().filter(other -> other != mod).noneMatch(updated::conflictsWith);

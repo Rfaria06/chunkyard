@@ -88,7 +88,7 @@
 
 <Page icon="servers" name={t.servers.new} title={t.newServer.title} action={browse}>
 	<form onsubmit={create}>
-		<fieldset>
+		<fieldset class={{ decided: modpack }}>
 			<legend>{t.newServer.kind}</legend>
 			{#each kinds as { kind: value, name, text, picture } (picture)}
 				{const missing = $derived(canRun(value) ? '' : words.unreachable)}
@@ -307,6 +307,13 @@
 		height: 24px;
 		margin: 0;
 		accent-color: var(--text);
+	}
+
+	/* On a phone, the others would only push what matters now off the screen. */
+	@media (max-width: 760px) {
+		.decided .kind:not(:has(:checked)) {
+			display: none;
+		}
 	}
 
 	.kind-name {

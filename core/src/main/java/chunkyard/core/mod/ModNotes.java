@@ -30,18 +30,40 @@ final class ModNotes {
         put(start + "sha1", mod.sha1());
         put(start + "size", String.valueOf(mod.size()));
         put(start + "modified", mod.modified().toString());
-        mod.release().ifPresent(release -> write(start + "release.", release));
+        mod.release().ifPresent(release -> {
+            if (release.source() == Source.MODRINTH) {
+                write(start + "release.", release);
+            } else {
+                note(start + "release.", release);
+            }
+        });
+    }
+
+    /** CurseForge allows no more than that. Everything else is in the file of the mod. */
+    private void note(String start, Release release) {
+        put(start + "project", release.project());
+        put(start + "id", release.id());
+        put(start + "needs", String.join(SEPARATOR, release.needs()));
+        put(start + "by-hand", String.valueOf(release.isByHand()));
     }
 
     Optional<Mod> readMod(String start) {
         if (get(start + "file") == null) {
             return Optional.empty();
         }
-        return Optional.of(new Mod(get(start + "file"), get(start + "name"), get(start + "number"),
+        Mod mod = new Mod(get(start + "file"), get(start + "name"), get(start + "number"),
                 Friends.valueOf(get(start + "friends")), Boolean.parseBoolean(get(start + "on")),
                 Boolean.parseBoolean(get(start + "outdated")), Boolean.parseBoolean(get(start + "chosen")),
-                Boolean.parseBoolean(get(start + "packed")),
-                get(start + "sha1"), Long.parseLong(get(start + "size")), Instant.parse(get(start + "modified")), readRelease(start + "release.")));
+                Boolean.parseBoolean(get(start + "packed")), get(start + "sha1"), Long.parseLong(get(start + "size")),
+                Instant.parse(get(start + "modified")), Optional.empty());
+        String project = get(start + "release.project");
+        if (project == null) {
+            return Optional.of(mod);
+        }
+        return Optional.of(mod.known(Source.of(project) == Source.MODRINTH
+                ? readRelease(start + "release.").orElseThrow()
+                : Release.noted(project, get(start + "release.id"), list(start + "release.needs"),
+                        Boolean.parseBoolean(get(start + "release.by-hand")), mod)));
     }
 
     void write(String start, Release release) {

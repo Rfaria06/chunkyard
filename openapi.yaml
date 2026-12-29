@@ -219,6 +219,16 @@ components:
       - NO_VERSION
       - NEEDS_OTHERS
       - CONFLICT
+    FriendMod:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        page:
+          type: string
+          description: Where friends can get it. Left out if nobody knows
     FriendModpack:
       required:
       - source
@@ -254,6 +264,9 @@ components:
       required:
       - needed
       - extras
+      - hasFile
+      - onTheirOwn
+      - without
       properties:
         needed:
           type: array
@@ -274,6 +287,20 @@ components:
           $ref: "#/components/schemas/FriendModpack"
           description: The modpack that friends need as well
           type: object
+        hasFile:
+          type: boolean
+          description: Whether there is one file with everything
+        onTheirOwn:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendMod"
+          description: "What friends have to get one by one, because it is not in\
+            \ that file"
+        without:
+          type: array
+          items:
+            type: string
+          description: The names of what friends have to turn off in the modpack themselves
     Friends:
       type: string
       enum:
@@ -617,6 +644,7 @@ components:
       - friends
       - brings
       - conflicts
+      - byHand
       type: object
       properties:
         name:
@@ -633,6 +661,11 @@ components:
           items:
             type: string
           description: The names of those that it does not work together with
+        byHand:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingFile"
+          description: What you have to download yourself first
     ModFit:
       type: object
       required:
@@ -671,7 +704,6 @@ components:
       - project
       - name
       - text
-      - friends
       - downloads
       - page
       - there
@@ -685,6 +717,8 @@ components:
           type: string
         friends:
           $ref: "#/components/schemas/Friends"
+          description: Left out if nobody knows before you add it
+          type: string
         downloads:
           type: integer
           format: int64
@@ -711,6 +745,21 @@ components:
           items:
             type: string
           description: What the server itself said about it
+    ModSource:
+      required:
+      - source
+      - needsKey
+      - connected
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        needsKey:
+          type: boolean
+          description: Whether it only answers to somebody with a key
+        connected:
+          type: boolean
+          description: Whether mods and modpacks can come from there
     ModTurn:
       required:
       - "on"
@@ -723,11 +772,16 @@ components:
       required:
       - number
       - published
+      - byHand
       properties:
         number:
           type: string
         published:
           $ref: "#/components/schemas/Instant"
+        byHand:
+          type: boolean
+          description: "Whether you have to download it yourself, because its author\
+            \ wants that"
     Modpack:
       required:
       - source
@@ -948,6 +1002,13 @@ components:
         project:
           type: string
           description: As the search names it
+    NewModSourceKey:
+      required:
+      - key
+      type: object
+      properties:
+        key:
+          type: string
     NewServer:
       required:
       - name
@@ -2071,6 +2132,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/mod-sources:
+    get:
+      summary: The places where mods and modpacks can come from
+      operationId: listModSources
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModSource"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/mod-sources/{source}/key:
+    delete:
+      summary: Forget your key
+      description: "What is installed from there stays, but gets no updates anymore."
+      operationId: disconnectModSource
+      parameters:
+      - name: source
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Source"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModSource"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      summary: Connect such a place with your own key
+      description: "The key is tried out first. It is stored encrypted, and no answer\
+        \ ever contains it."
+      operationId: connectModSource
+      parameters:
+      - name: source
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Source"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewModSourceKey"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModSource"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/scheduled-tasks:
     get:
       summary: Everything Chunkyard does again and again on its own
@@ -2869,6 +3005,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/by-hand:
+    post:
+      summary: Bring a file that only you can download
+      description: "For a mod that you want to add or update. The check says which\
+        \ files that takes, and the answer says what is still missing. The content\
+        \ of a file tells which one it is."
+      operationId: bringMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: project
+        in: query
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/java-archive:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModCheck"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/servers/{id}/mods/changes:
     delete:
       summary: "Leave all mods as they are, whatever was planned for the next start"
@@ -2918,7 +3091,7 @@ paths:
                 $ref: "#/components/schemas/ApiError"
   /api/v1/servers/{id}/mods/check:
     get:
-      summary: What would happen if you added a mod
+      summary: "What would happen if you added a mod, or got its update"
       operationId: checkMod
       parameters:
       - name: id
@@ -2960,6 +3133,12 @@ paths:
           format: int32
           type: integer
           default: 0
+      - name: source
+        in: query
+        schema:
+          allOf:
+          - $ref: "#/components/schemas/Source"
+          - default: MODRINTH
       - name: words
         in: query
         schema:
@@ -3009,7 +3188,8 @@ paths:
   /api/v1/servers/{id}/mods/update:
     post:
       summary: Update everything that has an update
-      description: Counts from the next start of the server.
+      description: Counts from the next start of the server.What you have to download
+        yourself stays as it is.
       operationId: updateMods
       parameters:
       - name: id

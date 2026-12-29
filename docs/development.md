@@ -35,6 +35,7 @@ prints what Minecraft would print, keeps the same lists of people, and knows com
 | `adapters/persistence` | Postgres |
 | `adapters/docker` | Runs the Minecraft servers in Docker |
 | `adapters/papermc`, `adapters/fabric`, `adapters/forge` | What makes Minecraft take plugins or mods. The last one is for NeoForge as well |
+| `adapters/curseforge` | The same from CurseForge, for whoever has a key |
 | `adapters/modrinth` | Plugins, mods, modpacks and their updates, and the pack for friends |
 | `adapters/formats` | Reads what a mod says about itself, and finds mistakes in config files |
 | `adapters/files` | The folder of each server, and the backups, on disk |
@@ -93,7 +94,14 @@ together. If the very first start fails, `ModpackRepair` reads from the log whic
 `chunkyard-modpack.properties` says which version a server has, and the checksums of its files. So an update only touches
 files that the makers of the modpack have changed. `ModpackNews` knows whether there is a newer version, and forgets it with
 the next restart of Chunkyard, because not every source allows to keep it. To add a source, add it to `Source` and
-implement the port `ModpackCatalog`.
+implement the ports `ModCatalog` and `ModpackCatalog`.
+
+CurseForge is different from Modrinth in two ways. It needs a key, which `ManageSources` checks and `SourceKeys` keeps
+encrypted. `Web` asks for every address whether the key may go there, because an answer can lead somewhere else. And nobody
+may write down or remember what it says, apart from the numbers of what is installed. So `ModFetch` gets the file of a mod as
+soon as somebody wants it, and from then on only goes by that file. The projects of CurseForge have `curseforge:` in front of
+their number, and by that `ModCatalogs` knows whom to ask. Keep it that way: no `Memory` in that adapter, and nothing else of
+it in a file, in the database or in the log.
 
 Another version of Minecraft takes the same way, together with the mods for it. `UpgradeScout` finds out which version a
 server could get, and `ModPlan.move` what becomes of its mods. `ManageUpgrades` hands the result to `ModChanges` and lets the

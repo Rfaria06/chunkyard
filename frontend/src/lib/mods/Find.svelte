@@ -1,12 +1,15 @@
 <script lang="ts">
-	import { api, ask, type ModOffer, type Server } from '#lib/api/client.ts';
+	import { api, ask, type ModOffer, type Server, type Source } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Choice from '#lib/ui/Choice.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import ModPicture from './ModPicture.svelte';
 
 	type Props = {
 		server: Server;
+		/** Where mods can come from. */
+		sources: Source[];
 		/** Shows what many people use as long as nobody looks for something. */
 		suggest: boolean;
 		/** Which projects the server has or gets. */
@@ -16,12 +19,13 @@
 		onadd: (offer: ModOffer) => void;
 	};
 
-	let { server, suggest, there, adding, onadd }: Props = $props();
+	let { server, sources, suggest, there, adding, onadd }: Props = $props();
 
 	const typingPause = 350;
 	const page = 20;
 
 	let words = $state('');
+	let source = $state<Source>('MODRINTH');
 	/** What the offers are for, or nothing while none are shown. */
 	let shown = $state<string>();
 	let offers = $state.raw<ModOffer[]>([]);
@@ -30,15 +34,16 @@
 	let pause: ReturnType<typeof setTimeout> | undefined;
 
 	async function look(wanted: string, skip = 0) {
+		const from = source;
 		problem = '';
 		try {
 			const found = await ask(
 				api.GET('/api/v1/servers/{id}/mods/search', {
-					params: { path: { id: server.id }, query: { words: wanted, skip } }
+					params: { path: { id: server.id }, query: { source: from, words: wanted, skip } }
 				})
 			);
-			// Somebody may have typed on meanwhile.
-			if (wanted === words.trim()) {
+			// Somebody may have typed on or chosen another place meanwhile.
+			if (wanted === words.trim() && from === source) {
 				offers = skip ? [...offers, ...found] : found;
 				hasMore = found.length === page;
 				shown = wanted;
@@ -58,6 +63,11 @@
 		}
 	}
 
+	function choose(value: string) {
+		source = value as Source;
+		look(words.trim());
+	}
+
 	function close() {
 		clearTimeout(pause);
 		words = '';
@@ -73,7 +83,17 @@
 </script>
 
 <section>
-	<label for="find">{t.mods.find}</label>
+	<div class="head">
+		<label for="find">{t.mods.find}</label>
+		{#if sources.length > 1}
+			<Choice
+				label={t.modpacks.source}
+				choices={sources.map((value) => ({ value, name: t.modpacks.sources[value] }))}
+				value={source}
+				onchange={choose}
+			/>
+		{/if}
+	</div>
 	<div class="field">
 		<span class="muted"><Icon name="search" size={16} /></span>
 		<input
@@ -106,7 +126,8 @@
 							</h3>
 							<p class="small">{offer.text}</p>
 							<p class="small muted">
-								{t.mods.friends[offer.friends]} · {t.mods.downloads(offer.downloads)}
+								{#if offer.friends}{t.mods.friends[offer.friends]} ·
+								{/if}{t.mods.downloads(offer.downloads)}
 							</p>
 						</div>
 						{#if there.has(offer.project)}
@@ -135,6 +156,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+	}
+
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 16px;
 	}
 
 	label {

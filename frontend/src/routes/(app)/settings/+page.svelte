@@ -8,12 +8,18 @@
 	import Card from '#lib/ui/Card.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
 
 	let { data } = $props();
 
 	let problem = $state('');
 	let choosing: Dialog;
+	let connecting: Dialog;
+	let disconnecting: Dialog;
+	let key = $state('');
+	let keyProblem = $state('');
+	let trying = $state(false);
 
 	const example = $derived(t.settings.choosing.diskExample(data.backups.place));
 
@@ -25,6 +31,35 @@
 		} catch (failure) {
 			problem = (failure as Error).message;
 		}
+		await invalidateAll();
+	}
+
+	function askForKey() {
+		key = '';
+		keyProblem = '';
+		connecting.open();
+	}
+
+	async function connect(event: SubmitEvent) {
+		event.preventDefault();
+		trying = true;
+		keyProblem = '';
+		const path = { source: 'CURSEFORGE' as const };
+		try {
+			await ask(api.PUT('/api/v1/mod-sources/{source}/key', { params: { path }, body: { key } }));
+			connecting.close();
+			await invalidateAll();
+		} catch (failure) {
+			keyProblem = (failure as Error).message;
+		}
+		key = '';
+		trying = false;
+	}
+
+	async function disconnect() {
+		disconnecting.close();
+		const path = { source: 'CURSEFORGE' as const };
+		await ask(api.DELETE('/api/v1/mod-sources/{source}/key', { params: { path } }));
 		await invalidateAll();
 	}
 </script>
@@ -66,6 +101,36 @@
 		</dl>
 	</Card>
 
+	<Card title={t.settings.sources}>
+		<dl>
+			{#each data.sources as { source, needsKey, connected } (source)}
+				<div>
+					<dt>{t.modpacks.sources[source]}</dt>
+					<dd class="muted">
+						{#if !needsKey}
+							{t.settings.withoutSetup}
+						{:else}
+							{connected ? t.settings.keyStored : t.settings.keyMissing}
+						{/if}
+					</dd>
+					<div class="source">
+						{#if connected}
+							<span class="connected"><Icon name="done" size={16} />{t.settings.connected}</span>
+						{/if}
+						{#if needsKey && connected}
+							<Button quiet onclick={() => disconnecting.open()}>{t.settings.disconnect}</Button>
+						{/if}
+						{#if needsKey}
+							<Button onclick={askForKey}>
+								{connected ? t.settings.replaceKey : t.settings.connect}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{/each}
+		</dl>
+	</Card>
+
 	<Card title={t.settings.about}>
 		<dl>
 			<div>
@@ -81,6 +146,43 @@
 
 	<About />
 </Page>
+
+<Dialog bind:this={connecting} title={t.settings.connecting.title}>
+	<p>{t.settings.connecting.text}</p>
+	<ol>
+		{#each t.settings.connecting.steps as step (step)}<li>{step}</li>{/each}
+	</ol>
+	<p>
+		<a href="https://console.curseforge.com" target="_blank" rel="noreferrer">
+			{t.settings.connecting.console}
+		</a>
+	</p>
+	<form id="connect" onsubmit={connect}>
+		<label for="key">{t.settings.connecting.key}</label>
+		<input
+			id="key"
+			class="text"
+			type="password"
+			bind:value={key}
+			required
+			autocomplete="off"
+			spellcheck="false"
+		/>
+	</form>
+	{#if keyProblem}<p class="warning" role="alert">{keyProblem}</p>{/if}
+	{#snippet actions()}
+		<Button onclick={() => connecting.close()}>{t.settings.connecting.later}</Button>
+		<Button main submit form="connect" disabled={trying}>{t.settings.connect}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:this={disconnecting} title={t.settings.disconnecting.title}>
+	<p>{t.settings.disconnecting.text}</p>
+	{#snippet actions()}
+		<Button onclick={disconnect}>{t.settings.disconnect}</Button>
+		<Button main onclick={() => disconnecting.close()}>{t.settings.disconnecting.stay}</Button>
+	{/snippet}
+</Dialog>
 
 <Dialog bind:this={choosing} title={t.settings.choosing.title}>
 	<h3>{t.settings.choosing.disk}</h3>
@@ -99,7 +201,7 @@
 		margin: 14px 0 -6px;
 	}
 
-	dl div {
+	dl > div {
 		display: grid;
 		grid-template-columns: 1fr auto;
 		align-items: center;
@@ -119,9 +221,41 @@
 	}
 
 	dl :global(button),
-	select {
+	select,
+	.source {
 		grid-row: 1 / 3;
 		grid-column: 2;
+	}
+
+	.source {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+	}
+
+	.connected {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--good);
+		font-size: 13px;
+		font-weight: 500;
+	}
+
+	ol {
+		margin: 0;
+		padding-left: 18px;
+	}
+
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	label {
+		font-weight: 500;
 	}
 
 	h3 {
@@ -151,13 +285,14 @@
 	}
 
 	@media (max-width: 760px) {
-		dl div {
+		dl > div {
 			grid-template-columns: 1fr;
 			gap: 4px;
 		}
 
 		dl :global(button),
-		select {
+		select,
+		.source {
 			grid-row: 3;
 			grid-column: 1;
 			justify-self: start;

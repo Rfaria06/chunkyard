@@ -12,6 +12,7 @@ plugins {
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":core"))
+    implementation(project(":adapters:curseforge"))
     implementation(project(":adapters:docker"))
     implementation(project(":adapters:fabric"))
     implementation(project(":adapters:files"))

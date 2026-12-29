@@ -8,6 +8,7 @@ dependencyResolutionManagement {
 
 include(
     "core",
+    "adapters:curseforge",
     "adapters:docker",
     "adapters:fabric",
     "adapters:files",

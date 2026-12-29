@@ -52,21 +52,42 @@ public final class OpenPack {
             return Optional.empty();
         }
         Set<Mod> needed = ModPlan.neededByFriends(mods);
+        boolean hasFile = modpack.filter(pack -> pack.source() != Source.MODRINTH).isEmpty();
+        List<Mod> turnedOff = turnedOff(server);
         return Optional.of(new PackContent(mods.stream().filter(needed::contains).map(Mod::name).toList(),
                 mods.stream().filter(mod -> !needed.contains(mod)).map(Mod::name).toList(),
                 mods.stream().map(Mod::modified).max(Comparator.naturalOrder()),
                 modpack.map(pack -> new ModpackForFriends(pack.source(), pack.project(), pack.release(), pack.name(),
-                        pack.number(), pack.page(), mods.isEmpty() && without(server).isEmpty()))));
+                        pack.number(), pack.page(), mods.isEmpty() && turnedOff.isEmpty())),
+                hasFile, mods.stream().filter(mod -> !hasFile || isByHand(mod))
+                        .map(mod -> new OnTheirOwn(mod.name(), mod.release().map(Release::page).orElse(""))).toList(),
+                hasFile ? List.of() : turnedOff.stream().map(Mod::name).toList()));
+    }
+
+    /** Whoever does not let other programs download a mod does not want it to be passed on either. */
+    private static boolean isByHand(Mod mod) {
+        return mod.release().filter(Release::isByHand).isPresent();
     }
 
     /**
-     * @param needed  the names of the mods without which nobody can join. With a modpack, only those that somebody has added
-     * @param extras  the names of those that make it nicer
-     * @param changed when the last of them arrived, so that friends know whether theirs is older
-     * @param modpack what the server is made from
+     * @param needed     the names of the mods without which nobody can join. With a modpack, only those that somebody has
+     *                   added
+     * @param extras     the names of those that make it nicer
+     * @param changed    when the last of them arrived, so that friends know whether theirs is older
+     * @param modpack    what the server is made from
+     * @param hasFile    whether there is one file with everything. Nobody but its makers may pass on a modpack from CurseForge
+     * @param onTheirOwn what friends have to get one by one, because it is not in that file
+     * @param without    the names of what friends have to turn off in the modpack, if they have to do that themselves
      */
     public record PackContent(List<String> needed, List<String> extras, Optional<Instant> changed,
-            Optional<ModpackForFriends> modpack) {
+            Optional<ModpackForFriends> modpack, boolean hasFile, List<OnTheirOwn> onTheirOwn, List<String> without) {
+    }
+
+    /**
+     * @param name of the mod
+     * @param page where friends can get it. Empty if nobody knows
+     */
+    public record OnTheirOwn(String name, String page) {
     }
 
     /**
@@ -81,18 +102,23 @@ public final class OpenPack {
     /** @param address what friends type into Minecraft */
     public void write(JoinKey key, String address, OutputStream out) throws IOException {
         Server server = server(key);
-        List<Mod> mods = modsForFriends(server);
+        Optional<Modpack> modpack = shelf.modpack(server.id());
+        if (modpack.filter(pack -> pack.source() != Source.MODRINTH).isPresent()) {
+            throw new ChunkyardException(ErrorCode.MOD_NOT_FOUND);
+        }
+        List<Mod> mods = modsForFriends(server).stream().filter(mod -> !isByHand(mod)).toList();
         Set<Mod> needed = ModPlan.neededByFriends(mods);
         String build = programs.build(server.id()).orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_NOT_FOUND));
         format.write(new Pack(server.name(), server.version(), server.kind(), build, address, mods.stream()
                 .map(mod -> new Pack.Part(mod, needed.contains(mod), () -> content(server, mod)))
-                .toList(), shelf.modpack(server.id()).map(modpack -> base(server, modpack))), out);
+                .toList(), modpack.map(pack -> base(server, pack))), out);
     }
 
     private Pack.Base base(Server server, Modpack modpack) {
         ModpackCatalog catalog = catalogs.of(modpack.source());
         ModpackRelease release = catalogs.release(modpack.source(), modpack.project(), modpack.release());
-        return new Pack.Base(() -> catalog.download(release), without(server));
+        return new Pack.Base(() -> catalog.download(release), turnedOff(server).stream()
+                .map(mod -> ModShelf.pathOf(server, mod.on(true))).collect(Collectors.toSet()));
     }
 
     private InputStream content(Server server, Mod mod) {
@@ -111,16 +137,15 @@ public final class OpenPack {
                 .toList();
     }
 
-    /** With something that the server does not know, friends could not join. */
-    private Set<String> without(Server server) {
+    /** What belongs to the modpack, but would keep friends out because the server does not have it. */
+    private List<Mod> turnedOff(Server server) {
         Set<String> leftOut = shelf.modpack(server.id()).map(Modpack::leftOut).orElse(List.of()).stream()
                 .map(Mod::file).collect(Collectors.toSet());
         return shelf.installed(server).stream()
                 .filter(mod -> mod.packed() && !mod.on() && mod.friends() == Friends.NEED_IT)
                 // Only a player has a use for these.
                 .filter(mod -> !leftOut.contains(mod.file()))
-                .map(mod -> ModShelf.pathOf(server, mod.on(true)))
-                .collect(Collectors.toSet());
+                .toList();
     }
 
     private Server server(JoinKey key) {

@@ -3,7 +3,6 @@ package chunkyard.core.mod;
 import java.util.List;
 import java.util.Map;
 
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 import chunkyard.core.server.Server;
 
@@ -11,9 +10,9 @@ import chunkyard.core.server.Server;
 public final class ModMover {
 
     private final ModShelf shelf;
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
 
-    public ModMover(ModShelf shelf, ModCatalog catalog) {
+    public ModMover(ModShelf shelf, ModCatalogs catalog) {
         this.shelf = shelf;
         this.catalog = catalog;
     }

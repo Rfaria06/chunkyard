@@ -18,7 +18,6 @@ import chunkyard.core.backup.BackupId;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.mod.ModShelf.Trial;
 import chunkyard.core.mod.ModpackRepair.Cure;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.Exchange;
 import chunkyard.core.server.LogLine;
 import chunkyard.core.server.Server;
@@ -47,7 +46,7 @@ public final class ModChanges implements StartChanges {
     private static final int MOST_CURES = 15;
 
     private final ModShelf shelf;
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
     private final ServerPrograms programs;
     private final ServerFolders folders;
     private final SafetyNet net;
@@ -58,11 +57,12 @@ public final class ModChanges implements StartChanges {
     private final Map<ServerId, Upgrade> upgrades = new ConcurrentHashMap<>();
     private final ModpackInstaller installer;
     private final ModpackRepair repair;
+    private final ModFetch fetch;
     /** How often a server was helped through the start that it is trying right now. */
     private final Map<ServerId, Integer> cured = new ConcurrentHashMap<>();
     private final Map<ServerId, Cure> cures = new ConcurrentHashMap<>();
 
-    public ModChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders, SafetyNet net,
+    public ModChanges(ModShelf shelf, ModCatalogs catalog, ServerPrograms programs, ServerFolders folders, SafetyNet net,
             WorldShelf worlds, SettingMove settings, ModpackInstaller installer, InstantSource clock) {
         this.shelf = shelf;
         this.catalog = catalog;
@@ -73,6 +73,7 @@ public final class ModChanges implements StartChanges {
         this.settings = settings;
         this.installer = installer;
         this.repair = new ModpackRepair(shelf, catalog, folders, clock);
+        this.fetch = new ModFetch(shelf, catalog);
         this.clock = clock;
     }
 
@@ -199,7 +200,8 @@ public final class ModChanges implements StartChanges {
      * @param next    the server as it is afterwards, which can have another version of Minecraft
      * @param modpack what else changes, if it gets a modpack or another version of it
      */
-    private void carryOut(Server server, Server next, Changes changes, Optional<ModpackMove> modpack, Progress progress) {
+    private void carryOut(Server server, Server next, Changes wanted, Optional<ModpackMove> modpack, Progress progress) {
+        Changes changes = fetch.fetch(next, shelf.installed(server), wanted);
         Optional<String> version = Optional.of(next.version()).filter(other -> !other.equals(server.version()));
         // A server without a world has nothing to lose, and nothing to go back to either.
         Optional<BackupId> backup = worlds.hasBeenPlayed(server.id())

@@ -52,6 +52,16 @@ public enum ErrorCode {
     MOD_PACKED,
     /** What was uploaded is no mod or plugin for this kind of server. */
     MOD_FILE_WRONG,
+    /** Its author wants that people download it themselves, and nobody has done that yet. */
+    MOD_BY_HAND,
+    /** What was uploaded is none of the files that somebody had to download. */
+    MOD_FILE_OTHER,
+    /** The server has the same mod from another place. */
+    MOD_THERE_ALREADY,
+    /** This place for mods and modpacks needs a key, and nobody has given one. */
+    SOURCE_NOT_CONNECTED,
+    /** This place for mods and modpacks does not accept the key. */
+    SOURCE_KEY_WRONG,
     /** There is no such modpack, or no version of it that a server could have. */
     MODPACK_NOT_FOUND,
     /** Some of its files have to be downloaded by a person, and are not there yet. */

@@ -31,6 +31,8 @@ export type Source = components['schemas']['Source'];
 export type ModpackOffer = components['schemas']['ModpackOffer'];
 export type ServerModpack = components['schemas']['ServerModpack'];
 export type ModpackCheck = components['schemas']['ModpackCheck'];
+export type ModCheck = components['schemas']['ModCheck'];
+export type ModSource = components['schemas']['ModSource'];
 type ApiError = components['schemas']['ApiError'];
 
 /** How long to wait before asking again, in milliseconds. */

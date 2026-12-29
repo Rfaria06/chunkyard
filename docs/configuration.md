@@ -148,6 +148,28 @@ give a server that much, it says so before you create the server.
 Some modpacks also name files on `github.com` or `gitlab.com`, and Chunkyard gets them from there. If a file is anywhere
 else, it asks you to download it.
 
+## CurseForge
+
+Mods and modpacks can also come from [CurseForge](https://www.curseforge.com), once you have given Chunkyard a key of your
+own. CurseForge does not allow to share keys, so Chunkyard cannot bring one along. A key is free:
+
+1. Sign in to the [console of CurseForge](https://console.curseforge.com), and give your organisation any name.
+2. Open "API keys" and copy the key.
+3. In Chunkyard, open "Chunkyard settings" and press "Connect" next to CurseForge.
+
+Chunkyard tries the key out, encrypts it and never shows it again. What opens it is made from the client secret of your
+sign-in provider, which is not in the database. After you change that secret, enter the key once more. The key only goes to
+`api.curseforge.com` and to `forgecdn.net`, where CurseForge has its files.
+
+CurseForge forbids to keep what it says. So Chunkyard asks it anew every time, and only writes down the numbers of what you
+have installed. Names and versions come from the files themselves.
+
+Some authors want that you download their files yourself. Chunkyard lists these with a link, and you drop them in. On the
+join page, friends find the same links, because Chunkyard does not pass on such a file either.
+
+For a modpack from CurseForge, friends need the CurseForge App. The join page opens the right version in it. If you have
+added mods, friends have to put them into the modpack themselves, and the join page lists them.
+
 ## Backups
 
 While people play, every server is backed up every 2 hours. It stays online for that and only saves its world a little

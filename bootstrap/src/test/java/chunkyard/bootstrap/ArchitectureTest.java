@@ -33,6 +33,7 @@ import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.JoinKey;
+import chunkyard.core.mod.ModCatalogs;
 import chunkyard.core.mod.ModChanges;
 import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
@@ -97,7 +98,8 @@ class ArchitectureTest {
             .that().resideInAPackage("chunkyard.adapter..")
             .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
                     Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
-                    ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, ModpackCatalogs.class,
+                    ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, ModCatalogs.class,
+                    ModpackCatalogs.class,
                     ModpackInstaller.class, ModpackNews.class, UpgradeScout.class, UpgradeWatch.class);
 
     @ArchTest

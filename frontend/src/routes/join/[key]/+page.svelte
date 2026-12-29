@@ -18,13 +18,21 @@
 	const others = $derived(data.versions.filter((version) => version !== data.version));
 	const modpack = $derived(data.pack?.modpack);
 	const needed = $derived(data.pack?.needed.length || modpack ? data.pack : undefined);
+	const onCurseForge = $derived(modpack?.source === 'CURSEFORGE');
 	/** Whoever makes a modpack should also be the one that friends get it from, unless something was added to it. */
 	const pack = $derived(
-		modpack?.whole
-			? { href: modpack.page, target: '_blank' }
-			: { href: `/api/v1/join/${page.params.key}/pack`, download: `${data.server}.mrpack` }
+		modpack && onCurseForge
+			? { href: `curseforge://install?addonId=${modpack.project}&fileId=${modpack.release}` }
+			: modpack?.whole
+				? { href: modpack.page, target: '_blank' }
+				: { href: `/api/v1/join/${page.params.key}/pack`, download: `${data.server}.mrpack` }
 	);
-	const added = $derived([...(data.pack?.needed ?? []), ...(data.pack?.extras ?? [])]);
+	const onTheirOwn = $derived(data.pack?.onTheirOwn ?? []);
+	const added = $derived(
+		[...(data.pack?.needed ?? []), ...(data.pack?.extras ?? [])].filter(
+			(name) => !onTheirOwn.some((mod) => mod.name === name)
+		)
+	);
 
 	$effect(() => {
 		const timer = setInterval(() => {
@@ -47,10 +55,18 @@
 	</div>
 	{#if explaining}
 		<ol class="steps">
-			{#each t.join.packSteps as step (step)}<li>{step}</li>{/each}
+			{#each onCurseForge ? t.join.curseForgeSteps : t.join.packSteps as step (step)}
+				<li>{step}</li>
+			{/each}
 		</ol>
 		<p>
-			<a href="https://modrinth.com/app" target="_blank" rel="noreferrer">{t.join.modrinthApp}</a>
+			{#if onCurseForge}
+				<a href="https://www.curseforge.com/download/app" target="_blank" rel="noreferrer">
+					{t.join.curseForgeApp}
+				</a>
+			{:else}
+				<a href="https://modrinth.com/app" target="_blank" rel="noreferrer">{t.join.modrinthApp}</a>
+			{/if}
 		</p>
 	{/if}
 {/snippet}
@@ -82,6 +98,24 @@
 						{#if needed.changed}{t.join.packChanged(shortDay(needed.changed))}{/if}
 					</p>
 					{@render getPack(true)}
+					{#if modpack && onCurseForge}
+						<p>
+							<a href={modpack.page} target="_blank" rel="noreferrer">{t.join.onCurseForge}</a>
+						</p>
+					{/if}
+					{#if needed.without.length}<p>{t.join.without(needed.without)}</p>{/if}
+					{#if onTheirOwn.length}
+						<p>{t.join.onTheirOwn}</p>
+						<ul>
+							{#each onTheirOwn as mod (mod.name)}
+								<li>
+									{#if mod.page}
+										<a href={mod.page} target="_blank" rel="noreferrer">{mod.name}</a>
+									{:else}{mod.name}{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				</li>
 			{:else}
 				<li>
@@ -205,6 +239,17 @@
 		padding: 4px 0;
 		border: 0;
 		color: var(--text-muted);
+		font-size: 15px;
+	}
+
+	ul {
+		margin: 8px 0;
+		padding-left: 20px;
+	}
+
+	ul li {
+		padding: 4px 0;
+		border: 0;
 		font-size: 15px;
 	}
 

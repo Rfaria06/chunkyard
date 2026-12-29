@@ -22,6 +22,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
@@ -29,7 +30,6 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.backup.BackupId;
 import chunkyard.core.mod.port.JarReader;
 import chunkyard.core.mod.port.JarReader.Label;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.CheckedDownload;
 import chunkyard.core.server.PropertyFiles;
 import chunkyard.core.server.Server;
@@ -69,10 +69,12 @@ public final class ModShelf {
 
     private final ServerFolders folders;
     private final PropertyFiles files;
-    private final ModCatalog catalog;
+    /** Updates from CurseForge, which nobody may write down. */
+    private final Map<ServerId, List<Release>> unwritten = new ConcurrentHashMap<>();
+    private final ModCatalogs catalog;
     private final JarReader jars;
 
-    public ModShelf(ServerFolders folders, ModCatalog catalog, JarReader jars) {
+    public ModShelf(ServerFolders folders, ModCatalogs catalog, JarReader jars) {
         this.folders = folders;
         this.files = new PropertyFiles(folders);
         this.catalog = catalog;
@@ -437,6 +439,12 @@ public final class ModShelf {
         folders.delete(server, UPGRADE_SETBACK);
     }
 
+    /** Whether nothing was forgotten since Chunkyard looked for updates, because it was not allowed to write it down. */
+    boolean remembersUpdates(Server server) {
+        return unwritten.containsKey(server.id()) || installed(server).stream()
+                .noneMatch(mod -> mod.release().filter(release -> release.source() != Source.MODRINTH).isPresent());
+    }
+
     /** Knows nothing if somebody looked for another version of Minecraft, because none of that would fit. */
     synchronized Updates updates(Server server) {
         Properties notes = files.read(server.id(), UPDATES);
@@ -452,6 +460,7 @@ public final class ModShelf {
             }
             releases.put(release.get().project(), release.get());
         }
+        unwritten.getOrDefault(server.id(), List.of()).forEach(release -> releases.put(release.project(), release));
         return new Updates(Optional.ofNullable(notes.getProperty("looked-at")).map(Instant::parse), releases,
                 Optional.ofNullable(notes.getProperty("software")));
     }
@@ -462,8 +471,12 @@ public final class ModShelf {
         ModNotes writer = new ModNotes(notes);
         int i = 0;
         for (Release release : updates.releases().values()) {
-            writer.write(i++ + ".", release);
+            if (release.source() == Source.MODRINTH) {
+                writer.write(i++ + ".", release);
+            }
         }
+        unwritten.put(server.id(), updates.releases().values().stream()
+                .filter(release -> release.source() != Source.MODRINTH).toList());
         updates.lookedAt().ifPresent(at -> notes.setProperty("looked-at", at.toString()));
         updates.software().ifPresent(build -> notes.setProperty("software", build));
         files.write(server.id(), UPDATES, notes);
@@ -500,6 +513,29 @@ public final class ModShelf {
     /** Empty if nobody has uploaded this file. */
     Optional<InputStream> uploaded(ServerId server, Mod mod) {
         return folders.open(server, UPLOADS + mod.file());
+    }
+
+    Optional<Label> labelOfUploaded(Server server, Mod mod) {
+        return label(server, UPLOADS + mod.file());
+    }
+
+    /**
+     * Keeps a file that only a person can download.
+     *
+     * @param wanted the ones that it could be
+     * @throws ChunkyardException with {@code MOD_FILE_OTHER} if it is none of them
+     */
+    synchronized void bring(ServerId server, List<Mod> wanted, InputStream content) {
+        String arrived = UPLOADS + "arrived";
+        folders.save(server, arrived, content);
+        try {
+            String sha1 = sha1(server, arrived).orElseThrow();
+            Mod mod = wanted.stream().filter(one -> one.sha1().equalsIgnoreCase(sha1)).findFirst()
+                    .orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_FILE_OTHER));
+            folders.save(server, UPLOADS + mod.file(), folders.open(server, arrived).orElseThrow());
+        } finally {
+            folders.delete(server, arrived);
+        }
     }
 
     private void clearUploads(ServerId server, Changes needed) {

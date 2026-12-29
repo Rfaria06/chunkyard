@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,11 +99,13 @@ class ModrinthCatalogTest {
                   "client_side": "unsupported", "environment": []}]}""");
 
         assertThat(catalog.search(FABRIC, "a map", 20)).containsExactly(
-                new Offer("maps", "Maps", "Shows a map", Friends.NEED_IT, 12, "https://modrinth.com/project/maps"),
-                new Offer("voice", "Voice chat", "Talk", Friends.NOTHING, 3, "https://modrinth.com/project/voice"));
+                new Offer("maps", "Maps", "Shows a map", Optional.of(Friends.NEED_IT), 12,
+                        "https://modrinth.com/project/maps"),
+                new Offer("voice", "Voice chat", "Talk", Optional.of(Friends.NOTHING), 3,
+                        "https://modrinth.com/project/voice"));
         assertThat(lastQuery).contains("query=a+map", "offset=20", "[\"categories:fabric\"]", "[\"versions:26.3\"]")
                 .doesNotContain("library");
-        assertThat(catalog.search(PAPER, "", 0).getFirst().friends()).isEqualTo(Friends.CAN_ADD_IT);
+        assertThat(catalog.search(PAPER, "", 0).getFirst().friends()).contains(Friends.CAN_ADD_IT);
         assertThat(lastQuery).contains("index=downloads", "[\"all_project_types:plugin\"]", "categories!=library",
                 "[\"categories:paper\",\"categories:spigot\",\"categories:bukkit\"]");
     }

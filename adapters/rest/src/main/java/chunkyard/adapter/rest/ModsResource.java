@@ -21,6 +21,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 
+import chunkyard.adapter.rest.ModpacksResource.MissingView;
 import chunkyard.core.mod.Friends;
 import chunkyard.core.mod.ManageMods;
 import chunkyard.core.mod.ManageMods.Found;
@@ -31,6 +32,7 @@ import chunkyard.core.mod.ModList;
 import chunkyard.core.mod.ModNow;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Setback;
+import chunkyard.core.mod.Source;
 import chunkyard.core.server.ServerId;
 import io.smallrye.common.annotation.RunOnVirtualThread;
 
@@ -62,15 +64,16 @@ class ModsResource {
     @Path("search")
     @Operation(operationId = "searchMods", summary = "Find mods or plugins that fit a server, up to 20 at a time")
     public List<OfferView> search(@PathParam("id") UUID server,
+            @QueryParam("source") @DefaultValue("MODRINTH") Source source,
             @Schema(description = "What to look for. Without it, you get what most people use")
             @QueryParam("words") @DefaultValue("") String words,
             @Schema(description = "How many you have seen already") @QueryParam("skip") @DefaultValue("0") int skip) {
-        return mods.search(actor.get(), new ServerId(server), words, skip).stream().map(OfferView::of).toList();
+        return mods.search(actor.get(), new ServerId(server), source, words, skip).stream().map(OfferView::of).toList();
     }
 
     @GET
     @Path("check")
-    @Operation(operationId = "checkMod", summary = "What would happen if you added a mod")
+    @Operation(operationId = "checkMod", summary = "What would happen if you added a mod, or got its update")
     public CheckView check(@PathParam("id") UUID server, @QueryParam("project") String project) {
         return CheckView.of(mods.check(actor.get(), new ServerId(server), text(project)));
     }
@@ -94,8 +97,21 @@ class ModsResource {
     }
 
     @POST
+    @Path("by-hand")
+    @Consumes("application/java-archive")
+    @RequestBody(content = @Content(mediaType = "application/java-archive",
+            schema = @Schema(type = SchemaType.STRING, format = "binary")))
+    @Operation(operationId = "bringMod", summary = "Bring a file that only you can download", description = """
+            For a mod that you want to add or update. The check says which files that takes, and the answer says what is still \
+            missing. The content of a file tells which one it is.""")
+    public CheckView bring(@PathParam("id") UUID server, @QueryParam("project") String project, InputStream file) {
+        return CheckView.of(mods.bring(actor.get(), new ServerId(server), text(project), file));
+    }
+
+    @POST
     @Path("update")
-    @Operation(operationId = "updateMods", summary = "Update everything that has an update", description = WHEN)
+    @Operation(operationId = "updateMods", summary = "Update everything that has an update", description = WHEN + """
+             What you have to download yourself stays as it is.""")
     public ModsView updateAll(@PathParam("id") UUID server) {
         return ModsView.of(mods.updateAll(actor.get(), new ServerId(server)));
     }
@@ -241,32 +257,36 @@ class ModsResource {
         }
     }
 
-    @Schema(name = "ModUpdate", requiredProperties = {"number", "published"})
-    record UpdateView(String number, Instant published) {
+    @Schema(name = "ModUpdate", requiredProperties = {"number", "published", "byHand"})
+    record UpdateView(String number, Instant published,
+            @Schema(description = "Whether you have to download it yourself, because its author wants that") boolean byHand) {
 
         private static UpdateView of(Release release) {
-            return new UpdateView(release.number(), release.published());
+            return new UpdateView(release.number(), release.published(), release.isByHand());
         }
     }
 
-    @Schema(name = "ModOffer", requiredProperties = {"project", "name", "text", "friends", "downloads", "page", "there"})
-    record OfferView(String project, String name, String text, Friends friends, long downloads,
+    @Schema(name = "ModOffer", requiredProperties = {"project", "name", "text", "downloads", "page", "there"})
+    record OfferView(String project, String name, String text,
+            @Schema(description = "Left out if nobody knows before you add it") Friends friends, long downloads,
             @Schema(description = "Where you can read about it") String page,
             @Schema(description = "Whether the server has it, or gets it with the next start") boolean there) {
 
         private static OfferView of(Found found) {
             return new OfferView(found.offer().project(), found.offer().name(), found.offer().text(),
-                    found.offer().friends(), found.offer().downloads(), found.offer().page(), found.there());
+                    found.offer().friends().orElse(null), found.offer().downloads(), found.offer().page(), found.there());
         }
     }
 
-    @Schema(name = "ModCheck", requiredProperties = {"name", "friends", "brings", "conflicts"})
+    @Schema(name = "ModCheck", requiredProperties = {"name", "friends", "brings", "conflicts", "byHand"})
     record CheckView(String name, Friends friends,
             @Schema(description = "The names of others that come along because it needs them") List<String> brings,
-            @Schema(description = "The names of those that it does not work together with") List<String> conflicts) {
+            @Schema(description = "The names of those that it does not work together with") List<String> conflicts,
+            @Schema(description = "What you have to download yourself first") List<MissingView> byHand) {
 
         private static CheckView of(ModCheck check) {
-            return new CheckView(check.name(), check.friends(), check.brings(), check.conflicts());
+            return new CheckView(check.name(), check.friends(), check.brings(), check.conflicts(),
+                    check.byHand().stream().map(one -> new MissingView(one.file(), one.page())).toList());
         }
     }
 

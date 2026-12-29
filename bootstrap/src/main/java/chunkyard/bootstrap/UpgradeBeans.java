@@ -8,10 +8,10 @@ import jakarta.inject.Singleton;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
+import chunkyard.core.mod.ModCatalogs;
 import chunkyard.core.mod.ModChanges;
 import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.FriendVersions;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
@@ -27,7 +27,7 @@ class UpgradeBeans {
 
     @Produces
     @Singleton
-    ModMover modMover(ModShelf shelf, ModCatalog catalog) {
+    ModMover modMover(ModShelf shelf, ModCatalogs catalog) {
         return new ModMover(shelf, catalog);
     }
 

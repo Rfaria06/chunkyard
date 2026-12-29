@@ -7,5 +7,12 @@ export const load: PageLoad = async ({ parent }) => {
 	if (!me.admin) {
 		redirect(307, '/');
 	}
-	return { popular: await show(api.GET('/api/v1/catalog/modpacks')) };
+	const [popular, sources] = await Promise.all([
+		show(api.GET('/api/v1/catalog/modpacks')),
+		show(api.GET('/api/v1/mod-sources'))
+	]);
+	return {
+		popular,
+		sources: sources.filter(({ connected }) => connected).map(({ source }) => source)
+	};
 };

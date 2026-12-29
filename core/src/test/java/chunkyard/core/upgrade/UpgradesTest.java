@@ -33,6 +33,7 @@ import chunkyard.core.job.JobKind;
 import chunkyard.core.mod.FakeCatalog;
 import chunkyard.core.mod.Friends;
 import chunkyard.core.mod.ManageMods;
+import chunkyard.core.mod.ModCatalogs;
 import chunkyard.core.mod.ModChanges;
 import chunkyard.core.mod.ModFit;
 import chunkyard.core.mod.ModFit.Fit;
@@ -76,21 +77,22 @@ class UpgradesTest {
     private static final ModpackCatalogs NO_MODPACKS = new ModpackCatalogs(List.of());
 
     private final FakeCatalog catalog = new FakeCatalog();
+    private final ModCatalogs sources = new ModCatalogs(List.of(catalog));
     private ModShelf shelf;
     private WorldShelf worlds;
     private BackupVault backups;
     private ModChanges changes;
     private final Playground ground = new Playground(this::changes);
     private final BackupTestVault vault = new BackupTestVault(ground, backups, worlds, ZoneOffset.UTC);
-    private final ModMover mover = new ModMover(shelf, catalog);
+    private final ModMover mover = new ModMover(shelf, sources);
     private final FriendVersions friends = new FriendVersions(ground.releases);
     private final UpgradeScout scout = new UpgradeScout(ground.programs, mover, vault.net, ground.folders,
             () -> ground.runtime.now);
     private final UpgradeWatch watch = new UpgradeWatch(ground.fleet, vault.jobs, scout, shelf, friends);
     private final ManageUpgrades upgrades = new ManageUpgrades(ground.fleet, ground.programs, scout, mover, shelf, changes,
             vault.net, vault.runner, friends, () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, catalog, ground.programs);
-    private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, catalog, ground.programs,
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
+    private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs,
             new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
 
     UpgradesTest() {
@@ -101,12 +103,12 @@ class UpgradesTest {
     }
 
     private StartChanges changes(Playground ground) {
-        shelf = new ModShelf(ground.folders, catalog, new Labels());
+        shelf = new ModShelf(ground.folders, sources, new Labels());
         worlds = new WorldShelf(ground.folders, ground.properties);
         backups = new BackupVault(new InMemoryStorage(), ground.folders);
-        changes = new ModChanges(shelf, catalog, ground.programs, ground.folders,
+        changes = new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
-                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, catalog, shelf,
+                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, sources, shelf,
                         ground.programs, ground.folders, worlds), () -> ground.runtime.now);
         return changes;
     }

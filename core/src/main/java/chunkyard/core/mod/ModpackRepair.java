@@ -15,7 +15,6 @@ import java.util.function.IntConsumer;
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.mod.StartFailure.Missing;
 import chunkyard.core.mod.port.JarReader.Label;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.Exchange;
 import chunkyard.core.server.LogLine;
 import chunkyard.core.server.Server;
@@ -30,11 +29,11 @@ final class ModpackRepair {
     private static final Logger LOG = System.getLogger(ModpackRepair.class.getName());
 
     private final ModShelf shelf;
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
     private final ServerFolders folders;
     private final InstantSource clock;
 
-    ModpackRepair(ModShelf shelf, ModCatalog catalog, ServerFolders folders, InstantSource clock) {
+    ModpackRepair(ModShelf shelf, ModCatalogs catalog, ServerFolders folders, InstantSource clock) {
         this.shelf = shelf;
         this.catalog = catalog;
         this.folders = folders;

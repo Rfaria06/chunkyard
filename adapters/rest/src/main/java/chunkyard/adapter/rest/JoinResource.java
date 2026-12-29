@@ -64,7 +64,7 @@ class JoinResource {
     public Response pack(@PathParam("key") String key) {
         JoinKey friend = new JoinKey(key);
         String address = addresses.forPort(openJoinPage.open(friend).port());
-        openPack.look(friend).orElseThrow(NotFoundException::new);
+        openPack.look(friend).filter(PackContent::hasFile).orElseThrow(NotFoundException::new);
         StreamingOutput pack = out -> openPack.write(friend, address, out);
         return Response.ok(pack, PACK).header(HttpHeaders.CONTENT_DISPOSITION, "attachment").build();
     }
@@ -79,18 +79,29 @@ class JoinResource {
             @Schema(description = "Left out if the normal game is all that friends can use") PackView pack) {
     }
 
-    @Schema(name = "FriendPack", requiredProperties = {"needed", "extras"})
+    @Schema(name = "FriendPack", requiredProperties = {"needed", "extras", "hasFile", "onTheirOwn", "without"})
     record PackView(
             @Schema(description = "The mods without which nobody can join. With a modpack, only those added to it")
             List<String> needed,
             @Schema(description = "The mods that make it nicer") List<String> extras,
             @Schema(description = "Whoever has an older one should get it again") Instant changed,
-            @Schema(description = "The modpack that friends need as well") FriendModpackView modpack) {
+            @Schema(description = "The modpack that friends need as well") FriendModpackView modpack,
+            @Schema(description = "Whether there is one file with everything") boolean hasFile,
+            @Schema(description = "What friends have to get one by one, because it is not in that file")
+            List<OnTheirOwnView> onTheirOwn,
+            @Schema(description = "The names of what friends have to turn off in the modpack themselves") List<String> without) {
 
         private static PackView of(PackContent content) {
             return new PackView(content.needed(), content.extras(), content.changed().orElse(null),
-                    content.modpack().map(FriendModpackView::of).orElse(null));
+                    content.modpack().map(FriendModpackView::of).orElse(null), content.hasFile(),
+                    content.onTheirOwn().stream()
+                            .map(mod -> new OnTheirOwnView(mod.name(), mod.page().isEmpty() ? null : mod.page())).toList(),
+                    content.without());
         }
+    }
+
+    @Schema(name = "FriendMod", requiredProperties = {"name"})
+    record OnTheirOwnView(String name, @Schema(description = "Where friends can get it. Left out if nobody knows") String page) {
     }
 
     @Schema(name = "FriendModpack", requiredProperties = {"source", "project", "release", "name", "number", "page", "whole"})

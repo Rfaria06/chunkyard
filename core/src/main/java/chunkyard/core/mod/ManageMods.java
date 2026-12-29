@@ -13,9 +13,9 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.mod.ModCheck.ByHand;
 import chunkyard.core.mod.ModList.NewBuild;
 import chunkyard.core.mod.ModNow.Waiting;
-import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerFleet;
@@ -32,16 +32,18 @@ public final class ManageMods {
 
     private final ServerFleet fleet;
     private final ModShelf shelf;
-    private final ModCatalog catalog;
+    private final ModCatalogs catalog;
     private final ServerPrograms programs;
+    private final ModFetch fetch;
     /** So that two people do not plan with the same state. */
     private final Map<ServerId, Object> planning = new ConcurrentHashMap<>();
 
-    public ManageMods(ServerFleet fleet, ModShelf shelf, ModCatalog catalog, ServerPrograms programs) {
+    public ManageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs) {
         this.fleet = fleet;
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
+        this.fetch = new ModFetch(shelf, catalog);
     }
 
     /** By name, together with what somebody has asked for but is not there yet. */
@@ -94,11 +96,11 @@ public final class ManageMods {
     }
 
     /** What fits this server, each with whether the server has it or is about to get it. */
-    public List<Found> search(Actor actor, ServerId id, String words, int skip) {
+    public List<Found> search(Actor actor, ServerId id, Source source, String words, int skip) {
         actor.requireAdmin();
         Server server = server(id);
         List<Mod> later = shelf.changes(id).madeTo(shelf.installed(server));
-        return catalog.search(Target.of(server), words.strip(), Math.max(0, skip)).stream()
+        return catalog.search(source, Target.of(server), words.strip(), Math.max(0, skip)).stream()
                 .map(offer -> new Found(offer, later.stream().anyMatch(mod -> mod.is(offer.project()))))
                 .toList();
     }
@@ -107,14 +109,46 @@ public final class ManageMods {
     public record Found(Offer offer, boolean there) {
     }
 
-    /** Says what would happen, and changes nothing. */
+    /** Says what would happen if somebody added a mod or got its update, and changes nothing. */
     public ModCheck check(Actor actor, ServerId id, String project) {
         actor.requireAdmin();
-        ModPlan plan = plan(server(id));
-        List<Mod> added = plan.add(project);
+        return check(server(id), project);
+    }
+
+    private ModCheck check(Server server, String project) {
+        ModPlan plan = plan(server);
+        List<Mod> added = addOrUpdate(server, plan, project);
         Mod mod = plan.mods().stream().filter(one -> one.is(project)).findFirst().orElseThrow();
         return new ModCheck(mod.name(), mod.friends(),
-                namesOf(added.stream().filter(one -> !one.is(project)).toList()), namesOf(plan.conflictsOf(added)));
+                namesOf(added.stream().filter(one -> !one.is(project)).toList()), namesOf(plan.conflictsOf(added)),
+                fetch.byHand(server, plan.changes()).stream()
+                        .map(one -> new ByHand(one.name(), one.release().orElseThrow().jar().name(),
+                                one.release().orElseThrow().page()))
+                        .toList());
+    }
+
+    private List<Mod> addOrUpdate(Server server, ModPlan plan, String project) {
+        Optional<Mod> there = plan.mods().stream().filter(mod -> mod.is(project)).findFirst();
+        Optional<Release> newer = there.flatMap(mod -> shelf.updates(server).of(mod, plan.mods()));
+        if (newer.isEmpty()) {
+            return plan.add(project);
+        }
+        plan.update(there.get(), newer.get());
+        return plan.mods().stream().filter(mod -> mod.is(project)).toList();
+    }
+
+    /**
+     * Takes a file that only a person can download, for a mod that somebody wants to add or update.
+     *
+     * @throws ChunkyardException with {@code MOD_FILE_OTHER} if it is not one of those that {@link #check} names
+     */
+    public ModCheck bring(Actor actor, ServerId id, String project, InputStream content) {
+        actor.requireAdmin();
+        Server server = server(id);
+        ModPlan plan = plan(server);
+        addOrUpdate(server, plan, project);
+        shelf.bring(id, fetch.byHand(server, plan.changes()), content);
+        return check(server, project);
     }
 
     /** Adds the newest version that fits, with everything it needs. */
@@ -155,7 +189,8 @@ public final class ManageMods {
         return change(actor, id, true, plan -> {
             Updates updates = shelf.updates(server(id));
             for (Mod mod : plan.mods()) {
-                updates.of(mod, plan.mods()).ifPresent(newest -> plan.updateIfPossible(mod, newest));
+                updates.of(mod, plan.mods()).filter(newest -> !newest.isByHand())
+                        .ifPresent(newest -> plan.updateIfPossible(mod, newest));
             }
         });
     }
@@ -175,7 +210,7 @@ public final class ManageMods {
         actor.requireAdmin();
         Server server = server(id);
         ModPlan plan = plan(server);
-        return catalog.news(updateOf(server, find(plan, mod), plan.mods()).id());
+        return catalog.news(updateOf(server, find(plan, mod), plan.mods()));
     }
 
     /** What only this one needed goes as well. */
@@ -226,7 +261,7 @@ public final class ManageMods {
         synchronized (planning(id)) {
             ModPlan plan = plan(server);
             change.accept(plan);
-            Changes changes = plan.changes();
+            Changes changes = fetch.fetch(server, shelf.installed(server), plan.changes());
             boolean anything = !changes.wishes().isEmpty();
             shelf.wait(id, changes.software(changes.software() && anything || software).by(actor.name()).stopped(false));
             shelf.forgetSetback(id);

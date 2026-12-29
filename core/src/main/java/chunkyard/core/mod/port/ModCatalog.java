@@ -8,11 +8,17 @@ import java.util.Optional;
 
 import chunkyard.core.mod.Offer;
 import chunkyard.core.mod.Release;
+import chunkyard.core.mod.Source;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerKind;
 
-/** Where mods and plugins come from. Every method can throw {@code MODS_UNREACHABLE}. */
+/**
+ * Where mods and plugins come from, one for each source. Every method can throw {@code MODS_UNREACHABLE}, and
+ * {@code SOURCE_NOT_CONNECTED} or {@code SOURCE_KEY_WRONG} if it only answers with a key.
+ */
 public interface ModCatalog {
+
+    Source source();
 
     /**
      * What fits a server, the best first.
