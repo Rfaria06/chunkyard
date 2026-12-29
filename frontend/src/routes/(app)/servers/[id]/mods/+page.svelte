@@ -88,12 +88,18 @@
 		}
 	});
 
+	/** The page may be loading what was there before, and that must not have the last word. */
+	function show(newest: Mods) {
+		list = newest;
+		invalidate('app:mods');
+	}
+
 	/** @param bring what to do if somebody has to download something first */
 	async function run(request: () => Promise<Mods>, bring?: () => Promise<void>) {
 		problem = '';
 		busy = true;
 		try {
-			list = await request();
+			show(await request());
 			live.refresh();
 			return true;
 		} catch (failure) {
@@ -116,7 +122,7 @@
 		problem = '';
 		const project = offer.project;
 		try {
-			list = await ask(api.POST('/api/v1/servers/{id}/mods', { ...path, body: { project } }));
+			show(await ask(api.POST('/api/v1/servers/{id}/mods', { ...path, body: { project } })));
 		} catch (failure) {
 			if ((failure as Refusal).code === 'mod_conflict') {
 				await explainConflict(offer);
