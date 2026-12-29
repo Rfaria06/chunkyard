@@ -2,7 +2,7 @@ name: chunkyard
 
 services:
   chunkyard:
-    image: ${CHUNKYARD_IMAGE:-chunkyard:dev}
+    image: ${CHUNKYARD_IMAGE:-ghcr.io/rfaria06/chunkyard:latest}
     restart: unless-stopped
     ports:
       - "8080:8080"

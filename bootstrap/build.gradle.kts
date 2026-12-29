@@ -1,6 +1,12 @@
+import com.github.jk1.license.filter.LicenseBundleNormalizer
+import com.github.jk1.license.render.ReportRenderer
+import licenses.LibraryList
+import licenses.LicenseFile
+
 plugins {
     id("java-conventions")
     alias(libs.plugins.quarkus)
+    id("com.github.jk1.dependency-license-report")
 }
 
 dependencies {
@@ -59,4 +65,42 @@ tasks.test {
     inputs.files(standInServer)
     systemProperty("stand-in-server", standInServer.singleFile.path)
     systemProperty("chunkyard.data-dir", temporaryDir.resolve("data").path)
+}
+
+// licenses.txt goes with every copy of Chunkyard. The build fails if a new library brings a license that is not in
+// licenses/allowed.json, because then Chunkyard may not be allowed to use it.
+val licenses = rootProject.layout.projectDirectory.dir("licenses")
+
+licenseReport {
+    // What Quarkus really packs, which is more than the dependencies above ask for.
+    configurations = arrayOf("quarkusProdRuntimeClasspathConfiguration")
+    excludeGroups = arrayOf("chunkyard.*")
+    excludeBoms = true
+    unionParentPomLicenses = false
+    allowedLicensesFile = licenses.file("allowed.json")
+    filters = arrayOf(LicenseBundleNormalizer())
+    renderers = arrayOf<ReportRenderer>(LibraryList(licenses.dir("texts").asFile))
+}
+
+val webLicenses = configurations.create("webLicenses")
+
+dependencies {
+    webLicenses(project(":frontend", "webPackages"))
+}
+
+val writeLicenses = tasks.register<LicenseFile>("writeLicenses") {
+    dependsOn(tasks.generateLicenseReport, tasks.checkLicense)
+    intro = licenses.file("intro.txt")
+    values = mapOf("version" to version.toString(), "source" to providers.environmentVariable("CHUNKYARD_SOURCE").getOrElse("unknown"))
+    libraries = file("${licenseReport.outputDir}/${LibraryList.NAME}")
+    webPackages = layout.file(webLicenses.elements.map { it.single().asFile })
+    allowed = licenses.file("allowed.json")
+    ownLicense = rootProject.layout.projectDirectory.file("LICENSE")
+    folder = layout.buildDirectory.dir("licenses")
+}
+
+tasks.processResources {
+    from(writeLicenses) {
+        into("META-INF/resources")
+    }
 }

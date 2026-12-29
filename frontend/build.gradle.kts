@@ -21,6 +21,9 @@ fun bunInputs(task: Task) = with(task) {
 
 val buildWebApp = tasks.register<Exec>("buildWebApp") {
     bunInputs(this)
+    inputs.property("version", version)
+    inputs.property("source", providers.environmentVariable("CHUNKYARD_SOURCE"))
+    environment("CHUNKYARD_VERSION", version)
     outputs.dir(layout.buildDirectory.dir("web"))
     outputs.cacheIf { true }
     commandLine("bun", "run", "build")
@@ -38,8 +41,13 @@ val checkWebApp = tasks.register<Exec>("checkWebApp") {
 tasks.processResources {
     from(buildWebApp) {
         into("META-INF/resources")
+        exclude("licenses.json")
     }
 }
+
+// The licenses of the packages in the web app, for licenses.txt in bootstrap.
+configurations.create("webPackages")
+artifacts.add("webPackages", layout.buildDirectory.file("web/licenses.json")) { builtBy(buildWebApp) }
 
 tasks.check {
     dependsOn(checkWebApp)

@@ -121,6 +121,19 @@ class WebAppTest {
     }
 
     @Test
+    void everyoneCanGetTheSourceCodeAndTheLicenses() throws Exception {
+        Page page = visitor.page();
+        page.navigate(app.resolve("/sign-in").toString());
+
+        assertThat(link(page, "Source code")).hasAttribute("href", Pattern.compile("^https://"));
+        assertThat(link(page, "Licences")).hasAttribute("href", "/licenses.txt");
+        HttpResponse<String> licenses = send(request("/licenses.txt"));
+        assertThat(licenses.headers().firstValue("Cache-Control")).contains("no-cache");
+        assertThat(licenses.body())
+                .contains("GNU AFFERO GENERAL PUBLIC LICENSE", "io.quarkus:quarkus-core", "svelte", "SIL OPEN FONT LICENSE");
+    }
+
+    @Test
     void theSidebarStaysMinimized() {
         Page page = visitor.signIn("alex", "/");
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Minimize the sidebar")).click();

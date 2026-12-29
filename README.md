@@ -12,12 +12,15 @@ these moments with one click. Players, settings and mods come next.
 You need Docker Engine 26 or newer, or Docker Desktop, and a sign-in provider that speaks OpenID Connect, such as
 Keycloak, Authelia or authentik.
 
-1. Copy `.env.example` to `.env` and fill it in.
-2. Write the client secret from your provider into `secrets/oidc-client-secret`.
-3. Start it with `docker compose up -d`, and open http://localhost:8080.
-4. For friends outside your home, let port 25565 through your router. Every further server uses the next port.
+1. Copy `compose.yaml` and `.env.example` to a folder of their own.
+2. Rename `.env.example` to `.env` and fill it in.
+3. Write the client secret from your provider into `secrets/oidc-client-secret`.
+4. Start it with `docker compose up -d`, and open http://localhost:8080.
+5. For friends outside your home, let port 25565 through your router. Every further server uses the next port.
 
-Your Minecraft servers go on while Chunkyard is updated or stopped.
+To update, run `docker compose pull` and `docker compose up -d`. Your Minecraft servers go on while Chunkyard is updated
+or stopped. [Every release](https://github.com/Rfaria06/chunkyard/releases) says what is new, and only the first number of
+a version goes up when an update needs work from you. Before 1.0.0 it is the second.
 
 Backups start on the same disk as your worlds. [Put them on another one](docs/configuration.md#backups) as soon as you
 can.
@@ -31,3 +34,14 @@ HTTPS if it can be reached from the internet, and keep it up to date.
 
 Install [mise](https://mise.jdx.dev) and Docker, then run `mise install` and `mise run dev`.
 [Development](docs/development.md) has the rest, including how the code is organised.
+
+## Licence
+
+Chunkyard is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. You may use, change
+and share it. If others use your changed Chunkyard, also over a network, you have to offer them its source code. Set
+`CHUNKYARD_SOURCE` in `mise.toml` to its address, and the app links to it.
+
+`licenses/allowed.json` holds the licences that libraries may have, and every Chunkyard shows at `/licenses.txt` what it
+is built on.
+
+Chunkyard is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.

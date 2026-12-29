@@ -2,9 +2,18 @@
 java = "temurin-25.0.5.1+2.0.LTS"
 gradle = "9.9.4"
 bun = "1.4.5"
+lefthook = "2.3.3"
+committed = "1.1.12"
+
+[hooks]
+# Sets up the checks in lefthook.yml.
+postinstall = "if [ -e .git ] && [ -z \"$CI\" ]; then lefthook install; fi"
 
 [env]
 CHUNKYARD_BUILD_DIR = "{{config_root}}/build"
+# The app links to it. Whoever changes Chunkyard has to offer everyone who uses it the changed code, so put its address
+# here. The build on GitHub does that by itself.
+CHUNKYARD_SOURCE = "https://github.com/Rfaria06/chunkyard"
 
 [tasks.dev]
 description = "Run everything for development, then open http://localhost:5173"

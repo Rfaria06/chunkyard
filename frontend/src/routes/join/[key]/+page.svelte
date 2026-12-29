@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { t } from '#lib/i18n/index.ts';
+	import About from '#lib/ui/About.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
 	import Dot from '#lib/ui/Dot.svelte';
 	import World from '#lib/worlds/World.svelte';
@@ -53,6 +54,7 @@
 			</li>
 		</ol>
 	</main>
+	<footer><About /></footer>
 </div>
 
 <style>
@@ -145,6 +147,10 @@
 
 	.address b {
 		overflow-wrap: anywhere;
+	}
+
+	footer {
+		padding: 0 20px 24px;
 	}
 
 	@media (min-width: 761px) {

@@ -92,6 +92,20 @@ nothing is left but the backup folder: each file in `servers/<id of the server>`
 which server and moment it is about, and lists the checksum, size, time and name of every file. The content of a file is
 in `files`, under its checksum.
 
+## Without a container
+
+Every [release](https://github.com/Rfaria06/chunkyard/releases) also has Chunkyard as a single jar. It needs Java 25,
+Postgres 18, and Docker for the Minecraft servers. Set at least these, and start it as a user who may use Docker:
+
+```bash
+export CHUNKYARD_DATA_DIR=/srv/chunkyard
+export CHUNKYARD_DATABASE_URL=jdbc:postgresql://localhost:5432/chunkyard
+export CHUNKYARD_OIDC_ISSUER=https://auth.example.com
+export CHUNKYARD_OIDC_CLIENT_ID=chunkyard
+export CHUNKYARD_OIDC_CLIENT_SECRET="$(cat oidc-client-secret)"
+java -jar chunkyard-*.jar
+```
+
 ## Behind a reverse proxy
 
 Chunkyard listens on port 8080 and speaks plain HTTP. A reverse proxy in front of it has to send

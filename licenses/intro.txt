@@ -1,0 +1,15 @@
+Chunkyard ${version}
+Source code: ${source}
+
+Copyright (C) 2026 the Chunkyard authors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+later version. The whole license is at the end of this file.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Chunkyard is built on the work of many others, listed below with their licenses. The Docker image also contains
+Eclipse Temurin and Ubuntu, both unchanged. Their licenses are in the image, in /opt/java/openjdk/legal and
+/usr/share/doc. Their source code is at https://github.com/adoptium/temurin-build and https://packages.ubuntu.com.

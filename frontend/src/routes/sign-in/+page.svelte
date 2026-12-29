@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
+	import About from '#lib/ui/About.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import meadow from '#lib/worlds/meadow.svg';
 
@@ -28,6 +29,7 @@
 		{/if}
 		<!-- The backend answers this address, not the app. -->
 		<Button main href={login} data-sveltekit-reload>{t.signIn.button}</Button>
+		<About />
 	</div>
 </main>
 

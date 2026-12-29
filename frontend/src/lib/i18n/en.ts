@@ -53,6 +53,12 @@ export const en = {
 		button: 'Sign in'
 	},
 
+	about: {
+		version: (version: string) => `Chunkyard ${version}`,
+		sourceCode: 'Source code',
+		licences: 'Licences'
+	},
+
 	connection: {
 		lost: 'Chunkyard does not answer right now, so this page may be out of date. Trying again…'
 	},

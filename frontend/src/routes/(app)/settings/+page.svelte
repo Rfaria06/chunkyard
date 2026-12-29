@@ -3,6 +3,7 @@
 	import { api, ask } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import About from '#lib/ui/About.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
@@ -77,6 +78,8 @@
 			</div>
 		</dl>
 	</Card>
+
+	<About />
 </Page>
 
 <Dialog bind:this={choosing} title={t.settings.choosing.title}>

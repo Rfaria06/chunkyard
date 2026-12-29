@@ -1,6 +1,7 @@
 [versions]
 archunit = "1.5.1"
 assertj = "3.27.7"
+license-report = "3.1.6"
 playwright = "1.66.1"
 quarkus = "4.0.2"
 s3 = "2.61.8"
@@ -8,6 +9,7 @@ s3 = "2.61.8"
 [libraries]
 archunit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
 playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
+license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
 
 docker-java = { module = "com.github.docker-java:docker-java-core" }

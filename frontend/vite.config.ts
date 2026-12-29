@@ -9,8 +9,11 @@ const buildDir = process.env.CHUNKYARD_BUILD_DIR
 	: 'build/web';
 
 export default defineConfig({
+	define: { SOURCE_CODE: JSON.stringify(process.env.CHUNKYARD_SOURCE) },
+	build: { license: { fileName: 'licenses.json' } },
 	plugins: [
 		sveltekit({
+			version: { name: process.env.CHUNKYARD_VERSION ?? 'dev' },
 			// The backend serves this one page for every address of the app.
 			adapter: adapter({ pages: buildDir, assets: buildDir, fallback: 'index.html' }),
 			csp: {
@@ -29,7 +32,8 @@ export default defineConfig({
 	server: {
 		proxy: {
 			'/api': backend,
-			'/login': backend
+			'/login': backend,
+			'/licenses.txt': backend
 		}
 	}
 });

@@ -3,6 +3,11 @@
 # The Minecraft servers run on the same base image, so a computer only has to download and store it once.
 FROM eclipse-temurin:25-jre
 
+LABEL org.opencontainers.image.title="Chunkyard" \
+    org.opencontainers.image.description="Runs Minecraft Java servers for a group of friends" \
+    org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+    org.opencontainers.image.version="dev"
+
 COPY --chmod=755 <<'EOF' /usr/local/bin/chunkyard
 #!/bin/sh
 # Chunkyard never runs as root. Only this script does, because the group that may use the Docker socket has another
