@@ -1,6 +1,7 @@
 package chunkyard.bootstrap;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.microsoft.playwright.Browser;
@@ -17,15 +18,28 @@ final class Visitor implements AutoCloseable {
     private final Browser browser = playwright.chromium().launch();
     private final BrowserContext context;
     private final Page page;
+    private final List<String> problems = new ArrayList<>();
 
     Visitor(URI app) {
         context = browser.newContext(new Browser.NewContextOptions().setBaseURL(app.toString()));
         context.setDefaultTimeout(10_000);
         page = context.newPage();
+        page.onPageError(problems::add);
+        page.onConsoleMessage(message -> {
+            // An answer such as "not signed in" is a normal part of using the app.
+            if (message.type().equals("error") && !message.text().startsWith("Failed to load resource")) {
+                problems.add(message.text() + " (" + message.location() + ")");
+            }
+        });
     }
 
     Page page() {
         return page;
+    }
+
+    /** What the browser complained about, which nobody sees who only looks at the page. */
+    List<String> problems() {
+        return problems;
     }
 
     Page signIn(String name, String path) {

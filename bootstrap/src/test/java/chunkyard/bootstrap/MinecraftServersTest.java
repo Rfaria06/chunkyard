@@ -72,6 +72,7 @@ class MinecraftServersTest {
     /** The servers are stopped first, because Chunkyard would start one again that just disappears. */
     @AfterEach
     void cleanUp() throws IOException, InterruptedException {
+        List<String> problems = List.copyOf(visitor.problems());
         visitor.close();
         Actor cleaner = new Actor(new AccountId(new UUID(0, 0)), "clean-up", true);
         var config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
@@ -88,6 +89,7 @@ class MinecraftServersTest {
                 }
             }
         }
+        assertThat(problems).as("What the browser complained about").isEmpty();
     }
 
     private void stop(Actor cleaner, ServerId server) throws InterruptedException {
