@@ -1,5 +1,6 @@
 package chunkyard.core.backup;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -16,9 +17,11 @@ import chunkyard.core.world.WorldId;
  * @param name     what somebody called it. A backup with a name is kept until somebody deletes it
  * @param size     of all its files together, in bytes
  * @param damaged  whether some of its files are broken, so that nobody can go back to it
+ * @param then     what the server was like
  */
 public record Backup(BackupId id, ServerId server, Instant at, Reason reason, UsedWorld world, int playing,
-        Optional<String> madeBy, Optional<Instant> wentTo, Optional<String> name, long size, boolean damaged) {
+        Optional<String> madeBy, Optional<Instant> wentTo, Optional<String> name, long size, boolean damaged,
+        ServerThen then) {
 
     public enum Reason {
         /** People played since the backup before it. */
@@ -30,7 +33,17 @@ public record Backup(BackupId id, ServerId server, Instant at, Reason reason, Us
         /** Taken so that the world is not lost. */
         BEFORE_DELETING_WORLD,
         /** Taken so that the server can go back if it does not like its new mods or plugins. */
-        BEFORE_CHANGING_MODS
+        BEFORE_CHANGING_MODS,
+        /** Taken so that the server can go back to the version of Minecraft that it had. */
+        BEFORE_UPGRADE
+    }
+
+    /**
+     * @param version of Minecraft
+     * @param played  how long somebody had played on the server until then, all in all. Zero in the first backups, which did
+     *                not say it
+     */
+    public record ServerThen(String version, int java, Duration played) {
     }
 
     /** @param name as it was then, or empty for a first world that nobody had named */
@@ -42,14 +55,14 @@ public record Backup(BackupId id, ServerId server, Instant at, Reason reason, Us
     }
 
     Backup named(Optional<String> name) {
-        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged);
+        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged, then);
     }
 
     Backup damaged(boolean damaged) {
-        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged);
+        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged, then);
     }
 
     Backup size(long size) {
-        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged);
+        return new Backup(id, server, at, reason, world, playing, madeBy, wentTo, name, size, damaged, then);
     }
 }

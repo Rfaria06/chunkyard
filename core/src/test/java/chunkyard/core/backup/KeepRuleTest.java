@@ -14,6 +14,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 import chunkyard.core.backup.Backup.Reason;
+import chunkyard.core.backup.Backup.ServerThen;
 import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.server.ServerId;
 
@@ -73,6 +74,6 @@ class KeepRuleTest {
     private static Backup backup(Instant at) {
         return new Backup(new BackupId(UUID.randomUUID()), SERVER, at, Reason.PLAYED,
                 new UsedWorld("world", Optional.empty()), 1, Optional.empty(),
-                Optional.empty(), Optional.empty(), 0, false);
+                Optional.empty(), Optional.empty(), 0, false, new ServerThen("26.4.1", 25, Duration.ZERO));
     }
 }

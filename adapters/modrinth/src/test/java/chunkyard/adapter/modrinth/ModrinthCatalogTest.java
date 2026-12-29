@@ -151,7 +151,7 @@ class ModrinthCatalogTest {
     }
 
     @Test
-    void recognisesFilesAndFindsNewerOnes() {
+    void recognisesFilesAndFindsWhatFits() {
         answers.put("/version_files", "{\"sha1-of-1\": " + version("maps", "1", "release", "05", "fabric", "unknown", "")
                 + ", \"sha1-of-9\": " + version("voice", "9", "beta", "05", "paper", "unknown", "") + "}");
         answers.put("/projects", "[" + project("maps", "Maps", "required") + "]");
@@ -165,22 +165,21 @@ class ModrinthCatalogTest {
 
         answers.put("/version_files/update \"release\"]", "{\"sha1-of-1\": "
                 + version("maps", "2", "release", "10", "fabric", "unknown", "") + "}");
-        assertThat(catalog.newer(FABRIC, List.of(known.get("sha1-of-1")))).hasEntrySatisfying("maps",
+        assertThat(catalog.fitting(FABRIC, List.of(known.get("sha1-of-1")))).hasEntrySatisfying("maps",
                 newer -> assertThat(newer.id()).isEqualTo("2"));
-        answers.put("/version_files/update \"release\"]", "{\"sha1-of-1\": "
-                + version("maps", "0", "release", "01", "fabric", "unknown", "") + "}");
-        assertThat(catalog.newer(FABRIC, List.of(known.get("sha1-of-1")))).isEmpty();
+        answers.put("/version_files/update \"release\"]", "{}");
+        assertThat(catalog.fitting(FABRIC, List.of(known.get("sha1-of-1")))).isEmpty();
     }
 
     @Test
-    void looksForNewerPluginsLoaderByLoader() {
+    void looksForPluginsLoaderByLoader() {
         answers.put("/version_files", "{\"sha1-of-9\": " + version("voice", "9", "beta", "05", "spigot", "unknown", "") + "}");
         Release known = catalog.recognise(List.of("sha1-of-9")).get("sha1-of-9");
         answers.put("/version_files/update [\"paper\"]", "{}");
         answers.put("/version_files/update [\"spigot\"]", "{\"sha1-of-9\": "
                 + version("voice", "10", "beta", "10", "spigot", "unknown", "") + "}");
 
-        assertThat(catalog.newer(PAPER, List.of(known)).get("voice").id()).isEqualTo("10");
+        assertThat(catalog.fitting(PAPER, List.of(known)).get("voice").id()).isEqualTo("10");
     }
 
     @Test

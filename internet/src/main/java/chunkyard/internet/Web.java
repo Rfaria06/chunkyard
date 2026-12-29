@@ -21,6 +21,8 @@ public final class Web {
 
     /** For the answer to begin. A download may take as long as it needs. */
     private static final Duration PATIENCE = Duration.ofSeconds(15);
+    private static final int ALL = 200;
+    private static final int PART = 206;
 
     private final ObjectMapper json;
     private final String name;
@@ -43,9 +45,19 @@ public final class Web {
         return find(address).orElseThrow(() -> new IOException("There is nothing at " + address));
     }
 
+    /**
+     * Only a part of what is there.
+     *
+     * @param to the first byte that is not needed anymore
+     */
+    public InputStream get(URI address, long from, long to) throws IOException {
+        return send(HttpRequest.newBuilder(address).header("Range", "bytes=" + from + "-" + (to - 1)), PART)
+                .orElseThrow(() -> new IOException("There is nothing at " + address));
+    }
+
     /** Empty if there is nothing at this address. */
     public Optional<InputStream> find(URI address) throws IOException {
-        return send(HttpRequest.newBuilder(address));
+        return send(HttpRequest.newBuilder(address), ALL);
     }
 
     public JsonNode read(URI address) throws IOException {
@@ -63,7 +75,7 @@ public final class Web {
         HttpRequest.Builder request = HttpRequest.newBuilder(address)
                 .header("Content-Type", "application/json")
                 .POST(BodyPublishers.ofByteArray(json.writeValueAsBytes(question)));
-        return parse(send(request).orElseThrow(() -> new IOException("There is nothing at " + address)));
+        return parse(send(request, ALL).orElseThrow(() -> new IOException("There is nothing at " + address)));
     }
 
     private JsonNode parse(InputStream answer) throws IOException {
@@ -74,11 +86,12 @@ public final class Web {
         }
     }
 
-    private Optional<InputStream> send(HttpRequest.Builder request) throws IOException {
+    /** @param expected the status of a good answer */
+    private Optional<InputStream> send(HttpRequest.Builder request, int expected) throws IOException {
         try {
             HttpRequest question = request.header("User-Agent", name).timeout(PATIENCE).build();
             HttpResponse<InputStream> answer = http.send(question, BodyHandlers.ofInputStream());
-            if (answer.statusCode() == 200) {
+            if (answer.statusCode() == expected) {
                 return Optional.of(answer.body());
             }
             answer.body().close();

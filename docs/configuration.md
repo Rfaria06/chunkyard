@@ -77,6 +77,23 @@ everything down. After a restart of the computer, Chunkyard starts the servers a
 Docker is used through `/var/run/docker.sock`. For another place, such as a Docker that runs without root, mount that
 socket there instead, or set `DOCKER_HOST`.
 
+## New versions of Minecraft
+
+Chunkyard looks for new versions every 6 hours, and only for finished ones. For each server it finds out whether Paper or
+Fabric, and every plugin or mod, have a version for it as well. "Needs you" on the start page says when a server is ready,
+or what it is waiting for. If you do not want a version, choose to stay, and you only hear about the next one.
+
+An upgrade needs one restart. Chunkyard backs the server up, exchanges Minecraft, its Java and all plugins or mods together,
+and starts it. If the server ends before anybody could join, everything comes back from that backup, the world included.
+
+Plugins or mods that have no version yet can stay behind. They are turned off, and their next update turns them on again. What
+such a mod has added to the world is gone by then, so waiting is often better.
+
+No older version can open a world that a newer one has played. So undoing an upgrade means going back to the backup from
+right before, and Chunkyard says how long people have played since then. That works for as long as the backup is kept. Give
+it a name on the page "World" to keep it for good. The other worlds of the server stay as they are, so one that was played
+with the newer version has to wait until the server has that version again.
+
 ## Plugins and mods
 
 A server with plugins runs on [Paper](https://papermc.io), and one with mods on [Fabric](https://fabricmc.net). Paper is

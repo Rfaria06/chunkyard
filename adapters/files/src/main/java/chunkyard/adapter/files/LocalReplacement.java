@@ -4,13 +4,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -51,28 +57,44 @@ final class LocalReplacement implements Replacement {
     @Override
     public void finish(Collection<String> delete) {
         try {
+            Set<Path> changed = new HashSet<>(targets.values());
             for (String path : delete) {
                 Path file = inside(path);
                 Files.deleteIfExists(file);
-                deleteIfEmpty(file.getParent());
+                changed.add(file);
             }
             for (Map.Entry<Path, Path> move : targets.entrySet()) {
                 LocalServerFolders.makeWay(folder, move.getValue().getParent());
                 Files.move(move.getKey(), move.getValue(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            for (Path top : changed.stream().map(file -> folder.resolve(folder.relativize(file).getName(0)))
+                    .collect(Collectors.toSet())) {
+                deleteEmptyFolders(top);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    private void deleteIfEmpty(Path parent) throws IOException {
-        for (Path empty = parent; !empty.equals(folder); empty = empty.getParent()) {
-            try {
-                Files.deleteIfExists(empty);
-            } catch (DirectoryNotEmptyException e) {
-                return;
-            }
+    /**
+     * No list of files has them, but they matter: an older Minecraft does not open a world anymore in which a newer one has
+     * left some.
+     */
+    private static void deleteEmptyFolders(Path top) throws IOException {
+        if (!Files.isDirectory(top, LinkOption.NOFOLLOW_LINKS)) {
+            return;
         }
+        Files.walkFileTree(top, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult postVisitDirectory(Path visited, IOException e) throws IOException {
+                try {
+                    Files.delete(visited);
+                } catch (DirectoryNotEmptyException full) {
+                    // Something is in there that belongs to the server.
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     private Path inside(String path) {
@@ -88,7 +110,7 @@ final class LocalReplacement implements Replacement {
         try {
             if (Files.exists(collected)) {
                 LocalServerFolders.deleteAll(collected);
-                deleteIfEmpty(collected.getParent());
+                deleteEmptyFolders(collected.getParent());
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);

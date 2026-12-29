@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -103,6 +104,13 @@ final class ServerCopier {
             }
         }
         return new Copy(List.copyOf(saved.values()), newBytes, healed);
+    }
+
+    long sizeSince(ServerId server, Instant time) {
+        return filesOf(server).values().stream()
+                .filter(file -> file.modified().isAfter(time))
+                .mapToLong(ServerFile::size)
+                .sum();
     }
 
     /** Empty if the file is gone, or changed while it was read. */

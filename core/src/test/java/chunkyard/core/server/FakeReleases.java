@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -12,12 +14,23 @@ import chunkyard.core.server.port.MinecraftReleases;
 
 public final class FakeReleases implements MinecraftReleases {
 
-    boolean offline;
+    public volatile boolean offline;
     int downloads;
+    public volatile List<String> versions = List.of("26.4.1", "1.17.1", "1.12.2", "1.12.1", "1.8.9");
+    /** Every other version has one of its own. */
+    public Map<String, Integer> protocols = Map.of();
 
     @Override
     public List<String> versions() {
-        return List.of("26.4.1", "1.17.1", "1.12.2", "1.12.1", "1.8.9");
+        return versions;
+    }
+
+    @Override
+    public OptionalInt protocol(String version) {
+        if (offline) {
+            throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE);
+        }
+        return OptionalInt.of(protocols.getOrDefault(version, version.hashCode()));
     }
 
     @Override

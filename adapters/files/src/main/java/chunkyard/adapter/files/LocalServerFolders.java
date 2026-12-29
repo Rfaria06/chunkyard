@@ -163,6 +163,20 @@ class LocalServerFolders implements ServerFolders {
         }
     }
 
+    /** The folder is only there once somebody has created a server. */
+    @Override
+    public long freeSpace() {
+        Path folder = servers.toAbsolutePath();
+        while (!Files.exists(folder)) {
+            folder = folder.getParent();
+        }
+        try {
+            return Files.getFileStore(folder).getUsableSpace();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     @Override
     public Replacement replaceFiles(ServerId server) {
         return new LocalReplacement(folderOf(server));

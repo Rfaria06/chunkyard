@@ -3,7 +3,9 @@ package chunkyard.core.mod;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +14,7 @@ import java.util.function.Predicate;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
+import chunkyard.core.mod.ModFit.Fit;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.mod.port.ModCatalog.Target;
 
@@ -25,6 +28,8 @@ final class ModPlan {
     private final Target target;
     private final List<Mod> installed;
     private Changes changes;
+    /** What the catalog has said, as the same can be needed again and again. */
+    private final Map<String, Optional<Release>> asked = new HashMap<>();
 
     ModPlan(ModCatalog catalog, Target target, List<Mod> installed, Changes changes) {
         this.catalog = catalog;
@@ -106,7 +111,7 @@ final class ModPlan {
 
     void update(Mod mod, Release newest) {
         Mod updated = Mod.of(newest, newest.jar().name().equals(mod.file()) ? mod.file() : freeName(newest), mod.chosen())
-                .on(mod.on());
+                .on(mod.on() || mod.outdated());
         wish(mod, Optional.of(updated));
         if (updated.on()) {
             bringAlong(updated);
@@ -124,6 +129,71 @@ final class ModPlan {
             }
             changes = before;
         }
+    }
+
+    /**
+     * Gets everything ready for another version of Minecraft, which is the one of the target. What cannot come along is
+     * turned off and stays as it is, so that it can follow later.
+     *
+     * @param fitting what the catalog has for that version, by project
+     * @return how it looks for each mod that was turned on
+     */
+    List<ModFit> move(Map<String, Release> fitting) {
+        Changes before = changes;
+        List<Mod> all = mods();
+        Map<Mod, ModFit> missing = new LinkedHashMap<>();
+        all.stream()
+                .filter(mod -> mod.on() && mod.release().isPresent() && !fitting.containsKey(projectOf(mod)))
+                .forEach(mod -> missing.put(mod, new ModFit(mod, Fit.NO_VERSION)));
+        // One that is missing can be the reason for the next one, so all of it is tried until nothing new comes up.
+        Optional<ModFit> next;
+        do {
+            changes = before;
+            missing.keySet().forEach(mod -> wish(mod, Optional.of(mod.leftBehind())));
+            next = tryToMove(all.stream().filter(mod -> !missing.containsKey(mod)).toList(), fitting, missing.keySet());
+            next.ifPresent(fit -> missing.put(fit.mod(), fit));
+        } while (next.isPresent());
+        return all.stream().filter(Mod::on)
+                .map(mod -> Optional.ofNullable(missing.get(mod))
+                        .orElseGet(() -> new ModFit(mod, mod.release().isPresent() ? Fit.READY : Fit.UNKNOWN)))
+                .toList();
+    }
+
+    /** Returns the first mod that cannot come along after all. */
+    private Optional<ModFit> tryToMove(List<Mod> some, Map<String, Release> fitting, Set<Mod> missing) {
+        for (Mod mod : some) {
+            Optional<Release> release = mod.release().flatMap(_ -> Optional.ofNullable(fitting.get(projectOf(mod))));
+            if (release.isEmpty()) {
+                // Nobody knows what it is, or it is turned off anyway.
+                continue;
+            }
+            List<String> needed = missing.stream()
+                    .filter(other -> mod.on() && release.get().needs().contains(projectOf(other)))
+                    .map(Mod::name)
+                    .toList();
+            if (!needed.isEmpty()) {
+                return Optional.of(new ModFit(mod, Fit.NEEDS_OTHERS, needed));
+            }
+            try {
+                if (!release.get().id().equals(mod.release().get().id())) {
+                    update(mod, release.get());
+                }
+            } catch (ChunkyardException e) {
+                if (e.code() != ErrorCode.MOD_NOT_READY) {
+                    throw e;
+                }
+                return Optional.of(new ModFit(mod, Fit.NO_VERSION));
+            }
+        }
+        return some.stream().filter(Mod::on).flatMap(mod -> find(projectOf(mod)).stream()
+                .map(moved -> new ModFit(mod, Fit.CONFLICT, conflictsOf(List.of(moved)).stream().map(Mod::name).toList())))
+                .filter(fit -> !fit.others().isEmpty())
+                .findFirst();
+    }
+
+    /** Empty for a file that the catalog does not know. */
+    private static String projectOf(Mod mod) {
+        return mod.release().map(Release::project).orElse("");
     }
 
     /** Also removes what only this one needed. */
@@ -189,7 +259,9 @@ final class ModPlan {
             }
             Optional<Mod> there = findOrKeep(project);
             if (there.isPresent()) {
-                if (!there.get().on()) {
+                if (there.get().outdated()) {
+                    update(there.get(), newest(project));
+                } else if (!there.get().on()) {
                     wish(there.get(), Optional.of(there.get().on(true)));
                 }
                 needed.addAll(needsOf(there.get()));
@@ -233,7 +305,8 @@ final class ModPlan {
     }
 
     private Release newest(String project) {
-        return catalog.newest(target, project).orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_NOT_READY));
+        return asked.computeIfAbsent(project, _ -> catalog.newest(target, project))
+                .orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_NOT_READY));
     }
 
     /** @param mod as it would be without this wish */

@@ -28,8 +28,11 @@ public interface ModCatalog {
     /** Finds out what files are, by their SHA-1. What the catalog does not know is missing in the answer. */
     Map<String, Release> recognise(Collection<String> sha1s);
 
-    /** What is newer than these releases and at least as finished, by project. */
-    Map<String, Release> newer(Target target, Collection<Release> releases);
+    /**
+     * The newest release for the target of everything that these are releases of, by project. It is at least as finished,
+     * and can be the same one or an older one. What has none is missing in the answer.
+     */
+    Map<String, Release> fitting(Target target, Collection<Release> releases);
 
     /** What its makers say is new in a release, in Markdown. */
     String news(String release);

@@ -24,6 +24,7 @@ final class ModNotes {
         put(start + "number", mod.number());
         put(start + "friends", mod.friends().name());
         put(start + "on", String.valueOf(mod.on()));
+        put(start + "outdated", String.valueOf(mod.outdated()));
         put(start + "chosen", String.valueOf(mod.chosen()));
         put(start + "sha1", mod.sha1());
         put(start + "size", String.valueOf(mod.size()));
@@ -37,8 +38,8 @@ final class ModNotes {
         }
         return Optional.of(new Mod(get(start + "file"), get(start + "name"), get(start + "number"),
                 Friends.valueOf(get(start + "friends")), Boolean.parseBoolean(get(start + "on")),
-                Boolean.parseBoolean(get(start + "chosen")), get(start + "sha1"), Long.parseLong(get(start + "size")),
-                Instant.parse(get(start + "modified")), readRelease(start + "release.")));
+                Boolean.parseBoolean(get(start + "outdated")), Boolean.parseBoolean(get(start + "chosen")),
+                get(start + "sha1"), Long.parseLong(get(start + "size")), Instant.parse(get(start + "modified")), readRelease(start + "release.")));
     }
 
     void write(String start, Release release) {

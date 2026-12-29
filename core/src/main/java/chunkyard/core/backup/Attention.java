@@ -11,13 +11,15 @@ import chunkyard.core.server.ServerId;
  * @param server  the one it is about, if it is not about all of them
  * @param task    the scheduled task it is about, if it is about one
  * @param problem why that task failed, only for {@link Kind#TASK_FAILED}
- * @param count   how many updates there are, only for {@link Kind#UPDATES}
+ * @param count   how many updates there are for {@link Kind#UPDATES}, and how many mods or plugins are not ready for
+ *                {@link Kind#UPGRADE_WAITING}. Zero if the server's own software is not
+ * @param version of Minecraft, if it is about another one
  */
 public record Attention(Kind kind, Optional<ServerId> server, Optional<ScheduledTask> task, Optional<ErrorCode> problem,
-        int count) {
+        int count, Optional<String> version) {
 
     static Attention to(Kind kind, ScheduledTask task, Optional<ErrorCode> problem) {
-        return new Attention(kind, task.server(), Optional.of(task), problem, 0);
+        return new Attention(kind, task.server(), Optional.of(task), problem, 0, Optional.empty());
     }
 
     public enum Kind {
@@ -29,6 +31,12 @@ public record Attention(Kind kind, Optional<ServerId> server, Optional<Scheduled
         /** The server did not start with its new mods or plugins. */
         MODS_SET_BACK,
         /** There are newer versions of some mods or plugins. */
-        UPDATES
+        UPDATES,
+        /** The server did not start with another version of Minecraft, and went back to the one it had. */
+        UPGRADE_SET_BACK,
+        /** There is a newer version of Minecraft, and the server can move to it. */
+        UPGRADE_READY,
+        /** There is a newer version of Minecraft, but not everything on the server is ready for it. */
+        UPGRADE_WAITING
     }
 }

@@ -12,6 +12,8 @@ export function describe(backup: Backup) {
 			return t.world.beforeDeletingWorld;
 		case 'BEFORE_CHANGING_MODS':
 			return t.world.beforeChangingMods;
+		case 'BEFORE_UPGRADE':
+			return t.world.beforeUpgrade(backup.version);
 		case 'ASKED':
 			return t.world.asked(backup.madeBy ?? t.app);
 		case 'PLAYED':

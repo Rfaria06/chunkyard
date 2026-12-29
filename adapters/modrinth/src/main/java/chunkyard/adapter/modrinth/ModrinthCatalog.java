@@ -138,9 +138,9 @@ class ModrinthCatalog implements ModCatalog {
     }
 
     @Override
-    public Map<String, Release> newer(Target target, Collection<Release> releases) {
+    public Map<String, Release> fitting(Target target, Collection<Release> releases) {
         return ask(() -> {
-            Map<String, JsonNode> newer = new HashMap<>();
+            Map<String, JsonNode> fitting = new HashMap<>();
             Map<Maturity, List<Release>> byMaturity = releases.stream().collect(Collectors.groupingBy(Release::maturity));
             for (Map.Entry<Maturity, List<Release>> some : byMaturity.entrySet()) {
                 List<String> maturities = Arrays.stream(Maturity.values())
@@ -161,15 +161,13 @@ class ModrinthCatalog implements ModCatalog {
                         Release now = left.get(sha1);
                         if (now != null && jarOf(version).isPresent()) {
                             answered.add(sha1);
-                            if (published(version).isAfter(now.published())) {
-                                newer.put(now.project(), version);
-                            }
+                            fitting.put(now.project(), version);
                         }
                     });
                     left.keySet().removeAll(answered);
                 }
             }
-            return releases(target.kind(), newer);
+            return releases(target.kind(), fitting);
         });
     }
 

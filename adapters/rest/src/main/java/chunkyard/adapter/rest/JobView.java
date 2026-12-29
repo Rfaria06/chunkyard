@@ -32,7 +32,7 @@ record JobView(UUID id, JobKind kind,
             @Schema(description = "How many of them nobody can go back to") int damaged,
             @Schema(description = "The size of the backup, or how much was freed") long bytes,
             @Schema(description = "How much of the backup was not stored before") long newBytes,
-            @Schema(description = "How many updates were found") int updates) {
+            @Schema(description = "How many updates were found, or how many servers could get a newer Minecraft") int updates) {
 
         private static End of(JobEnd end) {
             return new End(end.at(), end.outcome(), end.problem().map(ApiError::of).orElse(null),

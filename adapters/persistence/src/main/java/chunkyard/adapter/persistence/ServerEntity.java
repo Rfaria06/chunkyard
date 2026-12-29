@@ -1,5 +1,6 @@
 package chunkyard.adapter.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,9 @@ class ServerEntity {
     @Column(name = "last_played")
     Instant lastPlayed;
 
+    @Column(name = "played_millis")
+    long playedMillis;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     AccountEntity createdBy;
@@ -60,6 +64,7 @@ class ServerEntity {
 
     Server toServer() {
         return new Server(new ServerId(id), name, picture, kind, version, java, memory, port,
-                new JoinKey(joinKey), createdBy.name, wanted, Optional.ofNullable(lastPlayed));
+                new JoinKey(joinKey), createdBy.name, wanted, Optional.ofNullable(lastPlayed),
+                Duration.ofMillis(playedMillis));
     }
 }

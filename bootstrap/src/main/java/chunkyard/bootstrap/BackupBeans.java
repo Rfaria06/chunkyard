@@ -2,6 +2,7 @@ package chunkyard.bootstrap;
 
 import java.time.InstantSource;
 import java.time.ZoneId;
+import java.util.List;
 
 import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
@@ -23,6 +24,7 @@ import chunkyard.core.job.port.Jobs;
 import chunkyard.core.mod.ModUpdates;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.port.ServerFolders;
+import chunkyard.core.upgrade.UpgradeWatch;
 import chunkyard.core.world.WorldShelf;
 import io.smallrye.common.annotation.Identifier;
 
@@ -55,18 +57,19 @@ class BackupBeans {
     @Produces
     @Singleton
     JobRunner runner(Jobs jobs, ServerFleet fleet, BackupVault vault, SafetyNet net, WorldShelf shelf, ModUpdates updates,
-            Background background) {
+            UpgradeWatch upgrades, Background background) {
         JobRunner runner = new JobRunner(jobs, background.threads(), clock);
         new BackupWork(fleet, vault, net, shelf, zone).teach(runner);
         updates.teach(runner);
+        upgrades.teach(runner);
         return runner;
     }
 
     @Produces
     @Singleton
     Timetable timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings,
-            ModUpdates updates) {
-        return new Timetable(fleet, vault, runner, jobs, settings, updates, clock, zone);
+            UpgradeWatch upgrades, ModUpdates updates) {
+        return new Timetable(fleet, vault, runner, jobs, settings, List.of(upgrades, updates), clock, zone);
     }
 
     @Produces

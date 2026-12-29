@@ -80,9 +80,18 @@ starts. To add another kind, add it to `ServerKind`, write such an adapter, and 
 Plugins and mods are the same thing in the code, and called mods there. `ModPlan` works out what a change brings along and
 what speaks against it. The result waits in the folder `.chunkyard` of the server until its next start. There, the fleet
 calls `StartChanges`: `ModChanges` makes a backup, exchanges all files at once, and brings back the backup if the server
-ends before it is online. Whatever else has to be tried out with a start, such as a new version of Minecraft, belongs in
-there as well. What is known about the mods of a server is in its folder, so it goes back in time with them. A mod can write
-into that folder, so nothing in there is trusted: downloads only come from Modrinth, whatever the notes say.
+ends before it is online. Whatever else has to be tried out with a start belongs in there as well. What is known about the
+mods of a server is in its folder, so it goes back in time with them. A mod can write into that folder, so nothing in there
+is trusted: downloads only come from Modrinth, whatever the notes say.
+
+Another version of Minecraft takes the same way, together with the mods for it. `UpgradeScout` finds out which version a
+server could get, and `ModPlan.move` what becomes of its mods. `ManageUpgrades` hands the result to `ModChanges` and lets the
+fleet restart the server. Which version a server has is in the database, but it belongs to its files. So whatever exchanges
+them says so to the fleet by returning the server as it is afterwards, as going back to a backup does. `SettingMove` takes
+along what Minecraft itself forgets: some lines of `server.properties` are game rules since 1.21.9.
+
+Versions of the game understand each other if they have the same protocol number. Mojang only writes it into the server's
+program, so `RemoteZip` reads that one file out of it without downloading the rest.
 
 Paper has its own ways. It prints its log in another format, keeps game rules for every dimension, and has the Nether and
 the End in folders of their own up to Minecraft 1.21. Plugins can replace commands, so Chunkyard writes `minecraft:` in front

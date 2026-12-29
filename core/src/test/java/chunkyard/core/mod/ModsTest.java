@@ -37,6 +37,7 @@ import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.ServerState;
 import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
+import chunkyard.core.setting.SettingMove;
 import chunkyard.core.world.WorldShelf;
 
 class ModsTest {
@@ -60,7 +61,8 @@ class ModsTest {
         worlds = new WorldShelf(ground.folders, ground.properties);
         backups = new BackupVault(new InMemoryStorage(), ground.folders);
         return new ModChanges(shelf, catalog, ground.programs, ground.folders,
-                new SafetyNet(backups, worlds, () -> ground.runtime.now), worlds, () -> ground.runtime.now);
+                new SafetyNet(backups, worlds, () -> ground.runtime.now), worlds,
+                new SettingMove(ground.properties, worlds), () -> ground.runtime.now);
     }
 
     /** Everything is a mod except for what says that it is not. */

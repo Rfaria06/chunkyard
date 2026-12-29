@@ -10,7 +10,11 @@ moments with one click.
 
 A server can also have plugins or mods from [Modrinth](https://modrinth.com). Chunkyard only shows what fits, brings along
 what something needs, and looks for updates. It backs up the server before a change, and takes the change back if the server
-does not start with it. Friends get all the mods they need in one file. New versions of Minecraft and modpacks come next.
+does not start with it. Friends get all the mods they need in one file.
+
+When there is a new Minecraft, Chunkyard finds out whether the server and all of its mods are ready for it, and tells you as
+soon as they are. One click then moves everything together, the right Java included. If the server does not start, it goes
+back on its own, and you can also undo it later. Ready-made modpacks come next.
 
 ## Run it
 

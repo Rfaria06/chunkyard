@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.OptionalInt;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -38,6 +39,12 @@ class StandInReleases implements MinecraftReleases {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Friends can join a server of either version with both. */
+    @Override
+    public OptionalInt protocol(String version) {
+        return OptionalInt.of(778);
     }
 
     @Override

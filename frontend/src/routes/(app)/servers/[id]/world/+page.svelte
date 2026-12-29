@@ -159,6 +159,9 @@
 								<p>
 									{describe(backup)}
 									{#if isOther(backup)}<span class="badge">{nameOf(backup.worldName)}</span>{/if}
+									{#if backup.version !== server.version && backup.reason !== 'BEFORE_UPGRADE'}
+										<span class="badge">{backup.version}</span>
+									{/if}
 									{#if backup.name}<span class="badge">{t.world.kept}</span>{/if}
 									{#if backup.damaged}<span class="badge bad">{t.world.damaged}</span>{/if}
 									<span class="mono size">{sizeOf(backup.size)}</span>
@@ -186,6 +189,9 @@
 	<p>{t.world.confirm.text}</p>
 	{#if chosen && world && isOther(chosen)}
 		<p>{t.world.confirm.otherWorld(nameOf(chosen.worldName), nameOf(world.name))}</p>
+	{/if}
+	{#if chosen && chosen.version !== server.version}
+		<p>{t.world.confirm.otherVersion(chosen.version)}</p>
 	{/if}
 	{#if playing}
 		<p>{t.world.confirm.playing(playing)}</p>

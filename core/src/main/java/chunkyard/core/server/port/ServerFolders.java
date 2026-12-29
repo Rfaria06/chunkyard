@@ -44,6 +44,9 @@ public interface ServerFolders {
     /** Empty if the file is gone by now. */
     Optional<InputStream> open(ServerId server, String path);
 
+    /** How much room is left on the disk with the servers, in bytes. */
+    long freeSpace();
+
     /** The server must not run until the replacement is closed. */
     Replacement replaceFiles(ServerId server);
 
@@ -60,7 +63,7 @@ public interface ServerFolders {
         /** @throws chunkyard.core.ChunkyardException with {@code DISK_FULL} */
         void add(ServerFile file, InputStream content);
 
-        /** Puts the collected files in their place and deletes the others that are given. */
+        /** Puts the collected files in their place and deletes the others that are given, and what is empty around them. */
         void finish(Collection<String> delete);
 
         /** Throws away what was collected and not put in its place. */

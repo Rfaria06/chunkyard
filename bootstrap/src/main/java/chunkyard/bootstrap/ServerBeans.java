@@ -11,6 +11,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
+import chunkyard.core.server.FriendVersions;
 import chunkyard.core.server.OpenJoinPage;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
@@ -68,14 +69,19 @@ class ServerBeans {
 
     @Produces
     @Singleton
-    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, MinecraftReleases releases,
-            ServerPrograms programs) {
-        return new CreateServer(fleet, runtime, releases, programs, InstantSource.system());
+    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, ServerPrograms programs) {
+        return new CreateServer(fleet, runtime, programs, InstantSource.system());
     }
 
     @Produces
     @Singleton
-    OpenJoinPage openJoinPage(ServerFleet fleet, ServerProperties properties) {
-        return new OpenJoinPage(fleet, properties);
+    FriendVersions friendVersions(MinecraftReleases releases) {
+        return new FriendVersions(releases);
+    }
+
+    @Produces
+    @Singleton
+    OpenJoinPage openJoinPage(ServerFleet fleet, ServerProperties properties, FriendVersions versions) {
+        return new OpenJoinPage(fleet, properties, versions);
     }
 }

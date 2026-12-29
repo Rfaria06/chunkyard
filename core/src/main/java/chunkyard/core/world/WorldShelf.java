@@ -147,8 +147,7 @@ public final class WorldShelf {
         }
         folders.unpackWorld(server.id(), folder, zip);
         LevelFile level = level(server.id(), folder);
-        if (level.version().filter(MinecraftVersion::isFinished)
-                .filter(version -> !new MinecraftVersion(server.version()).isAtLeast(version)).isPresent()) {
+        if (isTooNew(level, server)) {
             folders.delete(server.id(), folder);
             throw new ChunkyardException(ErrorCode.WORLD_TOO_NEW);
         }
@@ -162,16 +161,29 @@ public final class WorldShelf {
         return WorldId.of(folder);
     }
 
+    /** An older version of Minecraft would break what a newer one has written. */
+    private static boolean isTooNew(LevelFile level, Server server) {
+        return level.version().filter(MinecraftVersion::isFinished)
+                .filter(version -> !new MinecraftVersion(server.version()).isAtLeast(version)).isPresent();
+    }
+
     void rename(ServerId server, WorldId world, String name) {
         note(server, folderOf(server, world), Map.of(NAME, name), Set.of());
     }
 
-    /** Counts from the next start. */
-    void use(ServerId server, WorldId world) {
-        String folder = folderOf(server, world);
-        properties.change(server, Map.of("level-name", folder,
+    /**
+     * Counts from the next start.
+     *
+     * @throws ChunkyardException with {@code WORLD_TOO_NEW} if it was played before the server went back to an older version
+     */
+    void use(Server server, WorldId world) {
+        String folder = folderOf(server.id(), world);
+        if (isTooNew(level(server.id(), folder), server)) {
+            throw new ChunkyardException(ErrorCode.WORLD_TOO_NEW);
+        }
+        properties.change(server.id(), Map.of("level-name", folder,
                 // Only matters if the world is new. Minecraft picks a seed if there is none.
-                "level-seed", notes(server, folder).getProperty(SEED, "")));
+                "level-seed", notes(server.id(), folder).getProperty(SEED, "")));
     }
 
     public void delete(ServerId server, String folder) {

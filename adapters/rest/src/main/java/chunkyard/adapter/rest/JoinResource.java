@@ -46,8 +46,8 @@ class JoinResource {
     @Operation(operationId = "getJoinPage", summary = "What a friend needs to know to join a server")
     public Invitation get(@PathParam("key") String key) {
         JoinPage page = openJoinPage.open(new JoinKey(key));
-        return new Invitation(page.server(), page.picture(), page.version(), page.owner(), addresses.forPort(page.port()),
-                page.online(), page.playing(), page.open(),
+        return new Invitation(page.server(), page.picture(), page.version(), page.versions(), page.owner(),
+                addresses.forPort(page.port()), page.online(), page.playing(), page.open(),
                 openPack.look(new JoinKey(key)).map(PackView::of).orElse(null));
     }
 
@@ -67,10 +67,11 @@ class JoinResource {
         return Response.ok(pack, PACK).header(HttpHeaders.CONTENT_DISPOSITION, "attachment").build();
     }
 
-    @Schema(name = "JoinPage", requiredProperties = {"server", "picture", "version", "owner", "address", "online", "playing",
-            "open"})
-    record Invitation(String server, Picture picture, String version, String owner, String address, boolean online,
-            int playing,
+    @Schema(name = "JoinPage", requiredProperties = {"server", "picture", "version", "versions", "owner", "address",
+            "online", "playing", "open"})
+    record Invitation(String server, Picture picture, String version,
+            @Schema(description = "The versions of the game that can join, newest first") List<String> versions,
+            String owner, String address, boolean online, int playing,
             @Schema(description = "Whether everyone who has the address can join, and not only those somebody added")
             boolean open,
             @Schema(description = "Left out if the normal game is all that friends can use") PackView pack) {

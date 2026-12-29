@@ -70,18 +70,6 @@
 
 	const rows = $derived(showingAll ? sorted : sorted.slice(0, Math.max(shownAtFirst, changes)));
 
-	// The server makes the changes when it starts, and then says whether that worked.
-	let before: string | undefined;
-	$effect(() => {
-		if (
-			before !== undefined &&
-			before !== now &&
-			['STARTING', 'ONLINE', 'OFF', 'FAILED'].includes(now)
-		) {
-			invalidate('app:mods');
-		}
-		before = now;
-	});
 	$effect(() => {
 		if (live.ended?.server === data.server.id && live.ended.kind === 'LOOK_FOR_UPDATES') {
 			invalidate('app:mods');
@@ -212,23 +200,27 @@
 			items.push({ name: t.mods.about, icon: 'open', href: mod.page, outside: true });
 		}
 		if (!mod.waiting && !mod.neededBy.length) {
-			if (mod.update) {
+			if (mod.update && !mod.outdated) {
 				items.push({
 					name: mod.on ? t.mods.turnOff : t.mods.turnOn,
 					icon: 'off',
 					run: () => turn(mod, !mod.on)
 				});
 			}
+			if (mod.outdated && !mod.update) {
+				items.push({ name: t.mods.tryAnyway, icon: 'off', run: () => turn(mod, true) });
+			}
 			items.push({ name: t.mods.remove, icon: 'delete', run: () => askToRemove(mod) });
 		}
 		return items;
 	}
 
-	function versionOf({ waiting, next, update, on, project }: Mod) {
+	function versionOf({ waiting, next, update, on, outdated, project }: Mod) {
 		if (waiting) {
 			return waiting === 'UPDATE' ? t.mods.waiting.UPDATE(next ?? '') : t.mods.waiting[waiting];
 		}
-		if (!on) return t.mods.turnedOff;
+		if (outdated && !update) return t.mods.outdated(server.version);
+		if (!on && !outdated) return t.mods.turnedOff;
 		if (update) return t.mods.updateReady;
 		return project ? t.mods.current : t.mods.unknown;
 	}
@@ -436,7 +428,7 @@
 										<Button quiet disabled={busy} onclick={() => undo(mod)}>{t.mods.undo}</Button>
 									{:else if mod.update}
 										<Button disabled={busy} onclick={() => update(mod)}>{t.mods.update}</Button>
-									{:else if !mod.neededBy.length || !mod.on}
+									{:else if !mod.outdated && (!mod.neededBy.length || !mod.on)}
 										<Button quiet disabled={busy} onclick={() => turn(mod, !mod.on)}>
 											{mod.on ? t.mods.turnOff : t.mods.turnOn}
 										</Button>

@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +36,6 @@ class JavaChoiceTest {
 
     private static Server server(String version, int java, int memory) {
         return new Server(new ServerId(UUID.randomUUID()), "One", Picture.MEADOW, ServerKind.VANILLA, version, java, memory, 25565,
-                JoinKey.random(), "alex", true, Optional.empty());
+                JoinKey.random(), "alex", true, Optional.empty(), Duration.ZERO);
     }
 }

@@ -232,11 +232,12 @@ final class LiveServer {
             notifyAll();
         }
 
+        boolean wasPlayed = !players.isEmpty();
         boolean played = LogReader.whoJoined(line).map(players::add).isPresent()
                 | LogReader.whoLeft(line).map(players::remove).isPresent()
                 | players.addAll(LogReader.whoIsListed(line));
         if (played) {
-            server = server.playedAt(at);
+            server = server.playedAt(at, wasPlayed);
         }
         boolean online = status.state() == ServerState.ONLINE
                 || status.state() == ServerState.STARTING && (LogReader.isOnline(line) || !players.isEmpty());
@@ -282,7 +283,7 @@ final class LiveServer {
      */
     synchronized ServerState ended(RunEnd end, Instant at, boolean tryAgain) {
         if (!players.isEmpty() && !log.isEmpty()) {
-            server = server.playedAt(log.getLast().at());
+            server = server.playedAt(log.getLast().at(), true);
         }
         players.clear();
         boolean expected = status.state() == ServerState.STOPPING

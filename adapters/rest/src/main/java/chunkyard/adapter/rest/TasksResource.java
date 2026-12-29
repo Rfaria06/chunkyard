@@ -2,6 +2,7 @@ package chunkyard.adapter.rest;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.ws.rs.GET;
@@ -91,12 +92,17 @@ class TasksResource {
             @Schema(description = "Left out if it is about all servers") UUID server,
             @Schema(description = "The scheduled task it is about") TaskView task,
             @Schema(description = "Why that task failed") ApiError problem,
-            @Schema(description = "How many updates there are") Integer count) {
+            @Schema(description = """
+                    How many updates there are, or how many mods or plugins are not ready for a new version of Minecraft. Zero \
+                    if the software that loads them is not ready""") Integer count,
+            @Schema(description = "The new version of Minecraft it is about") String version) {
+
+        private static final Set<Attention.Kind> COUNTED = Set.of(Attention.Kind.UPDATES, Attention.Kind.UPGRADE_WAITING);
 
         private static AttentionView of(Attention attention) {
             return new AttentionView(attention.kind(), attention.server().map(ServerId::value).orElse(null),
                     attention.task().map(TaskView::of).orElse(null), attention.problem().map(ApiError::of).orElse(null),
-                    attention.kind() == Attention.Kind.UPDATES ? attention.count() : null);
+                    COUNTED.contains(attention.kind()) ? attention.count() : null, attention.version().orElse(null));
         }
     }
 }

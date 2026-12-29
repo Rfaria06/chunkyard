@@ -31,7 +31,10 @@ import chunkyard.core.mod.Release.Jar;
 import chunkyard.core.mod.port.ModCatalog;
 import io.quarkus.test.Mock;
 
-/** Four mods, so the tests need no Modrinth. The stand-in server does not start with the broken one. */
+/**
+ * Five mods, so the tests need no Modrinth. The stand-in server does not start with the broken one, and neither with the
+ * glass for Minecraft 26.4.1, for which there are no maps yet.
+ */
 @Mock
 @ApplicationScoped
 class StandInCatalog implements ModCatalog {
@@ -42,6 +45,7 @@ class StandInCatalog implements ModCatalog {
             release("backpacks", 2, Friends.NEED_IT, List.of("library")),
             release("library", 1, Friends.CAN_ADD_IT, List.of()),
             release("maps", 1, Friends.NOTHING, List.of()),
+            release("glass", 1, Friends.NOTHING, List.of()),
             release("broken", 1, Friends.NEED_IT, List.of()));
 
     static Release release(String project, int number, Friends friends, List<String> needs) {
@@ -88,7 +92,20 @@ class StandInCatalog implements ModCatalog {
 
     @Override
     public Optional<Release> newest(Target target, String project) {
-        return NEWEST.stream().filter(release -> release.project().equals(project)).findFirst();
+        boolean newestMinecraft = target.version().equals("26.4.1");
+        if (newestMinecraft && project.equals("maps")) {
+            return Optional.empty();
+        }
+        Optional<Release> newest = NEWEST.stream().filter(release -> release.project().equals(project)).findFirst();
+        return newestMinecraft && project.equals("glass") ? newest.map(StandInCatalog::broken) : newest;
+    }
+
+    /** By the name of its file, the stand-in server knows that it should not start with it. */
+    private static Release broken(Release release) {
+        Jar jar = release.jar();
+        return new Release(release.project(), "broken", release.name(), "2.0", release.maturity(),
+                release.published().plus(Duration.ofDays(1)), release.friends(), release.needs(), release.conflicts(),
+                release.page(), new Jar("broken-glass.jar", jar.address(), jar.sha1(), jar.sha512(), jar.size()));
     }
 
     /** Also knows the first version of the backpacks. */
@@ -102,12 +119,11 @@ class StandInCatalog implements ModCatalog {
     }
 
     @Override
-    public Map<String, Release> newer(Target target, Collection<Release> releases) {
-        Map<String, Release> newer = new HashMap<>();
+    public Map<String, Release> fitting(Target target, Collection<Release> releases) {
+        Map<String, Release> fitting = new HashMap<>();
         releases.forEach(release -> newest(target, release.project())
-                .filter(newest -> newest.published().isAfter(release.published()))
-                .ifPresent(newest -> newer.put(newest.project(), newest)));
-        return newer;
+                .ifPresent(newest -> fitting.put(newest.project(), newest)));
+        return fitting;
     }
 
     @Override

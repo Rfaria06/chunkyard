@@ -7,7 +7,7 @@ package chunkyard.core.job;
  * @param damaged  how many of them cannot be used anymore
  * @param bytes    the size of the new backup, or how much was freed
  * @param newBytes how much of the new backup was not stored before
- * @param updates  how many were found
+ * @param updates  how many were found. When looking for new versions of Minecraft, the servers that could get one
  */
 public record JobResult(int backups, int damaged, long bytes, long newBytes, int updates) {
 

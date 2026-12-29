@@ -102,7 +102,7 @@ class BackupsResource {
     record Name(@Schema(description = "Up to 60 characters, or nothing to take the name away") String name) {
     }
 
-    @Schema(name = "Backup", requiredProperties = {"id", "at", "reason", "world", "playing", "size", "damaged"})
+    @Schema(name = "Backup", requiredProperties = {"id", "at", "reason", "world", "playing", "size", "damaged", "version"})
     record BackupView(UUID id, Instant at, Backup.Reason reason,
             @Schema(description = "The world that was in use") UUID world,
             @Schema(description = "What it was called. Left out for a first world without a name") String worldName,
@@ -111,13 +111,14 @@ class BackupsResource {
             @Schema(description = "Which moment the server went back to right after") Instant wentTo,
             @Schema(description = "A backup with a name is kept until you delete it") String name,
             @Schema(description = "In bytes") long size,
-            @Schema(description = "Some of its files are broken, so nobody can go back to it") boolean damaged) {
+            @Schema(description = "Some of its files are broken, so nobody can go back to it") boolean damaged,
+            @Schema(description = "The version of Minecraft that the server had, and gets again") String version) {
 
         private static BackupView of(Backup backup) {
             return new BackupView(backup.id().value(), backup.at(), backup.reason(), backup.world().id().value(),
                     backup.world().name().orElse(null), backup.playing(),
                     backup.madeBy().orElse(null), backup.wentTo().orElse(null), backup.name().orElse(null),
-                    backup.size(), backup.damaged());
+                    backup.size(), backup.damaged(), backup.then().version());
         }
     }
 }

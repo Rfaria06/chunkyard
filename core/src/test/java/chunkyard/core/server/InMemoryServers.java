@@ -1,10 +1,12 @@
 package chunkyard.core.server;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 import chunkyard.core.account.AccountId;
@@ -47,8 +49,14 @@ public final class InMemoryServers implements Servers {
     }
 
     @Override
-    public void setLastPlayed(ServerId id, Instant time) {
-        change(id, server -> server.playedAt(time));
+    public void setVersion(ServerId id, String version, int java) {
+        change(id, server -> server.onVersion(version, java));
+    }
+
+    @Override
+    public void setPlayed(ServerId id, Instant last, Duration all) {
+        change(id, server -> new Server(id, server.name(), server.picture(), server.kind(), server.version(), server.java(),
+                server.memory(), server.port(), server.joinKey(), server.owner(), server.wanted(), Optional.of(last), all));
     }
 
     private synchronized void change(ServerId id, UnaryOperator<Server> change) {

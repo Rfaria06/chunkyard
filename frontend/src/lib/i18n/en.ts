@@ -5,6 +5,14 @@ const people = (count: number) => (count === 1 ? '1 person' : `${count} people`)
 const backups = (count: number) => (count === 1 ? '1 backup' : `${count} backups`);
 const things = (count: number, [one, many]: Words) => `${count} ${count === 1 ? one : many}`;
 const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
+const oneOf = (names: string[]) =>
+	new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(names);
+const lots = (minutes: number) =>
+	minutes < 100
+		? minutes === 1
+			? '1 minute'
+			: `${minutes} minutes`
+		: `about ${Math.round(minutes / 60)} hours`;
 const every = (hours: number) => (hours === 1 ? 'Every hour' : `Every ${hours} hours`);
 
 export const en = {
@@ -98,6 +106,15 @@ export const en = {
 		updatesText: 'They are tried out together, with a backup first.',
 		setBack: (server: string) => `${server} did not start with its last changes.`,
 		look: 'Have a look',
+		details: 'Details',
+		upgradeReady: (server: string, version: string) =>
+			`Minecraft ${version} is out, and ${server} is ready for it.`,
+		upgradeReadyText: 'A backup is made first, and you can undo it.',
+		upgradeWaiting: (server: string, version: string, waitsFor: string) =>
+			`Minecraft ${version} is out. ${server} is waiting for ${waitsFor}.`,
+		upgradeWaitingText: 'You will hear from Chunkyard when everything is ready.',
+		upgradeSetBack: (server: string, version: string) =>
+			`${server} could not move to Minecraft ${version}.`,
 		besideWorlds: 'Backups are on the same disk as your worlds.',
 		besideWorldsText: 'If that disk fails, both are gone.',
 		choosePlace: 'Choose a place'
@@ -172,6 +189,8 @@ export const en = {
 			backUp: 'Back up the server',
 			change: 'Make the changes',
 			takeBack: 'It did not start, so bring back what it had',
+			moveTo: (version: string) => `Move to Minecraft ${version}`,
+			javaForIt: 'Get the right Java',
 			saveCurrent: 'Save the current world',
 			goBack: 'Bring back the earlier one',
 			percent: (percent: number) => `${percent}%`
@@ -195,8 +214,117 @@ export const en = {
 		memoryText: (java: number) => `Runs on Java ${java}`,
 		joinPage: 'Join page',
 		joinPageValue: 'For friends',
-		joinPageText: 'Shows how to join and needs no sign-in.',
+		joinPageText: 'The page shows how to join and needs no sign-in.',
+		friendsNeed: (versions: string[]) =>
+			versions.length === 1
+				? `Friends need Minecraft ${versions[0]}.`
+				: `Friends can use Minecraft ${oneOf(versions)}.`,
+		minecraft: 'Minecraft',
+		newest: 'The newest there is.',
+		nextVersion: 'Next version',
+		nextReady: 'Ready',
+		nextWaits: (waitsFor: string) => `Waiting for ${waitsFor}`,
+		nextUnknown: 'See if it is ready',
 		copyLink: 'Copy link'
+	},
+
+	upgrade: {
+		page: 'Upgrade',
+		version: 'Version',
+		ready: (server: string, version: string) => `${server} can move to ${version}.`,
+		readyText:
+			'Everything is ready. The server is backed up first, and goes back on its own if it does not start.',
+		missing: (count: number, version: string, [one, many]: Words) =>
+			count === 1
+				? `Not yet. One ${one} is missing for ${version}.`
+				: `Not yet. ${count} ${many} are missing for ${version}.`,
+		missingText:
+			'Everything else is ready. Chunkyard keeps checking and tells you when you can upgrade with one click.',
+		software: (software: string, version: string) =>
+			`Not yet. ${software} is not ready for ${version}.`,
+		softwareText:
+			'That often takes a few weeks after a new Minecraft. Chunkyard keeps checking and tells you when you can upgrade with one click.',
+		noRoom: 'Almost. There is not enough space on the disk.',
+		noRoomText: 'Everything else is ready. Make some room, then check again.',
+		newest: (server: string) => `${server} has the newest Minecraft.`,
+		newestText:
+			'As soon as there is a new version, Chunkyard finds out whether everything is ready for it and tells you.',
+		moving: (server: string, version: string) => `${server} moves to ${version}.`,
+		movingText: 'You can leave this page. If it does not start, it goes back on its own.',
+		returning: (server: string) => `${server} goes back.`,
+		returningText: 'You can leave this page. That usually takes a minute.',
+		upgrade: 'Upgrade',
+		without: (count: number) => (count === 1 ? 'Upgrade without it' : 'Upgrade without them'),
+		keepWaiting: 'Keep waiting',
+		stay: (version: string) => `Stay on ${version}`,
+		checkAgain: 'Check again',
+		silence: (version: string) => `Do not remind me of ${version}`,
+		silent: (version: string) => `Chunkyard does not remind you of ${version}.`,
+		remind: 'Remind me again',
+		columns: {
+			what: 'What was checked',
+			result: 'Result',
+			meaning: 'What it means'
+		},
+		isReady: 'Ready',
+		fits: {
+			NO_VERSION: (version: string) => `No version for ${version} yet`,
+			NEEDS_OTHERS: (others: string[]) =>
+				`Needs ${list(others)}, which ${others.length === 1 ? 'is' : 'are'} missing`,
+			CONFLICT: (others: string[]) => `Does not work together with ${list(others)} there`,
+			UNKNOWN: 'Nobody can say'
+		},
+		loses: 'What it added to the world would disappear',
+		turnedOff: 'It would be turned off until it is ready',
+		unknownText: 'It is not on Modrinth, so only the first start will tell',
+		others: (count: number, all: boolean, words: Words) =>
+			all ? things(count, words) : `${count} other ${count === 1 ? words[0] : words[1]}`,
+		together: 'They are updated together',
+		softwareAndJava: (software: string) => `${software} and Java`,
+		handled: 'Handled for you',
+		newJava: (before: number, after: number) => `Moves from Java ${before} to ${after} as well`,
+		softwareLate: 'Its makers need some time after every Minecraft',
+		disk: 'Disk space',
+		free: (size: string) => `${size} free`,
+		full: 'Not enough',
+		needs: (needed: string, free: string) => `Needs ${needed}, and ${free} is free`,
+		games: 'Friends’ games',
+		gamesTold: 'Told on the join page',
+		gamesMove: (before: string, after: string) => `They switch from ${before} to ${after}`,
+		confirm: {
+			title: (version: string) => `Move to ${version}?`,
+			text: 'The server is backed up, gets everything it needs and starts again. That usually takes a minute or two.',
+			friends: (version: string) => `From then on, friends need Minecraft ${version}.`,
+			without: (names: string[]) =>
+				names.length === 1
+					? `${names[0]} is turned off until there is a version for it.`
+					: `${list(names)} are turned off until there are versions for them.`,
+			loses: (names: string[]) =>
+				`Everything ${list(names)} added disappears from the world, such as blocks and items.`,
+			undo: 'You can undo it afterwards.',
+			later: 'Not now'
+		},
+		later: 'If you change your mind later',
+		laterText:
+			'A backup is made right before the upgrade. Undo brings back that moment, and tells you first how much play time would be lost.',
+		done: (by: string, from: string, to: string, moment: string) =>
+			`${by} moved it from ${from} to ${to}, ${moment}. The backup from right before is still there.`,
+		undo: 'Undo the upgrade',
+		undoing: {
+			title: (version: string) => `Go back to ${version}?`,
+			played: (minutes: number) =>
+				`People have played for ${lots(minutes)} since then. All of that disappears from the world.`,
+			notPlayed: 'Nobody has played since then, so nothing gets lost.',
+			text: 'The current world is saved first, so you can come back to it.',
+			friends: (version: string) => `Friends need Minecraft ${version} again.`
+		},
+		setback: {
+			takenBack: (server: string, version: string, now: string) =>
+				`${server} did not start on ${version}, so it went back to ${now}.`,
+			notMade: (server: string, now: string) => `${server} stays on ${now} for now.`,
+			console: 'The console still shows the whole attempt.',
+			close: 'Alright'
+		}
 	},
 
 	world: {
@@ -213,6 +341,7 @@ export const en = {
 		asked: (name: string) => `Made by ${name}`,
 		beforeDeletingWorld: 'Before a world was deleted',
 		beforeChangingMods: 'Before mods or plugins were changed',
+		beforeUpgrade: (version: string) => `Before the upgrade from ${version}`,
 		beforeGoingBack: (moment: string) => `Before going back to ${moment}`,
 		kept: 'Kept forever',
 		damaged: 'Damaged',
@@ -236,6 +365,8 @@ export const en = {
 			people: 'Who can join, and who is banned, stays as it is.',
 			otherWorld: (then: string, now: string) =>
 				`The server plays “${then}” again. “${now}” stays as it is, and you can switch back to it.`,
+			otherVersion: (then: string) =>
+				`The server runs Minecraft ${then} again, and friends need that as well.`,
 			stay: 'Stay here',
 			go: 'Go back'
 		},
@@ -359,6 +490,8 @@ export const en = {
 		current: 'Up to date',
 		unknown: 'Not on Modrinth, so without updates',
 		turnedOff: 'Turned off',
+		outdated: (version: string) => `Waits for a version for ${version}`,
+		tryAnyway: 'Try it anyway',
 		waiting: {
 			ADD: 'New',
 			UPDATE: (number: string) => `Gets ${number}`,
@@ -683,6 +816,7 @@ export const en = {
 		install: (version: string) => `Get Minecraft ${version}`,
 		installText: (version: string) =>
 			`You need Minecraft Java Edition. In the launcher, open Installations, make a new one with version ${version}, and play it.`,
+		others: (versions: string[]) => `Minecraft ${oneOf(versions)} works too.`,
 		pack: 'Install the pack',
 		packText: (version: string, server: string) =>
 			`Minecraft ${version} with everything ${server} needs, in one file.`,
@@ -734,6 +868,7 @@ export const en = {
 			GO_BACK: 'Go back',
 			DELETE_WORLD: 'Delete a world',
 			LOOK_FOR_UPDATES: 'Look for updates',
+			LOOK_FOR_VERSIONS: 'Look for new Minecraft versions',
 			CLEAN_UP: 'Clean up old backups',
 			CHECK: 'Check that backups are intact'
 		},
@@ -750,6 +885,10 @@ export const en = {
 		notPlayedSince: (day: string) => `Nobody has played since ${day}`,
 		done: 'Done',
 		found: (count: number) => (count === 0 ? 'Nothing new' : `Found ${count}`),
+		foundVersions: (count: number) =>
+			count === 0
+				? 'Nothing new'
+				: `Something new for ${count === 1 ? '1 server' : `${count} servers`}`,
 		freed: (size: string) => `Freed ${size}`,
 		nothingToFree: 'Nothing to clean up',
 		allFine: (count: number) =>
@@ -775,6 +914,8 @@ export const en = {
 				`${by} deleted a world of ${server}, after a backup`,
 			lookedForUpdates: (server: string, count: number) =>
 				`Looked for updates on ${server}, ${count === 0 ? 'nothing new' : `found ${count}`}`,
+			lookedForVersions: (count: number) =>
+				`Looked for new Minecraft versions, ${count === 0 ? 'nothing new' : `something new for ${count === 1 ? '1 server' : `${count} servers`}`}`,
 			cleanUp: (count: number, size: string) =>
 				count ? `Cleaned up ${backups(count)} and freed ${size}` : `Cleaned up and freed ${size}`,
 			nothingToCleanUp: 'Looked for old backups, nothing to clean up',

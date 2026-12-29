@@ -1,5 +1,6 @@
 package chunkyard.adapter.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -89,9 +90,20 @@ class DatabaseServers implements Servers {
 
     @Override
     @Transactional
-    public void setLastPlayed(ServerId id, Instant time) {
-        entityManager.createStatement("update ServerEntity set lastPlayed = :time where id = :id")
-                .setParameter("time", time)
+    public void setVersion(ServerId id, String version, int java) {
+        entityManager.createStatement("update ServerEntity set version = :version, java = :java where id = :id")
+                .setParameter("version", version)
+                .setParameter("java", java)
+                .setParameter("id", id.value())
+                .execute();
+    }
+
+    @Override
+    @Transactional
+    public void setPlayed(ServerId id, Instant last, Duration all) {
+        entityManager.createStatement("update ServerEntity set lastPlayed = :last, playedMillis = :all where id = :id")
+                .setParameter("last", last)
+                .setParameter("all", all.toMillis())
                 .setParameter("id", id.value())
                 .execute();
     }

@@ -53,8 +53,11 @@ public final class ModShelf {
     private static final String OWN = ".chunkyard/";
     private static final String CHANGES = OWN + "mod-changes.properties";
     private static final String TRIAL = OWN + "mod-trial.properties";
+    /** What waited when the server got another version of Minecraft. It would only fit the one from before. */
+    private static final String EARLIER = OWN + "mod-changes-earlier.properties";
     private static final String UPDATES = OWN + "mod-updates.properties";
     private static final String SETBACK = OWN + "mod-setback.properties";
+    private static final String UPGRADE_SETBACK = OWN + "upgrade-setback.properties";
     private static final String UPLOADS = OWN + "mods/";
 
     private final ServerFolders folders;
@@ -124,8 +127,8 @@ public final class ModShelf {
         }
         Label label = label(server, file.path())
                 .orElseGet(() -> new Label(name.substring(0, name.length() - JAR.length()), "", Friends.CAN_ADD_IT));
-        return Optional.of(new Mod(name, label.name(), label.number(), label.friends(), on, chosen, sha1.get(),
-                file.size(), file.modified(), Optional.empty()));
+        return Optional.of(new Mod(name, label.name(), label.number(), label.friends(), on, false, chosen,
+                sha1.get(), file.size(), file.modified(), Optional.empty()));
     }
 
     private Optional<Label> label(Server server, String path) {
@@ -214,56 +217,98 @@ public final class ModShelf {
     /**
      * What waited is being made now, and from here on somebody can want something else for the time after that.
      *
-     * @param backup holds everything as it was before. Empty if there was nothing to lose
+     * @param backup  holds everything as it was before. Empty if there was nothing to lose
+     * @param version the other version of Minecraft that the server gets, if it gets one
      */
-    synchronized void startTrial(ServerId server, Changes changes, Optional<BackupId> backup) {
+    synchronized void startTrial(ServerId server, Changes changes, Optional<BackupId> backup, Optional<String> version) {
         Properties notes = write(changes);
         backup.ifPresent(id -> notes.setProperty("backup", id.toString()));
+        version.ifPresent(name -> {
+            notes.setProperty("version", name);
+            files.write(server, EARLIER, write(changes(server)));
+        });
         files.write(server, TRIAL, notes);
         folders.delete(server, CHANGES);
     }
 
     synchronized Optional<Trial> trial(ServerId server) {
-        return folders.contains(server, TRIAL)
-                ? Optional.of(new Trial(changes(server, TRIAL),
-                        Optional.ofNullable(files.read(server, TRIAL).getProperty("backup"))
-                                .map(id -> new BackupId(UUID.fromString(id)))))
-                : Optional.empty();
+        if (!folders.contains(server, TRIAL)) {
+            return Optional.empty();
+        }
+        Properties notes = files.read(server, TRIAL);
+        return Optional.of(new Trial(changes(server, TRIAL),
+                Optional.ofNullable(notes.getProperty("backup")).map(id -> new BackupId(UUID.fromString(id))),
+                Optional.ofNullable(notes.getProperty("version"))));
     }
 
-    /** @param again whether everything in it has to be made once more */
+    /**
+     * @param again whether it has not worked out, so that everything waits once more. After another version of Minecraft,
+     *              that is only what has waited before
+     */
     synchronized void endTrial(ServerId server, boolean again, boolean stopped) {
         Optional<Trial> trial = trial(server);
         if (again && trial.isPresent()) {
-            wait(server, trial.get().changes().then(changes(server)).stopped(stopped));
+            Changes waiting = trial.get().version().isPresent()
+                    ? changes(server, EARLIER)
+                    : trial.get().changes().then(changes(server));
+            wait(server, waiting.stopped(stopped));
         }
         folders.delete(server, TRIAL);
+        folders.delete(server, EARLIER);
         clearUploads(server, changes(server));
     }
 
-    record Trial(Changes changes, Optional<BackupId> backup) {
+    /** @param version the other version of Minecraft that the server got with it, if it got one */
+    record Trial(Changes changes, Optional<BackupId> backup, Optional<String> version) {
     }
 
     synchronized Optional<Setback> setback(ServerId server) {
-        Properties notes = files.read(server, SETBACK);
+        return setback(files.read(server, SETBACK));
+    }
+
+    private static Optional<Setback> setback(Properties notes) {
         return Optional.ofNullable(notes.getProperty("problem")).map(problem -> new Setback(ErrorCode.valueOf(problem),
                 Boolean.parseBoolean(notes.getProperty("taken-back")), notes.getProperty("said", "").lines().toList()));
     }
 
     synchronized void setBack(ServerId server, Setback setback) {
+        files.write(server, SETBACK, write(setback));
+    }
+
+    private static Properties write(Setback setback) {
         Properties notes = new Properties();
         notes.setProperty("problem", setback.problem().name());
         notes.setProperty("taken-back", String.valueOf(setback.takenBack()));
         notes.setProperty("said", String.join("\n", setback.said()));
-        files.write(server, SETBACK, notes);
+        return notes;
     }
 
     synchronized void forgetSetback(ServerId server) {
         folders.delete(server, SETBACK);
     }
 
-    synchronized Updates updates(ServerId server) {
-        Properties notes = files.read(server, UPDATES);
+    /** Why the server did not get another version of Minecraft the last time that somebody wanted one. */
+    public synchronized Optional<UpgradeSetback> upgradeSetback(ServerId server) {
+        Properties notes = files.read(server, UPGRADE_SETBACK);
+        return setback(notes).map(setback -> new UpgradeSetback(notes.getProperty("version", ""), setback));
+    }
+
+    synchronized void setBack(ServerId server, UpgradeSetback setback) {
+        Properties notes = write(setback.setback());
+        notes.setProperty("version", setback.version());
+        files.write(server, UPGRADE_SETBACK, notes);
+    }
+
+    public synchronized void forgetUpgradeSetback(ServerId server) {
+        folders.delete(server, UPGRADE_SETBACK);
+    }
+
+    /** Knows nothing if somebody looked for another version of Minecraft, because none of that would fit. */
+    synchronized Updates updates(Server server) {
+        Properties notes = files.read(server.id(), UPDATES);
+        if (!server.version().equals(notes.getProperty("version"))) {
+            return Updates.UNKNOWN;
+        }
         Map<String, Release> releases = new HashMap<>();
         ModNotes reader = new ModNotes(notes);
         for (int i = 0;; i++) {
@@ -277,8 +322,9 @@ public final class ModShelf {
                 Optional.ofNullable(notes.getProperty("software")));
     }
 
-    synchronized void found(ServerId server, Updates updates) {
+    synchronized void found(Server server, Updates updates) {
         Properties notes = new Properties();
+        notes.setProperty("version", server.version());
         ModNotes writer = new ModNotes(notes);
         int i = 0;
         for (Release release : updates.releases().values()) {
@@ -286,7 +332,7 @@ public final class ModShelf {
         }
         updates.lookedAt().ifPresent(at -> notes.setProperty("looked-at", at.toString()));
         updates.software().ifPresent(build -> notes.setProperty("software", build));
-        files.write(server, UPDATES, notes);
+        files.write(server.id(), UPDATES, notes);
     }
 
     /**
@@ -304,7 +350,7 @@ public final class ModShelf {
         }
         long size = folders.files(server.id()).stream()
                 .filter(there -> there.path().equals(path)).mapToLong(ServerFile::size).sum();
-        Mod mod = new Mod(file, label.get().name(), label.get().number(), label.get().friends(), true, true,
+        Mod mod = new Mod(file, label.get().name(), label.get().number(), label.get().friends(), true, false, true,
                 sha1(server.id(), path).orElseThrow(), size, Instant.EPOCH, Optional.empty());
         return recognise(List.of(mod)).getFirst();
     }
@@ -327,7 +373,7 @@ public final class ModShelf {
 
     /** The server has other files now, and nobody has asked yet to change those. */
     synchronized void forget(ServerId server) {
-        List.of(CHANGES, TRIAL, SETBACK, OWN + "mods").forEach(path -> folders.delete(server, path));
+        List.of(CHANGES, TRIAL, EARLIER, SETBACK, UPGRADE_SETBACK, OWN + "mods").forEach(path -> folders.delete(server, path));
     }
 
     private Map<String, Optional<Mod>> read(ServerId server, String path) {

@@ -21,6 +21,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -153,15 +154,21 @@ public final class ServerFleet {
 
     ServerNow start(ServerId id) {
         LiveServer live = get(id);
-        if (live.changeFrom(NOT_RUNNING, ServerState.PREPARING)) {
-            inBackground(live, () -> {
-                want(live, true);
-                bringUp(live);
-            });
-        } else if (Set.of(ServerState.STOPPING, ServerState.GOING_BACK).contains(live.now().status().state())) {
+        if (!startIfOff(live) && Set.of(ServerState.STOPPING, ServerState.GOING_BACK).contains(live.now().status().state())) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         return live.now();
+    }
+
+    private boolean startIfOff(LiveServer live) {
+        if (!live.changeFrom(NOT_RUNNING, ServerState.PREPARING)) {
+            return false;
+        }
+        inBackground(live, () -> {
+            want(live, true);
+            bringUp(live);
+        });
+        return true;
     }
 
     ServerNow stop(ServerId id) {
@@ -187,13 +194,24 @@ public final class ServerFleet {
         return restart(id, "changesWorld");
     }
 
-    private ServerNow restart(ServerId id, String warning) {
+    /**
+     * Starts the server, or starts it again, so that {@link StartChanges} can give it another version of Minecraft.
+     *
+     * @throws ChunkyardException with {@code SERVER_BUSY} if it is doing something else. Then it is not started
+     */
+    public ServerNow restartForVersion(ServerId id, String version) {
+        LiveServer live = get(id);
+        return startIfOff(live) ? live.now() : restart(id, "changesVersion", version);
+    }
+
+    /** @param about what the warning needs to know besides the seconds */
+    private ServerNow restart(ServerId id, String warning, String... about) {
         LiveServer live = get(id);
         if (!live.stopToBecome(ServerState.PREPARING)) {
             throw new ChunkyardException(
                     NOT_RUNNING.contains(live.now().status().state()) ? ErrorCode.SERVER_NOT_ONLINE : ErrorCode.SERVER_BUSY);
         }
-        inBackground(live, () -> warnAndStop(live, warning));
+        inBackground(live, () -> warnAndStop(live, warning, about));
         return live.now();
     }
 
@@ -381,8 +399,10 @@ public final class ServerFleet {
     /**
      * Takes the server down for the work, which replaces its files, and then starts it again if it should be running.
      * Whoever is playing gets a countdown first.
+     *
+     * @param work returns the server as it is afterwards, as it can have another version of Minecraft
      */
-    public void whileDown(ServerId id, FileWork<Void> work) throws InterruptedException {
+    public void whileDown(ServerId id, FileWork<Server> work) throws InterruptedException {
         LiveServer live = get(id);
         if (!live.await(SETTLED, second.multipliedBy(SECONDS_TO_SETTLE))) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
@@ -399,7 +419,7 @@ public final class ServerFleet {
         live.files().lockInterruptibly();
         try {
             requireNotRunning(id);
-            work.run();
+            adopt(live, work.run());
             changes.forget(id);
         } catch (ChunkyardException e) {
             if (e.code() == ErrorCode.STOPPED_HALFWAY) {
@@ -411,6 +431,15 @@ public final class ServerFleet {
             if (!Thread.currentThread().isInterrupted()) {
                 comeBack(live);
             }
+        }
+    }
+
+    /** Its files belong to this version of Minecraft now. */
+    private void adopt(LiveServer live, Server changed) {
+        Server now = live.server();
+        if (!changed.version().equals(now.version()) || changed.java() != now.java()) {
+            servers.setVersion(now.id(), changed.version(), changed.java());
+            live.update(server -> server.onVersion(changed.version(), changed.java()));
         }
     }
 
@@ -486,7 +515,7 @@ public final class ServerFleet {
                 return;
             }
             if (tryAgain) {
-                withFiles(live, () -> changes.takeBack(live.server(), progressOf(live)));
+                withFiles(live, () -> adopt(live, changes.takeBack(live.server(), progressOf(live))));
             }
             launch(live);
         }
@@ -514,7 +543,7 @@ public final class ServerFleet {
         Server server = live.server();
         if (!server.lastPlayed().equals(before.lastPlayed())) {
             try {
-                servers.setLastPlayed(server.id(), server.lastPlayed().orElseThrow());
+                servers.setPlayed(server.id(), server.lastPlayed().orElseThrow(), server.played());
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "Could not write down when somebody played on " + server.name(), e);
             }
@@ -550,12 +579,12 @@ public final class ServerFleet {
     }
 
     private static StartChanges.Progress progressOf(LiveServer live) {
-        return (what, percent) -> live.become(ServerStatus.preparing(what, percent));
+        return step -> live.become(ServerStatus.preparing(step));
     }
 
     private void launchNow(LiveServer live) {
+        adopt(live, changes.make(live.server(), progressOf(live)));
         Server server = live.server();
-        changes.make(server, progressOf(live));
         setup.prepare(server, progressOf(live).with(Step.What.MINECRAFT));
         live.started(setup.maxPlayers(server));
         int otherPorts = setup.hasRunBefore(server) ? 0 : OTHER_PORTS_TO_TRY;
@@ -592,10 +621,11 @@ public final class ServerFleet {
         throw new ChunkyardException(ErrorCode.PORT_TAKEN);
     }
 
-    private void warnAndStop(LiveServer live, String warning) throws InterruptedException {
+    private void warnAndStop(LiveServer live, String warning, String... about) throws InterruptedException {
         for (int left = WARNING_SECONDS; left > 0 && !live.players().isEmpty() && isStopping(live); left--) {
             if (left == WARNING_SECONDS || left <= 3) {
-                typeForMinecraft(live, "say " + MessageFormat.format(CHAT.getString(warning), left));
+                Object[] words = Stream.concat(Stream.of(left), Stream.of(about)).toArray();
+                typeForMinecraft(live, "say " + MessageFormat.format(CHAT.getString(warning), words));
             }
             Thread.sleep(second);
         }

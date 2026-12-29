@@ -53,7 +53,7 @@ public final class ManageMods {
     private ModList list(Server server) {
         List<Mod> installed = shelf.installed(server);
         Changes changes = shelf.changes(server.id());
-        Updates updates = shelf.updates(server.id());
+        Updates updates = shelf.updates(server);
         List<Mod> later = changes.madeTo(installed);
         List<ModNow> mods = new ArrayList<>();
         Set<Mod> needed = ModPlan.neededByFriends(later);
@@ -146,14 +146,14 @@ public final class ManageMods {
     public ModList update(Actor actor, ServerId id, ModId mod) {
         return change(actor, id, true, plan -> {
             Mod now = find(plan, mod);
-            plan.update(now, updateOf(id, now, plan.mods()));
+            plan.update(now, updateOf(server(id), now, plan.mods()));
         });
     }
 
     /** Updates everything that can be updated, also what loads the mods. */
     public ModList updateAll(Actor actor, ServerId id) {
         return change(actor, id, true, plan -> {
-            Updates updates = shelf.updates(id);
+            Updates updates = shelf.updates(server(id));
             for (Mod mod : plan.mods()) {
                 updates.of(mod, plan.mods()).ifPresent(newest -> plan.updateIfPossible(mod, newest));
             }
@@ -166,15 +166,16 @@ public final class ManageMods {
         });
     }
 
-    private Release updateOf(ServerId id, Mod mod, List<Mod> all) {
-        return shelf.updates(id).of(mod, all).orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_NOT_FOUND));
+    private Release updateOf(Server server, Mod mod, List<Mod> all) {
+        return shelf.updates(server).of(mod, all).orElseThrow(() -> new ChunkyardException(ErrorCode.MOD_NOT_FOUND));
     }
 
     /** What its makers say is new in the version that is waiting for it, in Markdown. */
     public String news(Actor actor, ServerId id, ModId mod) {
         actor.requireAdmin();
-        ModPlan plan = plan(server(id));
-        return catalog.news(updateOf(id, find(plan, mod), plan.mods()).id());
+        Server server = server(id);
+        ModPlan plan = plan(server);
+        return catalog.news(updateOf(server, find(plan, mod), plan.mods()).id());
     }
 
     /** What only this one needed goes as well. */

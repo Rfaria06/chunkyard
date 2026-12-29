@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -32,7 +33,24 @@
 		const mods = data.mods?.mods.filter(({ on, waiting }) => on && waiting !== 'ADD').length;
 		return mods ? t.mods.count(mods, t.mods.words[server.kind]) : t.server.kinds[server.kind];
 	});
-	const tab = $derived(tabs.find(({ href }) => href === page.url.pathname));
+	/** The page about upgrades has no tab of its own, because nobody needs it on most days. */
+	const current = $derived(
+		page.url.pathname === `${overview}/upgrade` ? overview : page.url.pathname
+	);
+	// The server changes its mods when it starts, and then says whether that worked.
+	let before: { id: string; state: string } | undefined;
+	$effect(() => {
+		const now = { id: server.id, state: status.state };
+		if (
+			before?.id === now.id &&
+			before.state !== now.state &&
+			['STARTING', 'ONLINE', 'OFF', 'FAILED'].includes(now.state)
+		) {
+			invalidate('app:mods');
+		}
+		before = now;
+	});
+	const tab = $derived(tabs.find(({ href }) => href === current));
 </script>
 
 <svelte:head>
@@ -89,7 +107,7 @@
 <div class="tabs">
 	<nav aria-label={server.name}>
 		{#each tabs as { href, name } (href)}
-			<a {href} aria-current={href === page.url.pathname ? 'page' : undefined}>{name}</a>
+			<a {href} aria-current={href === current ? 'page' : undefined}>{name}</a>
 		{/each}
 	</nav>
 </div>

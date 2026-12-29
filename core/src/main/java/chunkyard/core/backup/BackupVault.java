@@ -96,6 +96,11 @@ public final class BackupVault {
         });
     }
 
+    /** How many bytes of a server have changed since then. */
+    long sizeSince(ServerId server, Instant time) {
+        return copier.sizeSince(server, time);
+    }
+
     private List<SavedFile> filesBefore(ServerId server) {
         Optional<Backup> newest = of(server).stream().findFirst();
         try {

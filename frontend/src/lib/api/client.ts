@@ -24,6 +24,9 @@ export type Mod = components['schemas']['Mod'];
 export type ModOffer = components['schemas']['ModOffer'];
 export type FileEntry = components['schemas']['FileEntry'];
 export type TextFile = components['schemas']['TextFile'];
+export type Upgrades = components['schemas']['Upgrades'];
+export type NextVersion = components['schemas']['NextVersion'];
+export type ModFit = components['schemas']['ModFit'];
 type ApiError = components['schemas']['ApiError'];
 
 /** How long to wait before asking again, in milliseconds. */

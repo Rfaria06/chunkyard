@@ -25,6 +25,7 @@ public final class InMemoryFolders implements ServerFolders {
     };
     public int opened;
     public boolean breaksWhileFinishing;
+    public long freeSpace = Long.MAX_VALUE;
 
     @Override
     public synchronized boolean contains(ServerId server, String path) {
@@ -73,6 +74,11 @@ public final class InMemoryFolders implements ServerFolders {
             opened++;
             return Optional.ofNullable(folder(server).get(path)).map(entry -> new ByteArrayInputStream(entry.content()));
         }
+    }
+
+    @Override
+    public long freeSpace() {
+        return freeSpace;
     }
 
     @Override

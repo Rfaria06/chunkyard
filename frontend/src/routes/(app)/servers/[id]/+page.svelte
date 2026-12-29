@@ -9,13 +9,24 @@
 	import Copy from '#lib/ui/Copy.svelte';
 	import Tile from '#lib/ui/Tile.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
+	import { waitsFor } from '#lib/upgrades/words.ts';
 
 	let { data } = $props();
 
 	const server = $derived(live.servers.find(({ id }) => id === data.server.id) ?? data.server);
 	const status = $derived(server.status);
+	const upgrades = $derived(data.upgrades);
+	const nextVersion = $derived(upgrades?.next?.version ?? upgrades?.newer[0]);
 	const lastBackup = $derived(data.backups?.[0] && ago(data.backups[0].at));
 
+	// The server has another version, or went back to the one before.
+	let before: string | undefined;
+	$effect(() => {
+		if (before !== undefined && before !== server.version + status.state) {
+			invalidate('app:upgrades');
+		}
+		before = server.version + status.state;
+	});
 	$effect(() => {
 		if (live.ended?.server === data.server.id) {
 			invalidate('app:backups');
@@ -48,8 +59,34 @@
 			</Button>
 		</Tile>
 	{/if}
+	{#if upgrades}
+		<Tile
+			name={nextVersion ? t.server.nextVersion : t.server.minecraft}
+			value={nextVersion ?? server.version}
+		>
+			{#if !nextVersion}<p class="muted">{t.server.newest}</p>{/if}
+			{#if nextVersion || upgrades.last}
+				<Button quiet href="{pageOf(server)}/upgrade">
+					{#if !nextVersion}
+						{t.upgrade.undo}
+					{:else if upgrades.next}
+						{upgrades.next.ready
+							? t.server.nextReady
+							: t.server.nextWaits(
+									waitsFor(server.kind, upgrades.next.software ? upgrades.next.missing : 0)
+								)}
+					{:else}
+						{t.server.nextUnknown}
+					{/if}
+				</Button>
+			{/if}
+		</Tile>
+	{/if}
 	<Tile name={t.server.joinPage} value={t.server.joinPageValue}>
-		<p class="muted">{t.server.joinPageText}</p>
+		<p class="muted">
+			{#if upgrades}{t.server.friendsNeed(upgrades.friends)}{/if}
+			{t.server.joinPageText}
+		</p>
 		<Copy text={page.url.origin + server.joinPage} label={t.server.copyLink} />
 	</Tile>
 	<Tile name={t.server.port} value={String(server.port)}>

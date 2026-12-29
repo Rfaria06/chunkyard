@@ -54,10 +54,10 @@ class ServersTest {
         var programs = new ServerPrograms(releases,
                 List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, CLOCK);
         var fleet = QuickFleet.of(servers, runtime, folders, programs, StartChanges.NONE, threads, CLOCK);
-        create = new CreateServer(fleet, runtime, releases, programs, CLOCK);
+        create = new CreateServer(fleet, runtime, programs, CLOCK);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
-        joinPage = new OpenJoinPage(fleet, new ServerProperties(folders));
+        joinPage = new OpenJoinPage(fleet, new ServerProperties(folders), new FriendVersions(releases));
         fleet.resume(Set.of());
     }
 
@@ -417,7 +417,7 @@ class ServersTest {
         await(() -> players(server).contains("mika"));
 
         assertThat(joinPage.open(server.joinKey()))
-                .isEqualTo(new JoinPage("One", server.picture(), "26.4.1", "alex", 25565, true, 1, false));
+                .isEqualTo(new JoinPage("One", server.picture(), "26.4.1", List.of("26.4.1"), "alex", 25565, true, 1, false));
         assertRefused(ErrorCode.JOIN_LINK_UNKNOWN, () -> joinPage.open(new JoinKey("guessed")));
     }
 

@@ -1,5 +1,6 @@
 package chunkyard.core.server;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -12,30 +13,42 @@ import java.util.Optional;
  * @param owner      the name of the person who created it
  * @param wanted     whether it should be running, also after the computer was restarted
  * @param lastPlayed when somebody joined or left for the last time
+ * @param played     how long somebody was playing until then, all in all
  */
 public record Server(ServerId id, String name, Picture picture, ServerKind kind, String version, int java, int memory,
-        int port, JoinKey joinKey, String owner, boolean wanted, Optional<Instant> lastPlayed) {
+        int port, JoinKey joinKey, String owner, boolean wanted, Optional<Instant> lastPlayed, Duration played) {
 
     Server wanted(boolean wanted) {
-        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
     }
 
     Server onPort(int port) {
-        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
     }
 
     Server named(String name) {
-        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
     }
 
     Server withMemory(int memory) {
-        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
     }
 
-    /** Never goes back in time, because a log can be read a second time. */
-    Server playedAt(Instant time) {
-        return lastPlayed.isPresent() && !time.isAfter(lastPlayed.get())
-                ? this
-                : new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, Optional.of(time));
+    /** The same server with another version of Minecraft. */
+    public Server onVersion(String version, int java) {
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
+    }
+
+    /**
+     * Never goes back in time, because a log can be read a second time.
+     *
+     * @param all whether somebody was playing all the time since the last one joined or left
+     */
+    Server playedAt(Instant time, boolean all) {
+        if (lastPlayed.isPresent() && !time.isAfter(lastPlayed.get())) {
+            return this;
+        }
+        return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, Optional.of(time),
+                all && lastPlayed.isPresent() ? played.plus(Duration.between(lastPlayed.get(), time)) : played);
     }
 }

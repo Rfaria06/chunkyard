@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -51,19 +52,20 @@ public final class Timetable {
     private static final Duration AFTER_FAILURE = Duration.ofMinutes(30);
     private static final Duration OVERDUE = Duration.ofHours(1);
     private static final Duration REMEMBERED = Duration.ofDays(90);
+    private static final Set<JobKind> LOOKING = Set.of(JobKind.LOOK_FOR_UPDATES, JobKind.LOOK_FOR_VERSIONS);
 
     private final ServerFleet fleet;
     private final BackupVault vault;
     private final JobRunner runner;
     private final Jobs jobs;
     private final Settings settings;
-    private final OtherTasks others;
+    private final List<OtherTasks> others;
     private final InstantSource clock;
     private final ZoneId zone;
 
     /** @param zone where it has to be night for what runs at night */
     public Timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings,
-            OtherTasks others, InstantSource clock, ZoneId zone) {
+            List<OtherTasks> others, InstantSource clock, ZoneId zone) {
         this.fleet = fleet;
         this.vault = vault;
         this.runner = runner;
@@ -113,7 +115,7 @@ public final class Timetable {
         List<JobNow> running = runner.running();
         List<ScheduledTask> tasks = new ArrayList<>();
         servers.forEach(server -> tasks.add(backUp(server, running)));
-        tasks.addAll(others.tasks(running));
+        others.forEach(other -> tasks.addAll(other.tasks(running)));
         tasks.add(nightly("clean-up", JobKind.CLEAN_UP, Rhythm.DAILY, running));
         tasks.add(nightly("check", JobKind.CHECK, Rhythm.WEEKLY, running));
         return tasks;
@@ -189,12 +191,13 @@ public final class Timetable {
 
     List<Attention> attention() {
         List<ScheduledTask> tasks = tasks();
-        List<Attention> attention = new ArrayList<>(others.attention());
+        List<Attention> attention = new ArrayList<>();
+        others.forEach(other -> attention.addAll(other.attention()));
         for (ScheduledTask task : tasks) {
             Optional<Job> failed = task.last().filter(job -> outcome(job) == Outcome.FAILED);
             if (failed.isPresent()) {
-                // Whoever has the updates often does not answer for a while, and nothing is lost by that.
-                if (task.kind() != JobKind.LOOK_FOR_UPDATES) {
+                // Whoever has something new often does not answer for a while, and nothing is lost by that.
+                if (!LOOKING.contains(task.kind())) {
                     attention.add(Attention.to(Kind.TASK_FAILED, task, failed.get().end().flatMap(JobEnd::problem)));
                 }
             } else if (task.running().isEmpty() && task.kind() == JobKind.BACK_UP
@@ -204,7 +207,7 @@ public final class Timetable {
         }
         if (!tasks.isEmpty() && vault.place().besideWorlds()) {
             attention.add(new Attention(Kind.BACKUPS_BESIDE_WORLDS, Optional.empty(), Optional.empty(), Optional.empty(),
-                    0));
+                    0, Optional.empty()));
         }
         return attention;
     }

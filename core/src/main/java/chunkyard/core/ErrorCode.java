@@ -50,6 +50,12 @@ public enum ErrorCode {
     MOD_NEEDED,
     /** What was uploaded is no mod or plugin for this kind of server. */
     MOD_FILE_WRONG,
+    /** Something on the server has no version for that Minecraft yet. */
+    UPGRADE_NOT_READY,
+    /** The last changes may still be taken back, as nobody could join since then. */
+    UPGRADE_UNFINISHED,
+    /** There is no upgrade that could be undone. */
+    UPGRADE_NOT_FOUND,
     FILE_NOT_FOUND,
     FILE_PATH_INVALID,
     /** It is no text, too long, or not for people to change. */

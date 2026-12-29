@@ -71,6 +71,7 @@ public final class Playground implements AutoCloseable {
     public final FakeReleases releases = new FakeReleases();
     public final ServerPrograms programs = new ServerPrograms(releases,
             List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, () -> runtime.now);
+    private final InMemoryServers servers = new InMemoryServers();
     public final ServerFleet fleet;
     public final CreateServer create;
     private final ControlServer controlServer;
@@ -82,9 +83,9 @@ public final class Playground implements AutoCloseable {
     /** @param changes is asked before there are any servers */
     public Playground(Function<Playground, StartChanges> changes) {
         runtime.now = START;
-        fleet = QuickFleet.of(new InMemoryServers(), runtime, folders, programs, changes.apply(this), threads,
+        fleet = QuickFleet.of(servers, runtime, folders, programs, changes.apply(this), threads,
                 () -> runtime.now);
-        create = new CreateServer(fleet, runtime, releases, programs, () -> runtime.now);
+        create = new CreateServer(fleet, runtime, programs, () -> runtime.now);
         controlServer = new ControlServer(fleet);
         var gameRules = runtime.answers;
         runtime.answers = (server, line) -> {

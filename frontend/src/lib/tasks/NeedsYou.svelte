@@ -6,22 +6,47 @@
 	import Dot from '#lib/ui/Dot.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
 	import { worlds } from '#lib/worlds/worlds.ts';
+	import { waitsFor } from '#lib/upgrades/words.ts';
 	import { serverOf, targetOf } from './words.ts';
 
 	let problem = $state('');
 
+	// Some of it has no events of its own, such as a new version that somebody has just looked at.
+	$effect(() => {
+		live.refresh();
+	});
+
 	const isRunning = ({ task }: Attention) =>
 		live.jobs.some((job) => job.kind === task?.kind && job.server === task?.server);
 
-	function describe({ kind, server, task, problem, count }: Attention) {
+	const isUpgrade = ({ kind }: Attention) => kind.startsWith('UPGRADE_');
+
+	function describe({ kind, server, task, problem, count, version = '' }: Attention) {
+		const name = targetOf({ server });
+		if (kind === 'UPGRADE_READY') {
+			return {
+				title: t.attention.upgradeReady(name, version),
+				text: t.attention.upgradeReadyText
+			};
+		}
+		if (kind === 'UPGRADE_WAITING') {
+			const waiting = waitsFor(serverOf(server)?.kind ?? 'VANILLA', count ?? 0);
+			return {
+				title: t.attention.upgradeWaiting(name, version, waiting),
+				text: t.attention.upgradeWaitingText
+			};
+		}
+		if (kind === 'UPGRADE_SET_BACK') {
+			return { title: t.attention.upgradeSetBack(name, version), text: undefined };
+		}
 		if (kind === 'UPDATES') {
 			return {
-				title: t.attention.updates(targetOf({ server }), count ?? 0),
+				title: t.attention.updates(name, count ?? 0),
 				text: t.attention.updatesText
 			};
 		}
 		if (kind === 'MODS_SET_BACK') {
-			return { title: t.attention.setBack(targetOf({ server })), text: undefined };
+			return { title: t.attention.setBack(name), text: undefined };
 		}
 		if (kind === 'BACKUPS_BESIDE_WORLDS' || !task) {
 			return { title: t.attention.besideWorlds, text: t.attention.besideWorldsText };
@@ -71,6 +96,8 @@
 						<Button disabled={isRunning(attention)} onclick={() => run(id)}>
 							{attention.task.last?.end?.damaged ? t.attention.checkAgain : t.tasks.tryAgain}
 						</Button>
+					{:else if server && isUpgrade(attention)}
+						<Button href="{pageOf(server)}/upgrade">{t.attention.details}</Button>
 					{:else if server}
 						<Button href="{pageOf(server)}/mods">{t.attention.look}</Button>
 					{:else}

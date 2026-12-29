@@ -168,10 +168,18 @@ class LocalServerFoldersTest {
     }
 
     @Test
+    void knowsHowMuchRoomIsLeftBeforeThereIsAnyServer() {
+        assertThat(folders.freeSpace()).isPositive();
+    }
+
+    @Test
     void replacesFilesOnlyOnceAllOfThemAreThere() throws IOException {
         Path folder = data.resolve("servers").resolve(server.toString());
         folders.write(server, "world/level.dat", "new");
         folders.write(server, "world/region/deep/r.9.9.mca", "new land");
+        // A newer Minecraft makes such folders before it has anything to put into them.
+        Files.createDirectories(folder.resolve("world/players/data"));
+        Files.createDirectories(folder.resolve("other/empty"));
         Files.createSymbolicLink(folder.resolve("mods"), data);
         ServerFile level = new ServerFile("world/level.dat", 3, Instant.ofEpochMilli(1_000));
         ServerFile mod = new ServerFile("mods/a.jar", 3, Instant.ofEpochMilli(2_000));
@@ -190,6 +198,8 @@ class LocalServerFoldersTest {
         }
         assertThat(folders.files(server)).containsExactlyInAnyOrder(level, mod);
         assertThat(folder.resolve("world/region")).doesNotExist();
+        assertThat(folder.resolve("world/players")).doesNotExist();
+        assertThat(folder.resolve("other/empty")).exists();
         assertThat(folder.resolve(".chunkyard")).doesNotExist();
         assertThat(data.resolve("a.jar")).doesNotExist();
     }

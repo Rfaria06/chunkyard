@@ -15,6 +15,7 @@ public final class BackupTestVault {
 
     public final JobRunner runner;
     public final InMemoryJobs jobs = new InMemoryJobs();
+    public final SafetyNet net;
     private final BackupVault vault;
 
     public BackupTestVault(Playground ground, WorldShelf shelf, ZoneId zone) {
@@ -24,7 +25,8 @@ public final class BackupTestVault {
     public BackupTestVault(Playground ground, BackupVault vault, WorldShelf shelf, ZoneId zone) {
         this.vault = vault;
         runner = new JobRunner(jobs, ground.threads, () -> ground.runtime.now);
-        new BackupWork(ground.fleet, vault, new SafetyNet(vault, shelf, () -> ground.runtime.now), shelf, zone).teach(runner);
+        net = new SafetyNet(vault, shelf, () -> ground.runtime.now);
+        new BackupWork(ground.fleet, vault, net, shelf, zone).teach(runner);
     }
 
     public List<Backup> backups(ServerId server) {

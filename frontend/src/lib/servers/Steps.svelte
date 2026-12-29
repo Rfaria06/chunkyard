@@ -10,12 +10,28 @@
 	const step = $derived(server.status.step);
 	/** Whether this start is about a change, which is still true when nothing but the start is left. */
 	let changing = $state(false);
+	/** The other version of Minecraft that it is about, if the server gets one. */
+	let version = $state<string>();
 	$effect(() => {
-		if (step) changing = step.what === 'BACK_UP' || step.what === 'CHANGE';
+		if (step?.what === 'BACK_UP' || step?.what === 'CHANGE') {
+			changing = true;
+			version = step.version;
+		} else if (step && !(version && ['MINECRAFT', 'JAVA'].includes(step.what))) {
+			changing = false;
+			version = undefined;
+		}
 	});
 	const names = $derived.by(() => {
 		if (goingBack) return [t.server.steps.saveCurrent, t.server.steps.goBack, t.server.steps.start];
 		if (step?.what === 'TAKE_BACK') return [t.server.steps.takeBack, t.server.steps.start];
+		if (version) {
+			return [
+				t.server.steps.backUp,
+				t.server.steps.moveTo(version),
+				t.server.steps.javaForIt,
+				t.server.steps.start
+			];
+		}
 		if (changing) return [t.server.steps.backUp, t.server.steps.change, t.server.steps.start];
 		return [
 			t.server.steps.minecraft(server.version),
@@ -31,6 +47,7 @@
 	const current = $derived.by(() => {
 		if (goingBack) return restored < 50 ? 0 : 1;
 		if (server.status.state === 'STARTING') return names.length - 1;
+		if (version && (step?.what === 'MINECRAFT' || step?.what === 'JAVA')) return 2;
 		return step?.what === 'JAVA' || step?.what === 'CHANGE' ? 1 : 0;
 	});
 </script>

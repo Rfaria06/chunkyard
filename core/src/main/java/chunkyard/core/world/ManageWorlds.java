@@ -75,7 +75,7 @@ public final class ManageWorlds {
         Server server = server(id);
         if (!one(server, world).inUse()) {
             boolean online = fleet.awaitOnline(id);
-            shelf.use(id, world);
+            shelf.use(server, world);
             if (online) {
                 fleet.restartWithOtherWorld(id);
             }

@@ -19,14 +19,16 @@ import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.FakeReleases;
 
 /** The content of every file is the project and the number of the release. */
-final class FakeCatalog implements ModCatalog {
+public final class FakeCatalog implements ModCatalog {
 
     private final Map<String, Release> newest = new LinkedHashMap<>();
     private final Map<String, Release> bySha1 = new LinkedHashMap<>();
-    boolean offline;
-    boolean downloadsFail;
+    /** By version of Minecraft and project, where it is not the same for all versions. Without a release if there is none. */
+    private final Map<String, Optional<Release>> special = new LinkedHashMap<>();
+    public volatile boolean offline;
+    public volatile boolean downloadsFail;
 
-    Release offers(String project, int number, Friends friends, List<String> needs, List<String> conflicts) {
+    public Release offers(String project, int number, Friends friends, List<String> needs, List<String> conflicts) {
         String content = project + " " + number;
         Release release = new Release(project, project + "-" + number, "The " + project, String.valueOf(number),
                 Maturity.RELEASE, Playground.START.plus(Duration.ofDays(number)), friends, needs, conflicts,
@@ -37,7 +39,16 @@ final class FakeCatalog implements ModCatalog {
         return release;
     }
 
-    Release offers(String project, int number, String... needs) {
+    /** For this version of Minecraft, there is still or already another release than for the others. */
+    public void offersFor(String version, Release release) {
+        special.put(version + " " + release.project(), Optional.of(release));
+    }
+
+    public void offersNothingFor(String version, String project) {
+        special.put(version + " " + project, Optional.empty());
+    }
+
+    public Release offers(String project, int number, String... needs) {
         return offers(project, number, Friends.NEED_IT, List.of(needs), List.of());
     }
 
@@ -54,7 +65,7 @@ final class FakeCatalog implements ModCatalog {
     @Override
     public Optional<Release> newest(Target target, String project) {
         requireOnline();
-        return Optional.ofNullable(newest.get(project));
+        return special.getOrDefault(target.version() + " " + project, Optional.ofNullable(newest.get(project)));
     }
 
     @Override
@@ -64,10 +75,10 @@ final class FakeCatalog implements ModCatalog {
     }
 
     @Override
-    public Map<String, Release> newer(Target target, Collection<Release> releases) {
+    public Map<String, Release> fitting(Target target, Collection<Release> releases) {
         requireOnline();
         return releases.stream()
-                .map(release -> newest.get(release.project()))
+                .flatMap(release -> newest(target, release.project()).stream())
                 .collect(Collectors.toMap(Release::project, release -> release));
     }
 

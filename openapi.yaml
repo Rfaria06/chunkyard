@@ -40,7 +40,12 @@ components:
         count:
           type: integer
           format: int32
-          description: How many updates there are
+          description: "How many updates there are, or how many mods or plugins are\
+            \ not ready for a new version of Minecraft. Zero if the software that\
+            \ loads them is not ready"
+        version:
+          type: string
+          description: The new version of Minecraft it is about
     Backup:
       required:
       - id
@@ -50,6 +55,7 @@ components:
       - playing
       - size
       - damaged
+      - version
       type: object
       properties:
         id:
@@ -87,6 +93,9 @@ components:
         damaged:
           type: boolean
           description: "Some of its files are broken, so nobody can go back to it"
+        version:
+          type: string
+          description: "The version of Minecraft that the server had, and gets again"
     BackupName:
       type: object
       properties:
@@ -193,6 +202,14 @@ components:
           description: Counts from 1
         what:
           type: string
+    Fit:
+      type: string
+      enum:
+      - READY
+      - UNKNOWN
+      - NO_VERSION
+      - NEEDS_OTHERS
+      - CONFLICT
     FriendPack:
       type: object
       required:
@@ -321,7 +338,8 @@ components:
         updates:
           type: integer
           format: int32
-          description: How many updates were found
+          description: "How many updates were found, or how many servers could get\
+            \ a newer Minecraft"
     JobKind:
       type: string
       enum:
@@ -331,11 +349,13 @@ components:
       - CHECK
       - DELETE_WORLD
       - LOOK_FOR_UPDATES
+      - LOOK_FOR_VERSIONS
     JoinPage:
       required:
       - server
       - picture
       - version
+      - versions
       - owner
       - address
       - online
@@ -349,6 +369,11 @@ components:
           $ref: "#/components/schemas/Picture"
         version:
           type: string
+        versions:
+          type: array
+          items:
+            type: string
+          description: "The versions of the game that can join, newest first"
         owner:
           type: string
         address:
@@ -404,6 +429,32 @@ components:
       - BACKUPS_BESIDE_WORLDS
       - MODS_SET_BACK
       - UPDATES
+      - UPGRADE_SET_BACK
+      - UPGRADE_READY
+      - UPGRADE_WAITING
+    LastUpgrade:
+      required:
+      - from
+      - at
+      - backup
+      - playedMinutes
+      type: object
+      properties:
+        from:
+          type: string
+          description: The version before
+        at:
+          $ref: "#/components/schemas/Instant"
+        by:
+          type: string
+        backup:
+          $ref: "#/components/schemas/UUID"
+          description: The server as it was right before
+          type: string
+        playedMinutes:
+          type: integer
+          format: int64
+          description: How long somebody has played since then
     Me:
       required:
       - id
@@ -436,6 +487,7 @@ components:
       - number
       - friends
       - "on"
+      - outdated
       - neededBy
       type: object
       properties:
@@ -454,6 +506,10 @@ components:
           $ref: "#/components/schemas/Friends"
         "on":
           type: boolean
+        outdated:
+          type: boolean
+          description: Whether it was turned off because it has no version for this
+            Minecraft yet. Its next update turns it on again
         project:
           type: string
           description: Left out if the catalog does not know this file
@@ -498,6 +554,31 @@ components:
           items:
             type: string
           description: The names of those that it does not work together with
+    ModFit:
+      type: object
+      required:
+      - name
+      - friends
+      - fit
+      - others
+      properties:
+        name:
+          type: string
+        friends:
+          $ref: "#/components/schemas/Friends"
+        project:
+          type: string
+          description: Left out if the catalog does not know this file
+        page:
+          type: string
+          description: Where you can read about it
+        fit:
+          $ref: "#/components/schemas/Fit"
+        others:
+          type: array
+          items:
+            type: string
+          description: The names of those that are in its way
     ModNews:
       required:
       - text
@@ -689,6 +770,25 @@ components:
         seed:
           type: string
           description: Random if left out
+    NextVersion:
+      required:
+      - version
+      - ready
+      - software
+      - missing
+      type: object
+      properties:
+        version:
+          type: string
+        ready:
+          type: boolean
+        software:
+          type: boolean
+          description: Whether the software that loads the mods or plugins is ready
+        missing:
+          type: integer
+          format: int32
+          description: How many mods or plugins are not ready
     NotLoaded:
       type: object
       required:
@@ -783,6 +883,10 @@ components:
         percent:
           type: integer
           format: int32
+        version:
+          type: string
+          description: "The other version of Minecraft that this is for, if the server\
+            \ gets one"
     Reason:
       type: string
       enum:
@@ -791,6 +895,7 @@ components:
       - BEFORE_GOING_BACK
       - BEFORE_DELETING_WORLD
       - BEFORE_CHANGING_MODS
+      - BEFORE_UPGRADE
     Rhythm:
       type: string
       enum:
@@ -1109,6 +1214,104 @@ components:
       type: string
       format: uuid
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    UpgradeCheck:
+      required:
+      - version
+      - java
+      - ready
+      - software
+      - mods
+      - enoughRoom
+      - free
+      - needed
+      type: object
+      properties:
+        version:
+          type: string
+        java:
+          type: integer
+          format: int32
+          description: The Java it would run on
+        ready:
+          type: boolean
+          description: Whether everything can come along
+        software:
+          type: boolean
+          description: Whether the software that loads the mods or plugins is ready
+        mods:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModFit"
+          description: "Every mod or plugin that is turned on, by name"
+        enoughRoom:
+          type: boolean
+        free:
+          type: integer
+          format: int64
+          description: "Room on the disk, in bytes"
+        needed:
+          type: integer
+          format: int64
+          description: "How much of it the upgrade needs, with the backup before it"
+    UpgradeReminder:
+      required:
+      - "on"
+      type: object
+      properties:
+        "on":
+          type: boolean
+    UpgradeSetback:
+      required:
+      - version
+      - why
+      type: object
+      properties:
+        version:
+          type: string
+          description: The one it should have got
+        why:
+          $ref: "#/components/schemas/ModSetback"
+    UpgradeWish:
+      type: object
+      properties:
+        anyway:
+          type: boolean
+          description: Whether to turn off the mods or plugins that are not ready.
+            Otherwise the server keeps its version if there are any
+    Upgrades:
+      required:
+      - friends
+      - newer
+      - reminder
+      type: object
+      properties:
+        friends:
+          type: array
+          items:
+            type: string
+          description: "The versions of the game that friends can join with, newest\
+            \ first"
+        newer:
+          type: array
+          items:
+            type: string
+          description: "Every newer version, newest first"
+        next:
+          $ref: "#/components/schemas/NextVersion"
+          description: "The best one of them. Left out if there is none, or if nobody\
+            \ could look yet"
+          type: object
+        reminder:
+          type: boolean
+          description: Whether Chunkyard tells you about that one
+        last:
+          $ref: "#/components/schemas/LastUpgrade"
+          description: "The last upgrade, as long as you can undo it"
+          type: object
+        setback:
+          $ref: "#/components/schemas/UpgradeSetback"
+          description: Why the last try did not work out
+          type: object
     Waiting:
       type: string
       enum:
@@ -2773,6 +2976,156 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/upgrades:
+    get:
+      summary: Which version of Minecraft a server can get next
+      operationId: listUpgrades
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upgrades"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/upgrades/undo:
+    post:
+      summary: Take a server back to the moment right before its last upgrade
+      description: "Answers at once. The current state is backed up before, so that\
+        \ you can come back to it."
+      operationId: undoUpgrade
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/upgrades/{version}:
+    post:
+      summary: Move a server to a newer version
+      description: "Answers at once. Whoever is playing gets a warning. Then the server\
+        \ is backed up, gets everything it needs and starts. If it does not start,\
+        \ it goes back on its own."
+      operationId: upgrade
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeWish"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    get:
+      summary: Whether a server and its mods are ready for a newer version
+      operationId: checkUpgrade
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpgradeCheck"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/upgrades/{version}/reminder:
+    put:
+      summary: Choose whether Chunkyard tells you about a newer version
+      operationId: remindOfUpgrade
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeReminder"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upgrades"
+        "400":
+          description: Bad Request
         default:
           description: Any failure
           content:

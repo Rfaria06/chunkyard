@@ -6,6 +6,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -28,7 +29,9 @@ class MojangReleases implements MinecraftReleases {
 
     private final Web web;
     private final URI list;
+    private final ObjectMapper json;
     private final Map<String, ServerProgram> programs = new ConcurrentHashMap<>();
+    private final Map<String, OptionalInt> protocols = new ConcurrentHashMap<>();
     private final Memory<List<Version>> versions = new Memory<>(FRESH, 1);
 
     @Inject
@@ -37,6 +40,7 @@ class MojangReleases implements MinecraftReleases {
     }
 
     MojangReleases(ObjectMapper json, URI list) {
+        this.json = json;
         this.web = new Web(json);
         this.list = list;
     }
@@ -68,6 +72,23 @@ class MojangReleases implements MinecraftReleases {
             return web.get(URI.create(program.address()));
         } catch (IOException e) {
             throw new ChunkyardException(ErrorCode.DOWNLOAD_FAILED, e);
+        }
+    }
+
+    @Override
+    public OptionalInt protocol(String version) {
+        return protocols.computeIfAbsent(version, this::readProtocol);
+    }
+
+    /** Mojang only says it inside of the program, since Minecraft 1.14. */
+    private OptionalInt readProtocol(String version) {
+        ServerProgram program = program(version);
+        try {
+            return new RemoteZip(web, URI.create(program.address()), program.size()).read("version.json")
+                    .map(about -> OptionalInt.of(json.readTree(about).required("protocol_version").asInt()))
+                    .orElseGet(OptionalInt::empty);
+        } catch (IOException e) {
+            throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE, e);
         }
     }
 

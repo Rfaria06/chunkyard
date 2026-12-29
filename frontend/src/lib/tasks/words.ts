@@ -53,6 +53,8 @@ export function resultOf(job: Job) {
 			return t.tasks.allFine(end.backups);
 		case 'LOOK_FOR_UPDATES':
 			return t.tasks.found(end.updates);
+		case 'LOOK_FOR_VERSIONS':
+			return t.tasks.foundVersions(end.updates);
 		default:
 			return t.tasks.done;
 	}
@@ -77,6 +79,8 @@ export function storyOf(job: Job) {
 			return words.deleteWorld(targetOf(job), job.startedBy ?? t.app);
 		case 'LOOK_FOR_UPDATES':
 			return words.lookedForUpdates(targetOf(job), end.updates);
+		case 'LOOK_FOR_VERSIONS':
+			return words.lookedForVersions(end.updates);
 		case 'CLEAN_UP':
 			return end.backups || end.bytes
 				? words.cleanUp(end.backups, sizeOf(end.bytes))

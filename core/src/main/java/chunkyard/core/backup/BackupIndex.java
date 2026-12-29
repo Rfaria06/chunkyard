@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import chunkyard.core.backup.Backup.Reason;
+import chunkyard.core.backup.Backup.ServerThen;
 import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
@@ -30,14 +32,18 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
 
     private static final String FIRST_LINE = "Chunkyard backup 1";
     private static final String FILES = "files";
+    private static final String VERSION = "server-version";
+    private static final String JAVA = "server-java";
+    private static final String PLAYED = "server-played";
 
     static BackupIndex of(Backup backup, Server server, List<SavedFile> files) {
         Map<String, String> about = new LinkedHashMap<>();
         about.put("server-name", server.name());
         about.put("server-picture", server.picture().name());
         about.put("server-kind", server.kind().name());
-        about.put("server-version", server.version());
-        about.put("server-java", String.valueOf(server.java()));
+        about.put(VERSION, server.version());
+        about.put(JAVA, String.valueOf(server.java()));
+        about.put(PLAYED, String.valueOf(backup.then().played().toMillis()));
         about.put("server-memory", String.valueOf(server.memory()));
         about.put("server-port", String.valueOf(server.port()));
         return new BackupIndex(backup, about, files);
@@ -119,7 +125,9 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
                 new UsedWorld(about.getOrDefault("world", "world"), Optional.ofNullable(about.get("world-name"))),
                 Integer.parseInt(about.get("playing")),
                 Optional.ofNullable(about.get("made-by")), Optional.ofNullable(about.get("went-to")).map(Instant::parse),
-                Optional.ofNullable(about.get("name")), Long.parseLong(about.get("size")), false);
+                Optional.ofNullable(about.get("name")), Long.parseLong(about.get("size")), false,
+                new ServerThen(about.get(VERSION), Integer.parseInt(about.get(JAVA)),
+                        Duration.ofMillis(Long.parseLong(about.getOrDefault(PLAYED, "0")))));
     }
 
     private static void write(StringBuilder text, String key, String value) {

@@ -23,9 +23,8 @@ public record ServerStatus(ServerState state, Optional<Step> step, List<String> 
         return new ServerStatus(state, Optional.empty(), List.of(), 0, Optional.empty());
     }
 
-    static ServerStatus preparing(Step.What what, int percent) {
-        return new ServerStatus(ServerState.PREPARING, Optional.of(new Step(what, percent)), List.of(), 0,
-                Optional.empty());
+    static ServerStatus preparing(Step step) {
+        return new ServerStatus(ServerState.PREPARING, Optional.of(step), List.of(), 0, Optional.empty());
     }
 
     static ServerStatus online(List<String> players, int maxPlayers) {
@@ -36,12 +35,13 @@ public record ServerStatus(ServerState state, Optional<Step> step, List<String> 
         return new ServerStatus(ServerState.FAILED, Optional.empty(), List.of(), 0, Optional.of(problem));
     }
 
-    public record Step(What what, int percent) {
+    /** @param version the other version of Minecraft that all of this is for. Empty if the server keeps the one it has */
+    public record Step(What what, int percent, Optional<String> version) {
 
         public enum What {
             /** Everything is backed up before something changes. */
             BACK_UP,
-            /** Mods or plugins are exchanged. */
+            /** Mods or plugins are exchanged, and Minecraft itself if it is another version. */
             CHANGE,
             /** The server did not start with the change, so it gets back what it had. */
             TAKE_BACK,

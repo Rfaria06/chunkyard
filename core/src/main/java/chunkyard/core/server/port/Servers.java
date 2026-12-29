@@ -1,5 +1,6 @@
 package chunkyard.core.server.port;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -23,5 +24,8 @@ public interface Servers {
 
     void setMemory(ServerId id, int memory);
 
-    void setLastPlayed(ServerId id, Instant time);
+    void setVersion(ServerId id, String version, int java);
+
+    /** @param all how long somebody has played until then, all in all */
+    void setPlayed(ServerId id, Instant last, Duration all);
 }

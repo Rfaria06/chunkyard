@@ -12,7 +12,6 @@ import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.JobRunner.Progress;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerId;
-import chunkyard.core.server.ServerNow;
 import chunkyard.core.world.WorldId;
 import chunkyard.core.world.WorldShelf;
 
@@ -61,8 +60,7 @@ public final class BackupWork {
                 save(server, Reason.BEFORE_GOING_BACK, job.startedBy(), Optional.of(backup.at()),
                         percent -> progress.reached(percent / 2));
             }
-            net.goBackTo(backup, percent -> progress.reached(50 + percent / 2));
-            return null;
+            return net.goBackTo(fleet.now(server).server(), backup.id(), percent -> progress.reached(50 + percent / 2));
         });
         return new JobResult(0, 0, backup.size(), 0);
     }
@@ -79,7 +77,6 @@ public final class BackupWork {
 
     private JobResult save(ServerId id, Reason reason, Optional<String> madeBy, Optional<Instant> wentTo,
             Progress progress) {
-        ServerNow now = fleet.now(id);
-        return net.save(now.server(), reason, now.status().players().size(), madeBy, wentTo, progress);
+        return net.save(fleet.now(id), reason, madeBy, wentTo, progress);
     }
 }

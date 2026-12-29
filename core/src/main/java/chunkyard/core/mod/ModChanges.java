@@ -8,6 +8,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -28,11 +29,12 @@ import chunkyard.core.server.ServerStatus.Step;
 import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
+import chunkyard.core.setting.SettingMove;
 import chunkyard.core.world.WorldShelf;
 
 /**
- * Makes the changes to the mods of a server when it starts, and brings back everything as it was if it does not get
- * through that start. The world goes back as well, because the new mods may already have changed it.
+ * Changes the mods of a server when it starts, or its version of Minecraft together with them, and brings back everything
+ * as it was if it does not get through that start. The world goes back as well, because it may already have changed.
  *
  * <p>As long as nobody could join, there is a note about the trial in the server's folder. So whatever happens to
  * Chunkyard or the computer in the middle, the next start begins with taking back what may only be half done.
@@ -53,33 +55,98 @@ public final class ModChanges implements StartChanges {
     private final ServerFolders folders;
     private final SafetyNet net;
     private final WorldShelf worlds;
+    private final SettingMove settings;
     private final InstantSource clock;
+    /** Not written down, so that no server gets another version long after somebody asked for it. */
+    private final Map<ServerId, Upgrade> upgrades = new ConcurrentHashMap<>();
 
     public ModChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders, SafetyNet net,
-            WorldShelf worlds, InstantSource clock) {
+            WorldShelf worlds, SettingMove settings, InstantSource clock) {
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
         this.folders = folders;
         this.net = net;
         this.worlds = worlds;
+        this.settings = settings;
         this.clock = clock;
     }
 
+    /**
+     * Another version of Minecraft for the next start.
+     *
+     * @return false if somebody else already wants one
+     */
+    public boolean want(Upgrade upgrade) {
+        return upgrades.putIfAbsent(upgrade.next().id(), upgrade) == null;
+    }
+
+    /** The server does not start for it after all. */
+    public void leave(Upgrade upgrade) {
+        upgrades.remove(upgrade.next().id(), upgrade);
+    }
+
+    /** Whether nobody could join since the last changes, so that they may still be taken back. */
+    public boolean isTrying(ServerId server) {
+        return shelf.trial(server).isPresent();
+    }
+
     @Override
-    public void make(Server server, Progress progress) {
-        if (server.kind().extras().isEmpty()) {
-            return;
+    public Server make(Server server, Progress progress) {
+        Optional<Upgrade> upgrade = Optional.ofNullable(upgrades.remove(server.id()));
+        Optional<Trial> trial = shelf.trial(server.id());
+        Server now = server;
+        if (trial.isPresent()) {
+            now = goBack(server, false, progress);
+            upgrade = upgradeAgain(now, trial.get());
         }
-        if (shelf.trial(server.id()).isPresent()) {
-            goBack(server, false, progress);
+        if (upgrade.isPresent()) {
+            return upgrade(now, upgrade.get(), progress);
         }
         Changes changes = shelf.changes(server.id());
-        if (changes.isEmpty() || changes.stopped()) {
-            return;
+        if (!changes.isEmpty() && !changes.stopped()) {
+            changeMods(now, changes, progress);
         }
+        return now;
+    }
+
+    /** The server was ended before anybody could join, so nobody knows yet whether it would have worked. */
+    private Optional<Upgrade> upgradeAgain(Server server, Trial trial) {
         try {
-            make(server, changes, progress);
+            return trial.version().filter(programs.newerThan(server)::contains)
+                    .map(version -> new Upgrade(server.onVersion(version, programs.java(version)),
+                            new ModMove(List.of(), trial.changes()), trial.changes().by().orElse("")));
+        } catch (ChunkyardException e) {
+            LOG.log(Level.WARNING, "The server " + server.name() + " keeps its version of Minecraft for now", e);
+            shelf.setBack(server.id(), new UpgradeSetback(trial.version().orElse(""),
+                    new Setback(e.code(), false, List.of())));
+            return Optional.empty();
+        }
+    }
+
+    private Server upgrade(Server server, Upgrade upgrade, Progress progress) {
+        try {
+            carryOut(server, upgrade.next(), upgrade.mods().changes().by(upgrade.by()), progress);
+            return upgrade.next();
+        } catch (ChunkyardException e) {
+            LOG.log(Level.WARNING, "The server " + server.name() + " keeps its version of Minecraft", e);
+            Server now = server;
+            if (shelf.trial(server.id()).isPresent()) {
+                if (e.code() == ErrorCode.STOPPED_HALFWAY) {
+                    now = goBack(server, false, progress);
+                } else {
+                    shelf.endTrial(server.id(), true, false);
+                }
+            }
+            shelf.setBack(server.id(),
+                    new UpgradeSetback(upgrade.next().version(), new Setback(e.code(), false, List.of())));
+            return now;
+        }
+    }
+
+    private void changeMods(Server server, Changes changes, Progress progress) {
+        try {
+            carryOut(server, server, changes, progress);
         } catch (ChunkyardException e) {
             LOG.log(Level.WARNING, "The server " + server.name() + " starts without the changes to its mods", e);
             if (shelf.trial(server.id()).isPresent()) {
@@ -93,11 +160,14 @@ public final class ModChanges implements StartChanges {
         }
     }
 
-    private void make(Server server, Changes changes, Progress progress) {
+    /** @param next the server as it is afterwards, which can have another version of Minecraft */
+    private void carryOut(Server server, Server next, Changes changes, Progress progress) {
+        Optional<String> version = Optional.of(next.version()).filter(other -> !other.equals(server.version()));
         // A server without a world has nothing to lose, and nothing to go back to either.
         Optional<BackupId> backup = worlds.hasBeenPlayed(server.id())
-                ? Optional.of(net.saveBefore(server, Reason.BEFORE_CHANGING_MODS, changes.by(),
-                        progress.with(Step.What.BACK_UP)::accept))
+                ? Optional.of(net.saveBefore(server,
+                        version.isPresent() ? Reason.BEFORE_UPGRADE : Reason.BEFORE_CHANGING_MODS, changes.by(),
+                        progress.with(Step.What.BACK_UP, version)::accept))
                 : Optional.empty();
         List<Mod> installed = shelf.installed(server);
         Exchange exchange = new Exchange();
@@ -107,14 +177,23 @@ public final class ModChanges implements StartChanges {
             wish.ifPresent(mod -> exchange.put(ModShelf.pathOf(server, mod), mod.sha1(), mod.size(),
                     () -> content(server, now, mod)));
         });
-        Runnable noteBuild = changes.software() ? bringUpToDate(server, exchange) : () -> {
-        };
-        shelf.startTrial(server.id(), changes, backup);
-        exchange.carryOut(folders, server.id(), clock, progress.with(Step.What.CHANGE));
+        Runnable noteBuild = version.isPresent() ? programs.bringUpToDate(next, exchange)
+                : changes.software() ? bringUpToDate(server, exchange) : () -> {
+                };
+        shelf.startTrial(server.id(), changes, backup, version);
+        exchange.carryOut(folders, server.id(), clock, progress.with(Step.What.CHANGE, version));
         noteBuild.run();
+        version.ifPresent(other -> settings.carryOver(server, other));
+        if (server.kind().extras().isPresent()) {
+            noteMods(server, changes.madeTo(installed));
+        }
+    }
+
+    /** What is in the folder now, with the time when it was written there. */
+    private void noteMods(Server server, List<Mod> mods) {
         Map<String, Instant> written = folders.files(server.id()).stream()
                 .collect(Collectors.toMap(ServerFile::path, ServerFile::modified));
-        shelf.install(server.id(), changes.madeTo(installed).stream()
+        shelf.install(server.id(), mods.stream()
                 .map(mod -> mod.modified(written.getOrDefault(ModShelf.pathOf(server, mod), mod.modified())))
                 .toList());
     }
@@ -144,9 +223,11 @@ public final class ModChanges implements StartChanges {
     @Override
     public void worked(Server server) {
         ServerId id = server.id();
-        if (shelf.trial(id).isPresent()) {
+        Optional<Trial> trial = shelf.trial(id);
+        if (trial.isPresent()) {
             shelf.endTrial(id, false, false);
             shelf.forgetSetback(id);
+            trial.get().version().ifPresent(_ -> shelf.forgetUpgradeSetback(id));
         } else if (shelf.changes(id).isEmpty()) {
             shelf.forgetSetback(id);
         }
@@ -154,13 +235,14 @@ public final class ModChanges implements StartChanges {
 
     @Override
     public boolean failed(Server server, List<LogLine> log) {
-        if (server.kind().extras().isEmpty()) {
-            return false;
-        }
         Optional<Trial> trial = shelf.trial(server.id());
+        Optional<String> version = trial.flatMap(Trial::version);
         boolean canGoBack = trial.flatMap(Trial::backup).isPresent();
         List<String> reasons = reasonsIn(log);
-        if (canGoBack || !reasons.isEmpty()) {
+        if (canGoBack && version.isPresent()) {
+            ErrorCode problem = reasons.isEmpty() ? ErrorCode.SERVER_CRASHED : ErrorCode.MODS_KEEP_IT_DOWN;
+            shelf.setBack(server.id(), new UpgradeSetback(version.get(), new Setback(problem, true, reasons)));
+        } else if (canGoBack || !reasons.isEmpty()) {
             shelf.setBack(server.id(), new Setback(ErrorCode.MODS_KEEP_IT_DOWN, canGoBack, reasons));
         }
         if (trial.isPresent() && !canGoBack) {
@@ -191,16 +273,18 @@ public final class ModChanges implements StartChanges {
     }
 
     @Override
-    public void takeBack(Server server, Progress progress) {
-        goBack(server, true, progress);
+    public Server takeBack(Server server, Progress progress) {
+        return goBack(server, true, progress);
     }
 
     /** @param stop whether somebody has to say so before all of it is tried again */
-    private void goBack(Server server, boolean stop, Progress progress) {
+    private Server goBack(Server server, boolean stop, Progress progress) {
         try {
-            shelf.trial(server.id()).flatMap(Trial::backup).ifPresent(backup ->
-                    net.goBackTo(server.id(), backup, progress.with(Step.What.TAKE_BACK)::accept));
+            Optional<BackupId> backup = shelf.trial(server.id()).flatMap(Trial::backup);
+            Server then = backup.isEmpty() ? server
+                    : net.goBackTo(server, backup.get(), progress.with(Step.What.TAKE_BACK)::accept);
             shelf.endTrial(server.id(), true, stop);
+            return then;
         } catch (ChunkyardException e) {
             if (e.code() != ErrorCode.BACKUP_NOT_FOUND && e.code() != ErrorCode.BACKUP_DAMAGED) {
                 throw e;
@@ -209,6 +293,7 @@ public final class ModChanges implements StartChanges {
             LOG.log(Level.ERROR, "The server " + server.name() + " cannot get back what it had before its last change", e);
             shelf.endTrial(server.id(), false, false);
             shelf.setBack(server.id(), new Setback(e.code(), false, List.of()));
+            return server;
         }
     }
 

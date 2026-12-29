@@ -5,6 +5,7 @@ import java.lang.System.Logger.Level;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,9 +67,12 @@ public final class ModUpdates implements OtherTasks {
         shelf.recogniseAgain(server);
         progress.reached(30);
         List<Release> releases = shelf.installed(server).stream().map(Mod::release).flatMap(Optional::stream).toList();
-        Map<String, Release> newer = releases.isEmpty() ? Map.of() : catalog.newer(Target.of(server), releases);
+        Map<String, Release> newer = releases.isEmpty() ? new HashMap<>()
+                : new HashMap<>(catalog.fitting(Target.of(server), releases));
+        releases.forEach(now -> newer.computeIfPresent(now.project(),
+                (_, newest) -> newest.published().isAfter(now.published()) ? newest : null));
         progress.reached(70);
-        shelf.found(server.id(), new Updates(Optional.of(clock.instant()), newer, newerBuild(server)));
+        shelf.found(server, new Updates(Optional.of(clock.instant()), newer, newerBuild(server)));
         return JobResult.found(count(server));
     }
 
@@ -85,7 +89,7 @@ public final class ModUpdates implements OtherTasks {
     private int count(Server server) {
         List<Mod> installed = shelf.installed(server);
         Changes changes = shelf.changes(server.id());
-        Updates updates = shelf.updates(server.id());
+        Updates updates = shelf.updates(server);
         List<Mod> later = changes.madeTo(installed);
         int mods = (int) installed.stream()
                 .filter(mod -> !changes.wishes().containsKey(mod.file()))
@@ -101,8 +105,11 @@ public final class ModUpdates implements OtherTasks {
         return modded().map(server -> {
             Optional<ServerId> id = Optional.of(server.id());
             Optional<Job> last = jobs.lastEnded(JobKind.LOOK_FOR_UPDATES, id);
-            Instant next = last.map(job -> job.startedAt().plus(
-                    job.end().orElseThrow().outcome() == Outcome.FAILED ? AFTER_FAILURE : Duration.ofHours(HOURS)))
+            // Nothing is known anymore after the server got another version of Minecraft.
+            boolean known = shelf.updates(server).lookedAt().isPresent();
+            Instant next = last.filter(job -> known || job.end().orElseThrow().outcome() == Outcome.FAILED)
+                    .map(job -> job.startedAt().plus(
+                            job.end().orElseThrow().outcome() == Outcome.FAILED ? AFTER_FAILURE : Duration.ofHours(HOURS)))
                     // It is due already.
                     .orElse(Instant.EPOCH);
             return new ScheduledTask("look-for-updates-" + server.id(), JobKind.LOOK_FOR_UPDATES, id, Rhythm.ALL_DAY,
@@ -124,7 +131,8 @@ public final class ModUpdates implements OtherTasks {
     }
 
     private static Attention attention(Kind kind, Server server, int count) {
-        return new Attention(kind, Optional.of(server.id()), Optional.empty(), Optional.empty(), count);
+        return new Attention(kind, Optional.of(server.id()), Optional.empty(), Optional.empty(), count,
+                Optional.empty());
     }
 
     private Stream<Server> modded() {

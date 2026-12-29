@@ -39,12 +39,13 @@ record ServerView(UUID id, String name, Picture picture, ServerKind kind, String
 
         static Status of(ServerStatus status) {
             return new Status(status.state(),
-                    status.step().map(step -> new StepView(step.what(), step.percent())).orElse(null),
+                    status.step().map(step -> new StepView(step.what(), step.percent(), step.version().orElse(null))).orElse(null),
                     status.players(), status.maxPlayers(), status.problem().map(ApiError::of).orElse(null));
         }
     }
 
     @Schema(name = "PreparationStep", requiredProperties = {"what", "percent"})
-    record StepView(Step.What what, int percent) {
+    record StepView(Step.What what, int percent,
+            @Schema(description = "The other version of Minecraft that this is for, if the server gets one") String version) {
     }
 }

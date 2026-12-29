@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.EnumMap;
 import java.util.List;
@@ -14,7 +15,6 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
-import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerRuntime;
 
 @UseCase
@@ -27,15 +27,12 @@ public final class CreateServer {
 
     private final ServerFleet fleet;
     private final ServerRuntime runtime;
-    private final MinecraftReleases releases;
     private final ServerPrograms programs;
     private final InstantSource clock;
 
-    public CreateServer(ServerFleet fleet, ServerRuntime runtime, MinecraftReleases releases, ServerPrograms programs,
-            InstantSource clock) {
+    public CreateServer(ServerFleet fleet, ServerRuntime runtime, ServerPrograms programs, InstantSource clock) {
         this.fleet = fleet;
         this.runtime = runtime;
-        this.releases = releases;
         this.programs = programs;
         this.clock = clock;
     }
@@ -74,15 +71,15 @@ public final class CreateServer {
         if (!versions.contains(version)) {
             throw new ChunkyardException(ErrorCode.VERSION_UNKNOWN);
         }
+        int java = programs.java(version);
         MemoryRange possible = MemoryRange.on(runtime.memory());
         int memory = wish.memory().orElse(possible.usual());
         if (!possible.contains(memory)) {
             throw new ChunkyardException(ErrorCode.MEMORY_INVALID);
         }
-        int java = JavaChoice.atLeast(releases.program(version).java());
         return fleet.add(port -> new Server(new ServerId(UUID.randomUUID()), name, nextPicture(), wish.kind(), version,
-                java, memory, port, JoinKey.random(), actor.name(), wish.start(), Optional.empty()), actor.id(),
-                clock.instant());
+                java, memory, port, JoinKey.random(), actor.name(), wish.start(), Optional.empty(), Duration.ZERO),
+                actor.id(), clock.instant());
     }
 
     private List<String> versions(ServerKind kind) {

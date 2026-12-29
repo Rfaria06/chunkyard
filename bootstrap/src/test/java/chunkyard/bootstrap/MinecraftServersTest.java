@@ -155,6 +155,7 @@ class MinecraftServersTest {
 
         link(page, "Overview").click();
         assertThat(page.getByText("1 of 20")).isVisible();
+        assertThat(page.getByText("Friends can use Minecraft 26.4.1 or 26.4.")).isVisible();
         String joinPage = link(page, "Open join page").getAttribute("href");
         try (Visitor friend = new Visitor(app)) {
             friend.page().navigate(joinPage);
@@ -162,6 +163,7 @@ class MinecraftServersTest {
                     .hasText("Join Frostbite");
             assertThat(friend.page().getByText("1 playing now")).isVisible();
             assertThat(friend.page().getByText("Send alex your Minecraft name.")).isVisible();
+            assertThat(friend.page().getByText("Minecraft 26.4 works too.")).isVisible();
 
             friend.page().navigate("/join/made-up");
             assertThat(friend.page().getByText("This link does not work anymore.")).isVisible();
@@ -459,6 +461,63 @@ class MinecraftServersTest {
         assertThat(page.request().get("/api/v1/catalog/mods/maps/picture").status()).isEqualTo(404);
     }
 
+    @Test
+    void aServerMovesToANewerMinecraftAndBack() {
+        Page page = visitor.signIn("alex", "/");
+        APIResponse created = page.request().post("/api/v1/servers", RequestOptions.create().setData(Map.of(
+                "name", "Pinewood", "kind", "FABRIC", "version", "26.4", "start", false, "licenceAccepted", true)));
+        String server = "/servers/" + created.text().replaceAll(".*?\"id\":\"([^\"]+)\".*", "$1");
+        page.navigate(server + "/mods");
+        add(page, "Backpacks");
+        add(page, "Maps");
+        button(page, "Start now").click();
+        waitForState(page, "Online");
+
+        link(page, "Overview").click();
+        assertThat(page.getByText("Friends need Minecraft 26.4.")).isVisible();
+        link(page, "Waiting for 1 mod").click();
+        assertThat(heading(page, "Not yet. One mod is missing for 26.4.1.")).isVisible();
+        assertThat(row(page, "Maps")).containsText("No version for 26.4.1 yet");
+        assertThat(row(page, "2 other mods")).containsText("Ready");
+        link(page, "Servers").first().click();
+        page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions()
+                .setHasText("Minecraft 26.4.1 is out. Pinewood is waiting for 1 mod.")).getByRole(AriaRole.LINK).click();
+        button(page, "Upgrade without it").click();
+        assertThat(page.getByText("Maps is turned off until there is a version for it.")).isVisible();
+        button(page, "Upgrade").click();
+        assertThat(heading(page, "Pinewood has the newest Minecraft."))
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+        link(page, "Mods").click();
+        assertThat(row(page, "Maps")).containsText("Waits for a version for 26.4.1");
+
+        link(page, "Overview").click();
+        link(page, "Undo the upgrade").click();
+        assertThat(page.getByText("alex moved it from 26.4 to 26.4.1")).isVisible();
+        button(page, "Undo the upgrade").click();
+        assertThat(page.getByText("Nobody has played since then, so nothing gets lost.")).isVisible();
+        button(page, "Go back").click();
+        assertThat(heading(page, "Not yet. One mod is missing for 26.4.1."))
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+
+        link(page, "Mods").click();
+        assertThat(row(page, "Maps")).containsText("Up to date");
+        page.getByLabel("Find something new").fill("glass");
+        add(page, "Glass");
+        page.navigate(server + "/upgrade");
+        button(page, "Upgrade without it").click();
+        button(page, "Upgrade").click();
+        assertThat(page.getByText("Pinewood did not start on 26.4.1, so it went back to 26.4."))
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+        button(page, "Alright").click();
+        assertThat(page.getByText("Chunkyard does not remind you of 26.4.1.")).isVisible();
+        assertThat(page.getByText("Pinewood did not start")).hasCount(0);
+        link(page, "World").click();
+        assertThat(page.getByText("Before the upgrade from 26.4")).hasCount(2);
+    }
+
     private static void add(Page page, String mod) {
         Locator offer = page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions().setHasText("About "
                 + mod.toLowerCase(Locale.ROOT)));
@@ -555,7 +614,8 @@ class MinecraftServersTest {
             assertThat(robin.request().get("/api/v1/events?console=" + id).status()).isEqualTo(403);
             assertThat(robin.request().get("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
-            for (String part : List.of("players", "settings", "settings/changes", "worlds", "mods", "mods/search",
+            assertThat(robin.request().post("/api/v1/servers/" + id + "/upgrades/undo").text()).contains("admin_only");
+            for (String part : List.of("upgrades", "upgrades/26.4.1", "players", "settings", "settings/changes", "worlds", "mods", "mods/search",
                     "files", "files/text?path=server.properties", "files/download?path=server.properties")) {
                 assertThat(robin.request().get("/api/v1/servers/" + id + "/" + part).text()).contains("admin_only");
             }

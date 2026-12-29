@@ -33,12 +33,16 @@ import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.JoinKey;
+import chunkyard.core.mod.ModChanges;
+import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
 import chunkyard.core.mod.ModUpdates;
 import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.setting.GameRules;
+import chunkyard.core.upgrade.UpgradeScout;
+import chunkyard.core.upgrade.UpgradeWatch;
 import chunkyard.core.world.WorldShelf;
 
 /** The rules from the plan. A new adapter falls under them by its package, and only the inbound ones are listed. */
@@ -90,7 +94,8 @@ class ArchitectureTest {
             .that().resideInAPackage("chunkyard.adapter..")
             .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
                     Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
-                    ModShelf.class, ModUpdates.class);
+                    ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, UpgradeScout.class,
+                    UpgradeWatch.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()

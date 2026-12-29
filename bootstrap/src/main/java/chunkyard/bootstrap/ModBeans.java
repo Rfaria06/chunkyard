@@ -22,10 +22,10 @@ import chunkyard.core.mod.port.PackFormat;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.ServerProperties;
-import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerSoftware;
+import chunkyard.core.setting.SettingMove;
 import chunkyard.core.world.WorldShelf;
 
 /** Builds everything that has to do with what is in the folder of a server: programs, mods and other files. */
@@ -48,9 +48,9 @@ class ModBeans {
 
     @Produces
     @Singleton
-    StartChanges startChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders,
-            SafetyNet net, WorldShelf worlds) {
-        return new ModChanges(shelf, catalog, programs, folders, net, worlds, clock);
+    ModChanges modChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders,
+            SafetyNet net, WorldShelf worlds, ServerProperties properties) {
+        return new ModChanges(shelf, catalog, programs, folders, net, worlds, new SettingMove(properties, worlds), clock);
     }
 
     @Produces

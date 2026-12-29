@@ -17,11 +17,13 @@ public final class FakeSoftware implements ServerSoftware {
     /** Both kinds always have the same one. */
     public static volatile String build = "1";
     public static volatile boolean offline;
+    public static volatile Set<String> versions;
 
     public FakeSoftware(ServerKind kind) {
         this.kind = kind;
         build = "1";
         offline = false;
+        versions = Set.of("26.4.1", "1.17.1", "1.8.9", "26.4-rc-1");
     }
 
     @Override
@@ -32,7 +34,7 @@ public final class FakeSoftware implements ServerSoftware {
     @Override
     public Set<String> versions() {
         requireOnline();
-        return Set.of("26.4.1", "1.17.1", "1.8.9", "26.4-rc-1");
+        return versions;
     }
 
     @Override

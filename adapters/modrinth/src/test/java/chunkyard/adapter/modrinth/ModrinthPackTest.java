@@ -35,9 +35,9 @@ class ModrinthPackTest {
     void namesWhatModrinthHasAndBringsTheRest() throws IOException {
         Release release = new Release("maps", "2", "Maps", "1.2", Maturity.RELEASE, Instant.EPOCH, Friends.NEED_IT,
                 List.of(), List.of(), "", new Jar("maps.jar", "https://cdn.modrinth.com/maps.jar", "aa", "bb", 7));
-        Mod known = new Mod("maps-2.jar", "Maps", "1.2", Friends.NEED_IT, true, true, "aa", 7, Instant.ofEpochSecond(5),
+        Mod known = new Mod("maps-2.jar", "Maps", "1.2", Friends.NEED_IT, true, false, true, "aa", 7, Instant.ofEpochSecond(5),
                 Optional.of(release));
-        Mod own = new Mod("own.jar", "Own", "", Friends.CAN_ADD_IT, true, true, "cc", 3, Instant.ofEpochSecond(9),
+        Mod own = new Mod("own.jar", "Own", "", Friends.CAN_ADD_IT, true, false, true, "cc", 3, Instant.ofEpochSecond(9),
                 Optional.empty());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 

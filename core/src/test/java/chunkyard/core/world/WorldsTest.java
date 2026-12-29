@@ -101,6 +101,10 @@ class WorldsTest {
         assertRefused(ErrorCode.WORLD_TOO_NEW,
                 () -> worlds.upload(ground.alex, server, Optional.empty(), level("Future", "26.4.1", 1)));
         assertThat(worlds.list(ground.alex, server)).hasSize(1);
+
+        // The server can also have gone back to an older version since the world was played.
+        ground.folders.save(server, "world-future/level.dat", level("Future", "26.4.1", 1));
+        assertRefused(ErrorCode.WORLD_TOO_NEW, () -> worlds.use(ground.alex, server, WorldId.of("world-future")));
     }
 
     @Test

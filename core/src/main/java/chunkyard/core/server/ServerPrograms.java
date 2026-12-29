@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.MinecraftReleases.ServerProgram;
 import chunkyard.core.server.port.ServerFolders;
+import chunkyard.core.server.port.ServerFolders.ServerFile;
 import chunkyard.core.server.port.ServerSoftware;
 import chunkyard.core.server.port.ServerSoftware.Build;
 import chunkyard.core.server.port.ServerSoftware.Part;
@@ -26,10 +27,13 @@ import chunkyard.core.server.port.ServerSoftware.Part;
 public final class ServerPrograms {
 
     private static final String NOTES = "chunkyard-software.properties";
+    private static final String MINECRAFT = "minecraft";
     private static final String BUILD = "build";
     private static final String FILES = "files";
     private static final String ARGUMENTS = "arguments";
     private static final String SEPARATOR = "\n";
+    /** Where Minecraft unpacks itself, once for every version. */
+    private static final String UNPACKED = "versions/";
 
     private final MinecraftReleases releases;
     private final Map<ServerKind, ServerSoftware> software = new EnumMap<>(ServerKind.class);
@@ -56,6 +60,32 @@ public final class ServerPrograms {
         return all.stream().filter(possible::contains).toList();
     }
 
+    /** Every finished version of Minecraft that came after the one the server has, newest first. */
+    public List<String> newerThan(Server server) {
+        MinecraftVersion now = new MinecraftVersion(server.version());
+        return releases.versions().stream()
+                .filter(MinecraftVersion::isFinished)
+                .filter(version -> !now.isAtLeast(version))
+                .toList();
+    }
+
+    /** Whether this kind of server can run a version, for which its software has to be ready as well. */
+    public boolean canRun(ServerKind kind, String version) {
+        return versions(kind).contains(version);
+    }
+
+    /** The Java that a version of Minecraft runs on here. */
+    public int java(String version) {
+        return JavaChoice.atLeast(releases.program(version).java());
+    }
+
+    /** How much there is to download for a server, in bytes. */
+    public long size(Server server) {
+        long minecraft = releases.program(server.version()).size();
+        return server.kind() == ServerKind.VANILLA ? minecraft : minecraft
+                + software.get(server.kind()).newest(server.version()).parts().stream().mapToLong(Part::size).sum();
+    }
+
     /** Downloads whatever is missing. Nothing is newer afterwards than it was before. */
     void complete(Server server, IntConsumer progress) {
         if (!isComplete(server)) {
@@ -67,6 +97,10 @@ public final class ServerPrograms {
     }
 
     private boolean isComplete(Server server) {
+        // Nobody wrote it down in the beginning, when a server always kept its version.
+        if (noted(server.id(), MINECRAFT).filter(version -> !version.equals(server.version())).isPresent()) {
+            return false;
+        }
         if (server.kind() == ServerKind.VANILLA) {
             return folders.contains(server.id(), server.kind().program());
         }
@@ -76,7 +110,11 @@ public final class ServerPrograms {
 
     /** Which build of the software the server has. Always empty for the normal game, and until its first start. */
     public Optional<String> build(ServerId server) {
-        return Optional.ofNullable(files.read(server, NOTES).getProperty(BUILD));
+        return noted(server, BUILD);
+    }
+
+    private Optional<String> noted(ServerId server, String name) {
+        return Optional.ofNullable(files.read(server, NOTES).getProperty(name));
     }
 
     /** The newest build, if the server has another one. */
@@ -89,35 +127,44 @@ public final class ServerPrograms {
     }
 
     /**
-     * Adds everything to an exchange that the newest build needs.
+     * Adds everything to an exchange that the newest build for the server's version needs, which can be another version
+     * than the one that is there.
      *
      * @return notes that the server has this build now. Has to be called right after the exchange
      */
     public Runnable bringUpToDate(Server server, Exchange exchange) {
         ServerProgram minecraft = releases.program(server.version());
+        folders.files(server.id()).stream()
+                .map(ServerFile::path)
+                .filter(path -> path.startsWith(UNPACKED) && !path.startsWith(UNPACKED + server.version() + "/"))
+                .forEach(exchange::remove);
         if (server.kind() == ServerKind.VANILLA) {
             exchange.put(server.kind().program(), minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
-            return () -> {
-            };
+            return () -> note(server, Optional.empty());
         }
         ServerSoftware source = software.get(server.kind());
         Build build = source.newest(server.version());
-        if (!folders.contains(server.id(), build.minecraft())) {
+        boolean sameVersion = noted(server.id(), MINECRAFT).filter(server.version()::equals).isPresent();
+        if (!sameVersion || !folders.contains(server.id(), build.minecraft())) {
             exchange.put(build.minecraft(), minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
         }
         build.parts().forEach(part ->
                 exchange.put(part.path(), part.checksum(), part.size(), () -> source.download(part)));
         listed(server.id(), FILES).stream().filter(path -> !path.equals(build.minecraft())).forEach(exchange::remove);
-        return () -> note(server.id(), build);
+        return () -> note(server, Optional.of(build));
     }
 
-    private void note(ServerId server, Build build) {
+    /** @param software empty for the normal game */
+    private void note(Server server, Optional<Build> software) {
         Properties notes = new Properties();
-        notes.setProperty(BUILD, build.name());
-        notes.setProperty(FILES, Stream.concat(Stream.of(build.minecraft()), build.parts().stream().map(Part::path))
-                .collect(Collectors.joining(SEPARATOR)));
-        notes.setProperty(ARGUMENTS, String.join(SEPARATOR, build.arguments()));
-        files.write(server, NOTES, notes);
+        notes.setProperty(MINECRAFT, server.version());
+        software.ifPresent(build -> {
+            notes.setProperty(BUILD, build.name());
+            notes.setProperty(FILES, Stream.concat(Stream.of(build.minecraft()), build.parts().stream().map(Part::path))
+                    .collect(Collectors.joining(SEPARATOR)));
+            notes.setProperty(ARGUMENTS, String.join(SEPARATOR, build.arguments()));
+        });
+        files.write(server.id(), NOTES, notes);
     }
 
     /** What Java has to be told to run the server. */

@@ -15,6 +15,7 @@ import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.player.PlayerBook;
+import chunkyard.core.server.FriendVersions;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.setting.GameRules;
 import io.quarkus.runtime.StartupEvent;
@@ -35,9 +36,10 @@ class Background {
     }
 
     void start(@Observes StartupEvent started, ServerFleet fleet, PlayerBook players, GameRules rules, JobRunner runner,
-            Timetable timetable) {
+            Timetable timetable, FriendVersions versions) {
         fleet.listen(players);
         fleet.listen(rules);
+        fleet.listen(versions);
         fleet.resume(runner.unfinished(JobKind.GO_BACK));
         runner.resume();
         goOn(() -> timetable.run(BETWEEN_LOOKS));

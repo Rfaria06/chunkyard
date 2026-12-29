@@ -15,6 +15,7 @@
 	let explaining = $state(false);
 
 	const title = $derived(t.join.title(data.server));
+	const others = $derived(data.versions.filter((version) => version !== data.version));
 	const needed = $derived(data.pack?.needed.length ? data.pack : undefined);
 	const pack = $derived({
 		href: `/api/v1/join/${page.params.key}/pack`,
@@ -76,7 +77,10 @@
 			{:else}
 				<li>
 					<h2>{t.join.install(data.version)}</h2>
-					<p>{t.join.installText(data.version)}</p>
+					<p>
+						{t.join.installText(data.version)}
+						{#if others.length}{t.join.others(others)}{/if}
+					</p>
 				</li>
 			{/if}
 			<li>
