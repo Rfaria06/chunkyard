@@ -340,7 +340,7 @@ class BackupsTest {
         startChunkyard();
 
         await(() -> runtime.runs.get(server) != firstRun);
-        assertThat(jobs.unfinished()).isEmpty();
+        assertThat(waitForJob().outcome()).isEqualTo(Outcome.DONE);
         assertThat(folders.read(server, "world/level.dat")).contains("level");
         assertThat(backups.list(alex, server)).extracting(Backup::reason)
                 .containsExactly(Reason.BEFORE_GOING_BACK, Reason.ASKED);
