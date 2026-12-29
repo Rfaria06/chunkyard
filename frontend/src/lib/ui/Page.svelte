@@ -3,9 +3,19 @@
 	import { t } from '#lib/i18n/index.ts';
 	import Icon, { type IconName } from './Icon.svelte';
 
-	type Props = { icon: IconName; name: string; title?: string; text?: string; children: Snippet };
+	type Props = {
+		icon: IconName;
+		name: string;
+		title?: string;
+		/** Shown next to the title, for example how many there are. */
+		count?: number;
+		text?: string;
+		/** The main button of the page. */
+		action?: Snippet;
+		children: Snippet;
+	};
 
-	let { icon, name, title = name, text, children }: Props = $props();
+	let { icon, name, title = name, count, text, action, children }: Props = $props();
 </script>
 
 <svelte:head>
@@ -15,8 +25,13 @@
 <p class="where"><span class="muted"><Icon name={icon} size={16} /></span>{name}</p>
 <main>
 	<header>
-		<h1>{title}</h1>
-		{#if text}<p class="muted">{text}</p>{/if}
+		<div>
+			<h1>
+				{title}{#if count}{' '}<span>{count}</span>{/if}
+			</h1>
+			{#if text}<p class="muted">{text}</p>{/if}
+		</div>
+		{@render action?.()}
 	</header>
 	{@render children()}
 </main>
@@ -48,7 +63,19 @@
 
 	header {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px 16px;
+	}
+
+	header div {
+		display: flex;
+		flex: 1 1 300px;
 		flex-direction: column;
 		gap: 8px;
+	}
+
+	h1 span {
+		color: var(--text-dim);
 	}
 </style>

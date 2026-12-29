@@ -1,7 +1,5 @@
 package chunkyard.adapter.rest;
 
-import java.util.Locale;
-
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
@@ -13,6 +11,7 @@ import chunkyard.core.ErrorCode;
 import io.quarkus.security.AuthenticationCompletionException;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.UnauthorizedException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 class ErrorMappers {
 
@@ -20,12 +19,22 @@ class ErrorMappers {
 
     @ServerExceptionMapper
     Response refused(ChunkyardException exception) {
-        return ApiError.response(status(exception.code()), exception.code().name().toLowerCase(Locale.ROOT));
+        int status = status(exception.code());
+        if (status >= 500) {
+            LOG.error("A request failed", exception);
+        }
+        return ApiError.response(status, ApiError.of(exception.code()));
     }
 
     static int status(ErrorCode code) {
         return switch (code) {
             case ADMIN_ONLY -> 403;
+            case SERVER_NOT_FOUND, JOIN_LINK_UNKNOWN -> 404;
+            case SERVER_NAME_INVALID, LICENCE_NOT_ACCEPTED, VERSION_UNKNOWN, MEMORY_INVALID, COMMAND_INVALID -> 400;
+            case SERVER_BUSY, SERVER_NOT_ONLINE, PORT_TAKEN, SERVER_CRASHED, SERVER_OUT_OF_MEMORY -> 409;
+            case MINECRAFT_UNREACHABLE, DOWNLOAD_FAILED -> 502;
+            case SERVERS_CANNOT_RUN -> 503;
+            case UNEXPECTED -> 500;
         };
     }
 
@@ -46,6 +55,12 @@ class ErrorMappers {
             return unexpected(exception);
         }
         return ApiError.response(status, status == 404 ? "not_found" : "bad_request");
+    }
+
+    /** Without this, Quarkus would answer with names from the Java code. */
+    @ServerExceptionMapper
+    Response unreadable(MismatchedInputException exception) {
+        return ApiError.response(400, "bad_request");
     }
 
     @ServerExceptionMapper

@@ -27,12 +27,127 @@ export const en = {
 		button: 'Sign in'
 	},
 
+	connection: {
+		lost: 'Chunkyard does not answer right now, so this page may be out of date. Trying again…'
+	},
+
+	copy: {
+		button: 'Copy',
+		done: 'Copied'
+	},
+
 	servers: {
 		page: 'Servers',
 		title: 'Your servers',
+		new: 'New server',
 		empty: 'No servers yet',
-		emptyAdmin: 'Your Minecraft servers will live here.',
-		emptyHelper: 'As soon as someone gives you access to a server, it shows up here.'
+		emptyAdmin: 'Name your first one and start it. Chunkyard takes care of the rest.',
+		emptyHelper: 'As soon as someone gives you access to a server, it shows up here.',
+		off: 'off'
+	},
+
+	newServer: {
+		title: 'What do you want to play?',
+		kind: 'Kind of server',
+		kinds: {
+			vanilla: 'Just Minecraft',
+			vanillaText: 'The normal game. Friends install nothing.',
+			plugins: 'With plugins',
+			pluginsText: 'Extras such as homes and land claims. Friends install nothing.',
+			mods: 'With mods',
+			modsText: 'You choose new things for the game. Friends install the same mods.',
+			modpack: 'A modpack',
+			modpackText: 'A ready-made adventure. Friends install one pack.',
+			later: 'Comes later'
+		},
+		name: 'Name',
+		nameExample: 'Winter break',
+		licence: {
+			before: 'I accept the ',
+			link: 'Minecraft licence terms',
+			after: '. Mojang asks this of everyone who runs a server.'
+		},
+		create: 'Create and start',
+		wait: 'Ready to join in about a minute.',
+		chosen: 'Chosen for you',
+		change: 'Change',
+		version: 'Version',
+		newest: (version: string) => `${version}, the newest`,
+		world: 'World',
+		worldNew: 'New and random',
+		memory: 'Memory',
+		whoCanJoin: 'Who can join',
+		onlyAdded: 'Only people you add'
+	},
+
+	server: {
+		overview: 'Overview',
+		console: 'Console',
+		vanilla: 'Just Minecraft',
+		state: {
+			OFF: 'Off',
+			PREPARING: 'Getting ready',
+			STARTING: 'Starting',
+			ONLINE: 'Online',
+			STOPPING: 'Stopping',
+			FAILED: 'Needs you'
+		},
+		joinAt: 'Friends join at',
+		start: 'Start',
+		stop: 'Stop',
+		restart: 'Restart',
+		tryAgain: 'Try again',
+		openJoinPage: 'Open join page',
+		openConsole: 'Open the console',
+		steps: {
+			label: 'Progress',
+			minecraft: (version: string) => `Get Minecraft ${version}`,
+			java: (version: number) => `Get Java ${version}`,
+			start: 'Start the server',
+			percent: (percent: number) => `${percent}%`
+		},
+		playing: 'Playing now',
+		playingOf: (most: number) => `of ${most}`,
+		playingCount: (count: number) => `${count} playing now`,
+		nobody: 'Nobody is playing',
+		allowlist: 'Only people you add can join. To add someone, type this into the console:',
+		allowlistCommand: 'whitelist add name',
+		memory: 'Memory',
+		gigabytes: (megabytes: number) => `${megabytes / 1024} GB`,
+		memoryText: (java: number) => `Runs on Java ${java}`,
+		joinPage: 'Join page',
+		joinPageValue: 'For friends',
+		joinPageText: 'Shows how to join and needs no sign-in.',
+		copyLink: 'Copy link'
+	},
+
+	console: {
+		log: 'Server log',
+		onlyProblems: 'Only problems',
+		command: 'Command',
+		example: 'Type a command, for example time set day',
+		off: 'Start the server to type commands',
+		send: 'Send',
+		empty: 'What the server prints shows up here.',
+		noProblems: 'No problems here.',
+		lag: (seconds: number) =>
+			seconds < 5
+				? 'A short hiccup, for example while new land was created. Nothing to do.'
+				: 'The server was stuck for a while. If this happens often, this computer has too much to do.'
+	},
+
+	join: {
+		title: (server: string) => `Join ${server}`,
+		online: 'Online',
+		offline: 'Off right now',
+		install: (version: string) => `Get Minecraft ${version}`,
+		installText: (version: string) =>
+			`You need Minecraft Java Edition. In the launcher, open Installations, make a new one with version ${version}, and play it.`,
+		add: 'Add the server',
+		addText: 'In Minecraft, open Multiplayer and add this address.',
+		getAdded: 'Get added',
+		getAddedText: (owner: string) =>
+			`Only people on the list can join. Send ${owner} your Minecraft name.`
 	},
 
 	tasks: {

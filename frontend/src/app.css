@@ -15,6 +15,7 @@
 
 	--good: #4fd69c;
 	--warning: #f2b63c;
+	--bad: #f0716a;
 
 	--sans: 'Geist Variable', 'Inter', system-ui, sans-serif;
 	--mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
@@ -85,4 +86,33 @@ input {
 
 .muted {
 	color: var(--text-muted);
+}
+
+.text,
+select {
+	min-height: var(--target);
+	border: 1px solid #333;
+	border-radius: 10px;
+	background: var(--ground-field);
+	color: var(--text);
+	font: inherit;
+}
+
+.text {
+	width: 100%;
+	min-width: 0;
+	padding: 0 14px;
+}
+
+.text::placeholder {
+	color: var(--text-dim);
+	opacity: 1;
+}
+
+.text:disabled {
+	opacity: 0.6;
+}
+
+select {
+	padding: 0 10px;
 }

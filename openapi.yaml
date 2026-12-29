@@ -12,6 +12,37 @@ components:
           type: string
         message:
           type: string
+    Command:
+      required:
+      - command
+      type: object
+      properties:
+        command:
+          type: string
+    ConsoleLine:
+      required:
+      - at
+      - kind
+      - text
+      type: object
+      properties:
+        at:
+          $ref: "#/components/schemas/Instant"
+        kind:
+          $ref: "#/components/schemas/Kind"
+        text:
+          type: string
+    Download:
+      type: object
+      required:
+      - what
+      - percent
+      properties:
+        what:
+          $ref: "#/components/schemas/What"
+        percent:
+          type: integer
+          format: int32
     Installation:
       required:
       - version
@@ -22,6 +53,47 @@ components:
           type: string
         signInProvider:
           type: string
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    JoinPage:
+      required:
+      - server
+      - world
+      - version
+      - owner
+      - address
+      - online
+      - playing
+      type: object
+      properties:
+        server:
+          type: string
+        world:
+          $ref: "#/components/schemas/World"
+        version:
+          type: string
+        owner:
+          type: string
+        address:
+          type: string
+        online:
+          type: boolean
+        playing:
+          type: integer
+          format: int32
+    Kind:
+      type: string
+      enum:
+      - NORMAL
+      - CHAT
+      - JOINED
+      - ADVANCEMENT
+      - WARNING
+      - ERROR
+      - COMMAND
     Me:
       required:
       - id
@@ -35,11 +107,157 @@ components:
           type: string
         admin:
           type: boolean
+    NewServer:
+      required:
+      - name
+      - licenceAccepted
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+          description: The newest if left out
+        memory:
+          type: integer
+          format: int32
+          description: "In megabytes, chosen for you if left out"
+        licenceAccepted:
+          type: boolean
+          description: "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula"
+    Server:
+      required:
+      - id
+      - name
+      - world
+      - version
+      - java
+      - memory
+      - address
+      - joinPage
+      - status
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+        world:
+          $ref: "#/components/schemas/World"
+        version:
+          type: string
+        java:
+          type: integer
+          format: int32
+        memory:
+          type: integer
+          format: int32
+          description: In megabytes
+        address:
+          type: string
+          description: What friends type into Minecraft
+        joinPage:
+          type: string
+          description: "Path of the page for friends, which needs no sign-in"
+        status:
+          $ref: "#/components/schemas/ServerStatus"
+    ServerOptions:
+      required:
+      - versions
+      - suggestedMemory
+      - minMemory
+      - maxMemory
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            type: string
+          description: Newest first
+        suggestedMemory:
+          type: integer
+          format: int32
+          description: "In megabytes, like the other two"
+        minMemory:
+          type: integer
+          format: int32
+        maxMemory:
+          type: integer
+          format: int32
+    ServerState:
+      type: string
+      enum:
+      - "OFF"
+      - PREPARING
+      - STARTING
+      - ONLINE
+      - STOPPING
+      - FAILED
+    ServerStatus:
+      type: object
+      required:
+      - state
+      - players
+      - maxPlayers
+      properties:
+        state:
+          $ref: "#/components/schemas/ServerState"
+        download:
+          $ref: "#/components/schemas/Download"
+          description: "What is being downloaded, only while preparing"
+          type: object
+        players:
+          type: array
+          items:
+            type: string
+        maxPlayers:
+          type: integer
+          format: int32
+        problem:
+          $ref: "#/components/schemas/ApiError"
+          description: "Why the server is not running, only after a failure"
+          type: object
     UUID:
       type: string
       format: uuid
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    What:
+      type: string
+      enum:
+      - MINECRAFT
+      - JAVA
+    World:
+      type: string
+      enum:
+      - MEADOW
+      - SNOW
+      - DESERT
+      - CRYSTAL
 paths:
+  /api/v1/events:
+    get:
+      summary: "Live events, as a stream of server-sent events"
+      description: "Sends every server you may see as an event named \"server\", and\
+        \ again whenever it changes. With `console`, also the newest lines of that\
+        \ server's console as one event named \"console\", and every new line as an\
+        \ event named \"line\"."
+      operationId: watchEvents
+      parameters:
+      - name: console
+        in: query
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            text/event-stream: {}
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/installation:
     get:
       summary: "How this Chunkyard was set up, for admins"
@@ -57,6 +275,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/join/{key}:
+    get:
+      summary: What a friend needs to know to join a server
+      operationId: getJoinPage
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinPage"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/me:
     get:
       summary: Who is signed in
@@ -68,6 +309,190 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers:
+    get:
+      summary: "Every server you may see, oldest first"
+      operationId: listServers
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Create a server and start it
+      description: Answers at once. The status of the server then says how far it
+        is.
+      operationId: createServer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewServer"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/options:
+    get:
+      summary: What a new server can be made of
+      operationId: getServerOptions
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerOptions"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}:
+    get:
+      summary: One server
+      operationId: getServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/console:
+    post:
+      summary: Type a command into the console of a server
+      description: "What the server answers shows up in its console, which is part\
+        \ of the live events."
+      operationId: typeCommand
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Command"
+        required: true
+      responses:
+        "204":
+          description: Typed
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/restart:
+    post:
+      summary: Stop a server and start it again
+      operationId: restartServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/start:
+    post:
+      summary: Start a server
+      operationId: startServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/stop:
+    post:
+      summary: Save the world and stop a server
+      description: Whoever is playing gets a countdown first.
+      operationId: stopServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
         default:
           description: Any failure
           content:

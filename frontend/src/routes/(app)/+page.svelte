@@ -1,22 +1,53 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import ServerCard from '#lib/servers/ServerCard.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
-	import meadow from '#lib/ui/meadow.svg';
+	import World from '#lib/worlds/World.svelte';
+	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { data } = $props();
 </script>
 
-<Page icon="servers" name={t.servers.page} title={t.servers.title}>
-	<section>
-		<div>
-			<h2>{t.servers.empty}</h2>
-			<p class="muted">{data.me.admin ? t.servers.emptyAdmin : t.servers.emptyHelper}</p>
+{#snippet newServer()}
+	{#if data.me.admin}
+		<Button main href="/servers/new"><Icon name="add" size={16} />{t.servers.new}</Button>
+	{/if}
+{/snippet}
+
+<Page
+	icon="servers"
+	name={t.servers.page}
+	title={t.servers.title}
+	count={live.servers.length}
+	action={newServer}
+>
+	{#if live.servers.length}
+		<div class="servers">
+			{#each live.servers as server (server.id)}
+				<ServerCard {server} />
+			{/each}
 		</div>
-		<img src={meadow} alt="" width="210" height="250" />
-	</section>
+	{:else}
+		<section style:--glow={worlds.MEADOW.glow}>
+			<div class="words">
+				<h2>{t.servers.empty}</h2>
+				<p class="muted">{data.me.admin ? t.servers.emptyAdmin : t.servers.emptyHelper}</p>
+			</div>
+			<World world="MEADOW" width={210} />
+		</section>
+	{/if}
 </Page>
 
 <style>
+	.servers {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+		gap: 16px;
+	}
+
 	section {
 		display: flex;
 		flex-wrap: wrap;
@@ -27,10 +58,10 @@
 		padding: 22px 48px 22px 24px;
 		border: 1px solid var(--line);
 		border-radius: 14px;
-		background: radial-gradient(60% 95% at 85% 52%, #26381b 0%, var(--card) 100%);
+		background: radial-gradient(60% 95% at 85% 52%, var(--glow) 0%, var(--card) 100%);
 	}
 
-	div {
+	.words {
 		display: flex;
 		flex: 1 1 200px;
 		flex-direction: column;
@@ -43,17 +74,12 @@
 		letter-spacing: -0.02em;
 	}
 
-	img {
-		height: auto;
-		max-width: 100%;
-	}
-
 	@media (max-width: 760px) {
 		section {
 			padding: 22px 24px;
 		}
 
-		img {
+		section > :global(img) {
 			margin: 0 auto;
 		}
 	}

@@ -1,0 +1,320 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { api, ask } from '#lib/api/client.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import Button from '#lib/ui/Button.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import { pageOf } from '#lib/ui/navigation.ts';
+	import World from '#lib/worlds/World.svelte';
+	import { worlds } from '#lib/worlds/worlds.ts';
+
+	let { data } = $props();
+
+	const kinds = [
+		{ name: t.newServer.kinds.vanilla, text: t.newServer.kinds.vanillaText, world: 'MEADOW' },
+		{ name: t.newServer.kinds.plugins, text: t.newServer.kinds.pluginsText, world: 'DESERT' },
+		{ name: t.newServer.kinds.mods, text: t.newServer.kinds.modsText, world: 'SNOW' },
+		{ name: t.newServer.kinds.modpack, text: t.newServer.kinds.modpackText, world: 'CRYSTAL' }
+	] as const;
+
+	const newest = $derived(data.options.versions[0]!);
+	const amounts = $derived(
+		[2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64]
+			.map((gigabytes) => gigabytes * 1024)
+			.filter((amount) => amount >= data.options.minMemory && amount <= data.options.maxMemory)
+	);
+
+	let name = $state('');
+	let licenceAccepted = $state(false);
+	// Undefined means that Chunkyard chooses, also if a newer version comes out before the form is sent.
+	let version = $state<string>();
+	let memory = $state<number>();
+	let changing = $state(false);
+	let creating = $state(false);
+	let problem = $state('');
+
+	async function create(event: SubmitEvent) {
+		event.preventDefault();
+		creating = true;
+		problem = '';
+		try {
+			const body = { name, version, memory, licenceAccepted };
+			const server = await ask(api.POST('/api/v1/servers', { body }));
+			live.put(server);
+			await goto(pageOf(server));
+		} catch (failure) {
+			problem = (failure as Error).message;
+			creating = false;
+		}
+	}
+</script>
+
+<Page icon="servers" name={t.servers.new} title={t.newServer.title}>
+	<form onsubmit={create}>
+		<fieldset>
+			<legend>{t.newServer.kind}</legend>
+			{#each kinds as { name, text, world }, index (world)}
+				<label class={['kind', { later: index > 0 }]} style:--glow={worlds[world].glow}>
+					<span class="picture">
+						<World {world} width={130} />
+						{#if index === 0}
+							<input type="radio" name="kind" checked />
+						{:else}
+							<input type="radio" name="kind" disabled />
+						{/if}
+					</span>
+					<span class="kind-name">
+						{name}{#if index > 0}<span class="mono">{t.newServer.kinds.later}</span>{/if}
+					</span>
+					<span class="kind-text">{text}</span>
+				</label>
+			{/each}
+		</fieldset>
+
+		<div class="columns">
+			<div class="wishes">
+				<div class="field">
+					<label for="name">{t.newServer.name}</label>
+					<input
+						id="name"
+						class="text"
+						bind:value={name}
+						placeholder={t.newServer.nameExample}
+						maxlength="40"
+						required
+						autocomplete="off"
+					/>
+				</div>
+				<label class="licence">
+					<input type="checkbox" bind:checked={licenceAccepted} required />
+					<span>
+						{t.newServer.licence.before}<a
+							href="https://www.minecraft.net/en-us/eula"
+							target="_blank"
+							rel="noreferrer"
+						>
+							{t.newServer.licence.link}
+						</a>{t.newServer.licence.after}
+					</span>
+				</label>
+				<div class="send">
+					<Button main submit disabled={creating}>{t.newServer.create}</Button>
+					<p class="muted">{t.newServer.wait}</p>
+				</div>
+				{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+			</div>
+
+			<section>
+				<header>
+					<h2>{t.newServer.chosen}</h2>
+					{#if !changing}
+						<Button quiet onclick={() => (changing = true)}>{t.newServer.change}</Button>
+					{/if}
+				</header>
+				<dl>
+					<div>
+						<dt><label for="version">{t.newServer.version}</label></dt>
+						<dd>
+							{#if changing}
+								<select id="version" bind:value={version}>
+									<option value={undefined}>{t.newServer.newest(newest)}</option>
+									{#each data.options.versions.slice(1) as older (older)}
+										<option value={older}>{older}</option>
+									{/each}
+								</select>
+							{:else}
+								{t.newServer.newest(newest)}
+							{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>{t.newServer.world}</dt>
+						<dd>{t.newServer.worldNew}</dd>
+					</div>
+					<div>
+						<dt><label for="memory">{t.newServer.memory}</label></dt>
+						<dd>
+							{#if changing}
+								<select
+									id="memory"
+									bind:value={
+										() => memory ?? data.options.suggestedMemory, (chosen) => (memory = chosen)
+									}
+								>
+									{#each amounts as amount (amount)}
+										<option value={amount}>{t.server.gigabytes(amount)}</option>
+									{/each}
+								</select>
+							{:else}
+								{t.server.gigabytes(data.options.suggestedMemory)}
+							{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>{t.newServer.whoCanJoin}</dt>
+						<dd>{t.newServer.onlyAdded}</dd>
+					</div>
+				</dl>
+			</section>
+		</div>
+	</form>
+</Page>
+
+<style>
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 22px;
+	}
+
+	fieldset {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	legend {
+		position: absolute;
+		opacity: 0;
+	}
+
+	.kind {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 18px 20px 20px;
+		border-radius: 16px;
+		background: radial-gradient(75% 75% at 50% 34%, var(--glow) 0%, var(--card) 100%);
+		box-shadow: inset 0 0 0 1px #282828;
+		cursor: pointer;
+	}
+
+	.kind:has(:checked) {
+		outline: 1.5px solid var(--text);
+		outline-offset: 3px;
+	}
+
+	.later {
+		cursor: default;
+	}
+
+	.later .picture {
+		opacity: 0.45;
+	}
+
+	.picture {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 8px;
+		height: 164px;
+	}
+
+	.picture > :global(img) {
+		align-self: flex-end;
+	}
+
+	[type='radio'],
+	[type='checkbox'] {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		accent-color: var(--text);
+	}
+
+	.kind-name {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 12px;
+		font-size: 15px;
+		font-weight: 500;
+	}
+
+	.kind-text,
+	.send p {
+		font-size: 13px;
+	}
+
+	.columns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 32px 64px;
+	}
+
+	.wishes,
+	section {
+		flex: 1 1 380px;
+		min-width: 0;
+	}
+
+	.wishes {
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.field label {
+		font-size: 15px;
+		font-weight: 500;
+	}
+
+	.licence {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+	}
+
+	.send {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px 16px;
+	}
+
+	.problem {
+		color: var(--warning);
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: var(--target);
+	}
+
+	dl {
+		margin: 0;
+	}
+
+	dl div {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 2px 16px;
+		min-height: 43px;
+		border-top: 1px solid var(--line);
+	}
+
+	dt {
+		color: var(--text-muted);
+	}
+
+	dd {
+		margin: 0;
+		font-weight: 500;
+	}
+</style>

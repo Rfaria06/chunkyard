@@ -6,7 +6,10 @@ plugins {
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":core"))
+    implementation(project(":adapters:docker"))
+    implementation(project(":adapters:files"))
     implementation(project(":adapters:login"))
+    implementation(project(":adapters:mojang"))
     implementation(project(":adapters:persistence"))
     implementation(project(":adapters:rest"))
     runtimeOnly(project(":frontend"))
@@ -19,13 +22,17 @@ dependencies {
     testImplementation(libs.quarkus.junit)
     testImplementation(libs.archunit)
     testImplementation(libs.playwright)
+    testImplementation(libs.docker.java)
+    testImplementation(libs.docker.java.transport)
 }
 
 // The tests drive the web app in a real browser. Playwright would fetch three of them and tidy up a cache that
 // other projects share, so only the one that is needed is installed here.
+val standInServer = configurations.create("standInServer")
 val browserInstaller = configurations.create("browserInstaller")
 
 dependencies {
+    standInServer(project(":stand-in-server"))
     browserInstaller(libs.playwright)
 }
 
@@ -47,4 +54,8 @@ tasks.test {
     dependsOn(installBrowser)
     environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
+    // The tests create servers in the Docker of this computer, with a small program in place of Minecraft.
+    inputs.files(standInServer)
+    systemProperty("stand-in-server", standInServer.singleFile.path)
+    systemProperty("chunkyard.data-dir", temporaryDir.resolve("data").path)
 }

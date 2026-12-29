@@ -1,8 +1,10 @@
 import { t } from '#lib/i18n/index.ts';
-import type { Me } from '#lib/api/client.ts';
+import type { Me, Server } from '#lib/api/client.ts';
 import type { IconName } from './Icon.svelte';
 
 export type Destination = { href: string; name: string; icon: IconName };
+
+export const pageOf = (server: Server) => `/servers/${server.id}`;
 
 export function destinations(me: Me): Destination[] {
 	const everyone: Destination[] = [

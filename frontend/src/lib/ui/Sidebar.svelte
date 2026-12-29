@@ -6,7 +6,10 @@
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
 	import Search from './Search.svelte';
-	import { destinations } from './navigation.ts';
+	import Dot from './Dot.svelte';
+	import { destinations, pageOf } from './navigation.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { me }: { me: Me } = $props();
 
@@ -16,6 +19,15 @@
 	let search: Search;
 
 	const pages = $derived(destinations(me));
+	const searchable = $derived([
+		...pages,
+		...live.servers.map((server) => ({
+			href: pageOf(server),
+			name: server.name,
+			icon: 'servers' as const
+		}))
+	]);
+	const here = $derived(page.url.pathname === '/servers/new' ? '/' : page.url.pathname);
 	const toggleName = $derived(minimized ? t.nav.expand : t.nav.minimize);
 	const commandKey = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
 
@@ -51,17 +63,37 @@
 		<p class="mono word">{t.nav.label}</p>
 		<nav aria-label={t.nav.main}>
 			{#each pages as { href, name, icon } (href)}
-				<a
-					{href}
-					title={name}
-					aria-label={name}
-					aria-current={page.url.pathname === href ? 'page' : undefined}
-				>
+				<a {href} title={name} aria-label={name} aria-current={here === href ? 'page' : undefined}>
 					<Icon name={icon} /><span class="word">{name}</span>
+					{#if href === '/' && live.servers.length}
+						<span class="mono word count">{live.servers.length}</span>
+					{/if}
 				</a>
 			{/each}
 		</nav>
 	</div>
+
+	{#if live.servers.length}
+		<div class="pages wide">
+			<p class="mono word">{t.servers.page}</p>
+			<nav aria-label={t.servers.title}>
+				{#each live.servers as server (server.id)}
+					<a
+						href={pageOf(server)}
+						title={server.name}
+						aria-label={server.name}
+						aria-current={here.startsWith(pageOf(server)) ? 'page' : undefined}
+					>
+						<span class="dot"><Dot color={worlds[server.world].dot} size={8} /></span>
+						<span class="word">{server.name}</span>
+						<span class="mono word count">
+							{server.status.state === 'ONLINE' ? server.status.players.length : t.servers.off}
+						</span>
+					</a>
+				{/each}
+			</nav>
+		</div>
+	{/if}
 
 	<div class="account">
 		<button
@@ -81,7 +113,7 @@
 	</div>
 </aside>
 
-<Search bind:this={search} destinations={pages} />
+<Search bind:this={search} destinations={searchable} />
 
 <style>
 	aside {
@@ -213,6 +245,18 @@
 		background: linear-gradient(#2e2e2e, #232323);
 		box-shadow: inset 0 0 0 1px #363636;
 		color: #f5f5f5;
+	}
+
+	.count {
+		flex: none;
+		margin-left: auto;
+	}
+
+	.dot {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 18px;
 	}
 
 	.account {

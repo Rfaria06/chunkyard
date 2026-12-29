@@ -9,6 +9,11 @@ public final class ChunkyardException extends RuntimeException {
         this.code = code;
     }
 
+    public ChunkyardException(ErrorCode code, Throwable cause) {
+        super(code.name(), cause);
+        this.code = code;
+    }
+
     public ErrorCode code() {
         return code;
     }

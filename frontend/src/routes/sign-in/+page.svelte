@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
 	import Button from '#lib/ui/Button.svelte';
-	import meadow from '#lib/ui/meadow.svg';
+	import meadow from '#lib/worlds/meadow.svg';
 
 	const query = page.url.searchParams;
 	const failure = query.get('error');

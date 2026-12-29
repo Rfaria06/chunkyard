@@ -4,6 +4,10 @@ import { t } from '#lib/i18n/index.ts';
 import type { components, paths } from './schema.d.ts';
 
 export type Me = components['schemas']['Me'];
+export type Server = components['schemas']['Server'];
+export type ServerOptions = components['schemas']['ServerOptions'];
+export type ConsoleLine = components['schemas']['ConsoleLine'];
+export type JoinPage = components['schemas']['JoinPage'];
 type ApiError = components['schemas']['ApiError'];
 
 export const api = createClient<paths>({
@@ -12,10 +16,10 @@ export const api = createClient<paths>({
 
 const wasSignedIn = 'chunkyard.signed-in';
 
+type Answer<T> = Promise<{ data?: T; error?: ApiError; response: Response }>;
+
 /** Unwraps an answer inside a `load` function. The backend writes its error sentences for people, so they are shown as they are. */
-export async function show<T>(
-	request: Promise<{ data?: T; error?: ApiError; response: Response }>
-): Promise<T> {
+export async function show<T>(request: Answer<T>): Promise<T> {
 	const { data, error: problem, response } = await request;
 	if (response.status === 401) {
 		return askToSignIn();
@@ -39,6 +43,21 @@ function askToSignIn(): Promise<never> {
 		return new Promise(() => {});
 	}
 	redirect(307, `/sign-in?${to}`);
+}
+
+/** Unwraps the answer to something a person asked for on a page. What went wrong is thrown as a sentence for them. */
+export async function ask<T>(request: Answer<T>): Promise<T> {
+	const {
+		data,
+		error: problem,
+		response
+	} = await request.catch(() => {
+		throw new Error(t.errors.unreachable);
+	});
+	if (!response.ok) {
+		throw new Error(problem?.message ?? t.errors.unexpected);
+	}
+	return data as T;
 }
 
 export async function signOut(): Promise<boolean> {

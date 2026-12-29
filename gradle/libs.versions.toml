@@ -9,6 +9,9 @@ archunit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "arc
 playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
 
+docker-java = { module = "com.github.docker-java:docker-java-core" }
+docker-java-transport = { module = "com.github.docker-java:docker-java-transport-httpclient5" }
+
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
@@ -17,6 +20,7 @@ quarkus-agroal = { module = "io.quarkus:quarkus-agroal" }
 quarkus-arc = { module = "io.quarkus:quarkus-arc" }
 quarkus-flyway = { module = "io.quarkus:quarkus-flyway" }
 quarkus-flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+quarkus-jackson = { module = "io.quarkus:quarkus-jackson" }
 quarkus-hibernate-orm = { module = "io.quarkus:quarkus-hibernate-orm" }
 quarkus-health = { module = "io.quarkus:quarkus-smallrye-health" }
 quarkus-jdbc-postgresql = { module = "io.quarkus:quarkus-jdbc-postgresql" }

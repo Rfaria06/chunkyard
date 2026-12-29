@@ -11,8 +11,15 @@ services:
       CHUNKYARD_OIDC_CLIENT_ID: ${CHUNKYARD_OIDC_CLIENT_ID:-chunkyard}
       CHUNKYARD_OIDC_SCOPES: ${CHUNKYARD_OIDC_SCOPES:-profile,email}
       CHUNKYARD_ADMIN_GROUP: ${CHUNKYARD_ADMIN_GROUP:-chunkyard-admins}
+      CHUNKYARD_FRIENDS_HOST: ${CHUNKYARD_FRIENDS_HOST:-}
     secrets:
       - CHUNKYARD_OIDC_CLIENT_SECRET
+    volumes:
+      # The Minecraft servers with their worlds. Each server only gets to see its own folder in here.
+      - data:/data
+      # Chunkyard starts every Minecraft server as a container of its own. Whoever can use this socket controls the
+      # whole computer, so nobody else should get into Chunkyard's container.
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - default
       - database
@@ -42,6 +49,7 @@ networks:
     internal: true
 
 volumes:
+  data:
   postgres:
 
 secrets:

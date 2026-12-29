@@ -13,6 +13,17 @@ mise installs Java, Gradle and bun in the right versions. Docker has to be runni
 Development and tests start their own Postgres and Keycloak in Docker. Two people can sign in there, each with
 their name as the password: `alex` is an admin, `robin` is not.
 
+In development you create real Minecraft servers. They run in your Docker, their folders are in `data` in the build
+output, and they go on when you stop `mise run dev`. The database does not, so stop the servers first. To remove what
+is left of them:
+
+```bash
+docker rm --force $(docker ps --all --quiet --filter label=chunkyard.server)
+```
+
+Tests use the Docker of this computer too, but run the small program in `stand-in-server` in place of Minecraft. It
+prints what Minecraft would print, and knows commands such as `join mika` or `crash` for what players and bugs do.
+
 ## How the code is organised
 
 | Module | Holds |
@@ -21,21 +32,29 @@ their name as the password: `alex` is an admin, `robin` is not.
 | `adapters/login` | Sign-in through OIDC, and the sessions |
 | `adapters/rest` | The REST API under `/api/v1` |
 | `adapters/persistence` | Postgres |
+| `adapters/docker` | Runs the Minecraft servers in Docker |
+| `adapters/files` | The folder of each server, on disk |
+| `adapters/mojang` | Minecraft's versions and server downloads |
 | `frontend` | The web app, a SvelteKit single-page app |
 | `bootstrap` | Wires everything together and is the program that runs |
+| `stand-in-server` | Takes the place of Minecraft in tests |
 
 An adapter depends on the core and never on another adapter. `ArchitectureTest` enforces that, together with these
 rules:
 
 - Inbound adapters (`login`, `rest`) call use cases and never an outbound port.
 - Every public method of a use case takes the `Actor` who is asking, so the permission check sits in the core and
-  is the same for every interface.
-
+  is the same for every interface. Only the join page takes the key from its link instead.
 - The core reaches Docker, a database, the network or a disk only through its outbound ports, not even with the
   JDK's own classes, and no name in it mentions Docker, containers, Kubernetes or Postgres.
 
-Starting and running the Minecraft servers goes behind such a port, with Docker as the default adapter. Another way to
-run them, such as Kubernetes, is then one more adapter that `bootstrap` can pick.
+The port `ServerRuntime` starts, stops and watches the Minecraft servers, and `ServerFleet` in the core decides when. To
+run servers some other way, such as with Kubernetes, add an adapter that implements the port, give it a name with
+`@Identifier`, and choose it with `CHUNKYARD_RUNTIME`.
+
+What a server is doing comes from what it prints: `LogReader` recognises that it is online, who joins and why it
+ended. That works the same for every Minecraft version since 1.12.2. The web app hears about every change through one
+stream of server-sent events, `/api/v1/events`.
 
 To add a use case, write a class with `@UseCase` in the core and build it in `CoreBeans`. To add an interface such
 as MCP, add a module under `adapters`, add it to `settings.gradle.kts` and `bootstrap`, and list it as inbound in

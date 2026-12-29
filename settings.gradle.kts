@@ -8,11 +8,15 @@ dependencyResolutionManagement {
 
 include(
     "core",
+    "adapters:docker",
+    "adapters:files",
     "adapters:login",
+    "adapters:mojang",
     "adapters:persistence",
     "adapters:rest",
     "frontend",
     "bootstrap",
+    "stand-in-server",
 )
 
 // On an exFAT disk, macOS puts a hidden "._" twin next to every file, and compilers trip over those in the

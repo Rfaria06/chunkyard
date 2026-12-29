@@ -9,7 +9,10 @@
 		search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM15.5 15.5L20 20',
 		minimize: 'M4 4h16v16H4zM9 4v16M15.5 9.5L13 12l2.5 2.5',
 		expand: 'M4 4h16v16H4zM9 4v16M13.5 9.5L16 12l-2.5 2.5',
-		signOut: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9'
+		signOut: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
+		add: 'M12 5v14M5 12h14',
+		copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+		done: 'M5 12.5l4.5 4.5L19 7.5'
 	};
 
 	export type IconName = keyof typeof paths;

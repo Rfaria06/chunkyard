@@ -3,18 +3,39 @@
 	import type { HTMLAnchorAttributes } from 'svelte/elements';
 
 	type Props = HTMLAnchorAttributes & {
+		/** The one thing most people want to do on this screen. */
 		main?: boolean;
+		/** Looks like a link, for what matters least. */
+		quiet?: boolean;
+		submit?: boolean;
+		disabled?: boolean;
 		onclick?: () => void;
 		children: Snippet;
 	};
 
-	let { main = false, href, onclick, children, ...rest }: Props = $props();
+	let {
+		main = false,
+		quiet = false,
+		submit = false,
+		disabled = false,
+		href,
+		onclick,
+		children,
+		...rest
+	}: Props = $props();
 </script>
 
 {#if href}
-	<a class={['button', { main }]} {href} {...rest}>{@render children()}</a>
+	<a class={['button', { main, quiet }]} {href} {...rest}>{@render children()}</a>
 {:else}
-	<button type="button" class={['button', { main }]} {onclick}>{@render children()}</button>
+	<button
+		type={submit ? 'submit' : 'button'}
+		class={['button', { main, quiet }]}
+		{disabled}
+		{onclick}
+	>
+		{@render children()}
+	</button>
 {/if}
 
 <style>
@@ -48,5 +69,25 @@
 
 	.main:hover {
 		background: #fff;
+	}
+
+	.quiet,
+	.quiet:hover {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: #c4c4c4;
+		text-decoration: underline;
+		text-decoration-color: #555;
+		text-underline-offset: 4px;
+	}
+
+	.quiet:hover {
+		color: var(--text);
+	}
+
+	.button:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 </style>

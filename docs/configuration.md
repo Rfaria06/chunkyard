@@ -42,11 +42,33 @@ wins if both are there. With `compose.yaml`, the variables come from `.env` and 
 | `CHUNKYARD_DATABASE_URL` | `jdbc:postgresql://postgres:5432/chunkyard` | Postgres 18 or newer |
 | `CHUNKYARD_DATABASE_USERNAME` | `chunkyard` | |
 | `CHUNKYARD_DATABASE_PASSWORD` | `chunkyard` | |
+| `CHUNKYARD_FRIENDS_HOST` | the name you opened Chunkyard with | The name or address friends type into Minecraft to reach this computer |
+| `CHUNKYARD_RUNTIME` | `docker` | What runs the Minecraft servers. Docker is the only one so far |
+| `CHUNKYARD_DATA_DIR` | `/data` | Where Chunkyard keeps the servers and their worlds. A volume or folder has to be mounted there |
 | `CHUNKYARD_TRUSTED_PROXIES` | private networks | Addresses of reverse proxies whose `X-Forwarded-*` headers count |
+
+## Your Minecraft servers
+
+Chunkyard starts every server as a Docker container of its own, named `chunkyard-` and the server's id. It can only
+use the memory you gave it, only sees its own folder, and has its own network, so it reaches neither the other servers
+nor Chunkyard's database.
+
+The worlds are in the volume `data`, in `servers/<id>`. To keep them in a folder of your choice, mount that folder at
+`/data` in `compose.yaml` instead. It then belongs to the user 10001, which Chunkyard and the servers run as.
+
+Servers go on without Chunkyard, also after `docker compose down`. Stop them in Chunkyard first if you want to take
+everything down. After a restart of the computer, Chunkyard starts the servers again that were running before.
+
+Docker is used through `/var/run/docker.sock`. For another place, such as a Docker that runs without root, mount that
+socket there instead, or set `DOCKER_HOST`.
 
 ## Behind a reverse proxy
 
 Chunkyard listens on port 8080 and speaks plain HTTP. A reverse proxy in front of it has to send
-`X-Forwarded-Proto` and `X-Forwarded-Host`, or the redirect address will not match the one at your provider.
+`X-Forwarded-Proto` and `X-Forwarded-Host`, or the redirect address will not match the one at your provider. It must
+not buffer the answers of `/api/v1/events`, because news from the servers arrives there live. nginx, Caddy and Traefik
+need no setting for that.
+
+Minecraft itself does not go through the reverse proxy. Friends reach port 25565 and the ones after it directly.
 
 Port 9000 answers health checks at `/q/health` and is not meant to be reachable from outside.

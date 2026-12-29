@@ -28,6 +28,8 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.server.JoinKey;
+import chunkyard.core.server.ServerFleet;
 
 /** The rules from the plan. A new adapter falls under them by its package, and only the inbound ones are listed. */
 @AnalyzeClasses(packages = "chunkyard")
@@ -72,6 +74,12 @@ class ArchitectureTest {
             .that().resideInAnyPackage(INBOUND_ADAPTERS)
             .should().dependOnClassesThat().resideInAPackage("chunkyard.core..port..");
 
+    /** The fleet checks no permissions, so whoever used it directly would get around them. */
+    @ArchTest
+    static final ArchRule onlyUseCasesReachTheFleet = noClasses()
+            .that().resideInAPackage("chunkyard.adapter..")
+            .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class);
+
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()
             .that().resideOutsideOfPackages("chunkyard.bootstrap..", "chunkyard.adapter..")
@@ -89,14 +97,16 @@ class ArchitectureTest {
             .and().arePublic()
             .should(takeAnActorFirstOrFindOneOut());
 
+    /** A friend who only has a join link is no Actor, and the key in the link is what they are asked for instead. */
     private static ArchCondition<JavaMethod> takeAnActorFirstOrFindOneOut() {
-        return new ArchCondition<>("take an Actor as the first parameter, or return one") {
+        return new ArchCondition<>("take an Actor or a JoinKey as the first parameter, or return an Actor") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                boolean takesActor = !method.getRawParameterTypes().isEmpty()
-                        && method.getRawParameterTypes().getFirst().isEquivalentTo(Actor.class);
+                boolean takesOne = !method.getRawParameterTypes().isEmpty()
+                        && (method.getRawParameterTypes().getFirst().isEquivalentTo(Actor.class)
+                                || method.getRawParameterTypes().getFirst().isEquivalentTo(JoinKey.class));
                 boolean returnsActor = method.getRawReturnType().isEquivalentTo(Actor.class);
-                events.add(new SimpleConditionEvent(method, takesActor || returnsActor,
+                events.add(new SimpleConditionEvent(method, takesOne || returnsActor,
                         method.getDescription() + " does not say who is asking"));
             }
         };
