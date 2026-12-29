@@ -250,6 +250,11 @@ class ModrinthCatalog implements ModCatalog {
         return releases;
     }
 
+    /** What people call a project. Empty if there is none. */
+    Optional<String> title(String project) {
+        return ask(() -> project(project).map(Project::name));
+    }
+
     private Optional<Project> project(String id) throws IOException {
         return projects.get(id, () -> web.findJson(service.resolve("project/" + encode(id)))
                 .map(project -> Project.of(id, project)));

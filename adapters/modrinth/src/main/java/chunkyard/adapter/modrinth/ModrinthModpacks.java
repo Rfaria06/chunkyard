@@ -174,7 +174,9 @@ class ModrinthModpacks implements ModpackCatalog {
         Map.Entry<ServerKind, String> loader = ModrinthPack.LOADERS.entrySet().stream()
                 .filter(one -> needed.has(one.getValue())).findFirst()
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.MODPACK_IMPOSSIBLE));
-        return new ModpackContent(index.path("name").asString(""), release.number(),
+        // Some makers write anything into the file, for example only the version.
+        String name = catalog.title(release.project()).orElseGet(() -> index.path("name").asString(""));
+        return new ModpackContent(name, release.number(),
                 needed.required("minecraft").asString(), loader.getKey(), needed.get(loader.getValue()).asString(),
                 index.required("files").valueStream().map(this::item).toList(), List.of("overrides", "server-overrides"));
     }

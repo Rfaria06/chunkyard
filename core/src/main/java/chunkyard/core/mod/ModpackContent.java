@@ -8,7 +8,7 @@ import chunkyard.core.server.ServerKind;
 /**
  * What a version of a modpack is made of.
  *
- * @param name    of the modpack, as it calls itself
+ * @param name    of the modpack
  * @param number  of this version, as it calls itself
  * @param build   of the software that loads its mods
  * @param items   what has to be downloaded one by one

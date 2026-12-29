@@ -312,7 +312,7 @@
 					{t.modpack.notYet}
 				{:else if !count}
 					{t.mods.noneText}
-				{:else if !updates && list.lookedAt && !list.waiting}
+				{:else if !updates && !data.modpack?.newer && list.lookedAt && !list.waiting}
 					{t.mods.upToDate(moment(list.lookedAt))}
 				{:else}
 					{t.mods.text}

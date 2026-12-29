@@ -129,7 +129,7 @@ class ModrinthModpacksTest {
     @Test
     void readsTheListOfModsWithoutDownloadingEverything() throws IOException {
         byte[] modpack = zip("""
-                {"name": "Skyforge", "versionId": "ignored", "dependencies": {"minecraft": "26.3", "neoforge": "26.3.0.7"},
+                {"name": "26.3", "versionId": "ignored", "dependencies": {"minecraft": "26.3", "neoforge": "26.3.0.7"},
                  "files": [
                   {"path": "mods/maps.jar", "hashes": {"sha1": "aa", "sha512": "a"}, "fileSize": 7,
                    "env": {"client": "required", "server": "required"}, "downloads": ["%1$sfiles/maps.jar"]},
@@ -140,6 +140,7 @@ class ModrinthModpacksTest {
                    "downloads": ["http://10.0.0.1/secret", "https://example.com/odd.jar"]}]}""".formatted(address));
         answers.put("/files/3", modpack);
         answers.put("/files/maps.jar", "the mod".getBytes(StandardCharsets.UTF_8));
+        answer("/project/sky", "{\"title\": \"Skyforge\", \"client_side\": \"required\"}");
         answer("/project/sky/version", "["
                 + version("3", "release", "\"neoforge\"", "\"26.3\"", "sky.mrpack", modpack.length) + "]");
         ModpackRelease release = modpacks.releases("sky").getFirst();
