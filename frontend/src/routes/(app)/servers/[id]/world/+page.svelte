@@ -10,6 +10,8 @@
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Menu, { type MenuItem } from '#lib/ui/Menu.svelte';
 	import Progress from '#lib/ui/Progress.svelte';
+	import Worlds from '#lib/worlds/Worlds.svelte';
+	import { nameOf } from '#lib/worlds/worlds.ts';
 
 	let { data } = $props();
 
@@ -21,6 +23,8 @@
 		const newest = data.backups[0];
 		return !job && newest?.reason === 'BEFORE_GOING_BACK' && !newest.damaged ? newest : undefined;
 	});
+	const world = $derived(data.worlds.find(({ inUse }) => inUse));
+	const isOther = (backup: Backup) => world !== undefined && backup.world !== world.id;
 	const days = $derived(
 		[...Map.groupBy(data.backups, ({ at }) => dayOf(at))].map(([day, backups]) => ({
 			day,
@@ -125,10 +129,13 @@
 
 	{#if failed}<p class="problem" role="alert">{failed}</p>{/if}
 
-	{#if job?.kind === 'BACK_UP'}
+	{#if job?.kind === 'BACK_UP' || job?.kind === 'DELETE_WORLD'}
 		<section class="notice" aria-live="polite">
 			<div class="running">
-				<p>{t.world.backingUp} <span class="mono">{t.server.steps.percent(job.percent)}</span></p>
+				<p>
+					{job.kind === 'BACK_UP' ? t.world.backingUp : t.worlds.savingBefore}
+					<span class="mono">{t.server.steps.percent(job.percent)}</span>
+				</p>
 				<Progress percent={job.percent} label={t.world.backUpNow} />
 			</div>
 			<Button quiet onclick={() => stop(job)}>{t.world.stop}</Button>
@@ -140,37 +147,46 @@
 		</section>
 	{/if}
 
-	{#each days as { day, backups } (day)}
-		<section>
-			<h2>{day}</h2>
-			<ul>
-				{#each backups as backup (backup.id)}
-					<li>
-						<time class="mono" datetime={backup.at}>{clock(backup.at)}</time>
-						<p>
-							{describe(backup)}
-							{#if backup.name}<span class="badge">{t.world.kept}</span>{/if}
-							{#if backup.damaged}<span class="badge bad">{t.world.damaged}</span>{/if}
-							<span class="mono size">{sizeOf(backup.size)}</span>
-						</p>
-						<div class="actions">
-							<Button
-								disabled={backup.damaged || job !== undefined}
-								onclick={() => choose(backup, confirmation)}
-							>
-								{t.world.goBack}
-							</Button>
-							<Menu label={t.world.more(moment(backup.at))} items={menu(backup)} />
-						</div>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
+	<div class="columns">
+		<div class="days">
+			{#each days as { day, backups } (day)}
+				<section>
+					<h2>{day}</h2>
+					<ul>
+						{#each backups as backup (backup.id)}
+							<li>
+								<time class="mono" datetime={backup.at}>{clock(backup.at)}</time>
+								<p>
+									{describe(backup)}
+									{#if isOther(backup)}<span class="badge">{nameOf(backup.worldName)}</span>{/if}
+									{#if backup.name}<span class="badge">{t.world.kept}</span>{/if}
+									{#if backup.damaged}<span class="badge bad">{t.world.damaged}</span>{/if}
+									<span class="mono size">{sizeOf(backup.size)}</span>
+								</p>
+								<div class="actions">
+									<Button
+										disabled={backup.damaged || job !== undefined}
+										onclick={() => choose(backup, confirmation)}
+									>
+										{t.world.goBack}
+									</Button>
+									<Menu label={t.world.more(moment(backup.at))} items={menu(backup)} />
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
+		</div>
+		<Worlds {server} worlds={data.worlds} {job} />
+	</div>
 </div>
 
 <Dialog bind:this={confirmation} title={chosen ? t.world.confirm.title(moment(chosen.at)) : ''}>
 	<p>{t.world.confirm.text}</p>
+	{#if chosen && world && isOther(chosen)}
+		<p>{t.world.confirm.otherWorld(nameOf(chosen.worldName), nameOf(world.name))}</p>
+	{/if}
 	{#if playing}
 		<p>{t.world.confirm.playing(playing)}</p>
 	{:else if server.status.state === 'ONLINE'}
@@ -221,6 +237,26 @@
 		display: flex;
 		flex-direction: column;
 		gap: 22px;
+	}
+
+	.columns {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 22px 56px;
+	}
+
+	.days {
+		display: flex;
+		flex: 3 1 480px;
+		flex-direction: column;
+		gap: 22px;
+		min-width: 0;
+	}
+
+	.columns > :global(aside) {
+		flex: 1 1 280px;
+		min-width: 0;
 	}
 
 	header {
