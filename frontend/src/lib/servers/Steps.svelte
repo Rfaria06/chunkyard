@@ -7,25 +7,31 @@
 	let { server }: { server: Server } = $props();
 
 	const goingBack = $derived(server.status.state === 'GOING_BACK');
-	const names = $derived(
-		goingBack
-			? [t.server.steps.saveCurrent, t.server.steps.goBack, t.server.steps.start]
-			: [
-					t.server.steps.minecraft(server.version),
-					t.server.steps.java(server.java),
-					t.server.steps.start
-				]
-	);
-	const download = $derived(server.status.download);
+	const step = $derived(server.status.step);
+	/** Whether this start is about a change, which is still true when nothing but the start is left. */
+	let changing = $state(false);
+	$effect(() => {
+		if (step) changing = step.what === 'BACK_UP' || step.what === 'CHANGE';
+	});
+	const names = $derived.by(() => {
+		if (goingBack) return [t.server.steps.saveCurrent, t.server.steps.goBack, t.server.steps.start];
+		if (step?.what === 'TAKE_BACK') return [t.server.steps.takeBack, t.server.steps.start];
+		if (changing) return [t.server.steps.backUp, t.server.steps.change, t.server.steps.start];
+		return [
+			t.server.steps.minecraft(server.version),
+			t.server.steps.java(server.java),
+			t.server.steps.start
+		];
+	});
 	/** The first half of this job saves the current world, and the second replaces it. */
 	const restored = $derived(
 		live.jobs.find((job) => job.kind === 'GO_BACK' && job.server === server.id)?.percent ?? 0
 	);
-	const percent = $derived(goingBack ? (restored * 2) % 100 : download?.percent);
+	const percent = $derived(goingBack ? (restored * 2) % 100 : step?.percent);
 	const current = $derived.by(() => {
 		if (goingBack) return restored < 50 ? 0 : 1;
-		if (server.status.state === 'STARTING') return 2;
-		return download?.what === 'JAVA' ? 1 : 0;
+		if (server.status.state === 'STARTING') return names.length - 1;
+		return step?.what === 'JAVA' || step?.what === 'CHANGE' ? 1 : 0;
 	});
 </script>
 

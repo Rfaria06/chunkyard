@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, ask } from '#lib/api/client.ts';
+	import { api, ask, type Server } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -11,14 +11,24 @@
 
 	let { data } = $props();
 
+	const words = t.newServer.kinds;
 	const kinds = [
-		{ name: t.newServer.kinds.vanilla, text: t.newServer.kinds.vanillaText, picture: 'MEADOW' },
-		{ name: t.newServer.kinds.plugins, text: t.newServer.kinds.pluginsText, picture: 'DESERT' },
-		{ name: t.newServer.kinds.mods, text: t.newServer.kinds.modsText, picture: 'SNOW' },
-		{ name: t.newServer.kinds.modpack, text: t.newServer.kinds.modpackText, picture: 'CRYSTAL' }
+		{ kind: 'VANILLA', name: words.vanilla, text: words.vanillaText, picture: 'MEADOW' },
+		{ kind: 'PAPER', name: words.plugins, text: words.pluginsText, picture: 'DESERT' },
+		{ kind: 'FABRIC', name: words.mods, text: words.modsText, picture: 'SNOW' },
+		{ kind: undefined, name: words.modpack, text: words.modpackText, picture: 'CRYSTAL' }
 	] as const;
 
-	const newest = $derived(data.options.versions[0]!);
+	let kind = $state<Server['kind']>('VANILLA');
+	const versionsOf = (kind: Server['kind']) =>
+		data.options.kinds.find((options) => options.kind === kind)?.versions ?? [];
+	const versions = $derived(versionsOf(kind));
+	const newestName = $derived(
+		versions[0] === versionsOf('VANILLA')[0]
+			? t.newServer.newest(versions[0]!)
+			: t.newServer.newestReady(versions[0]!)
+	);
+	const start = $derived(kind !== 'FABRIC');
 	const amounts = $derived(
 		[2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64]
 			.map((gigabytes) => gigabytes * 1024)
@@ -39,10 +49,10 @@
 		creating = true;
 		problem = '';
 		try {
-			const body = { name, version, memory, licenceAccepted };
+			const body = { name, kind, version, memory, start, licenceAccepted };
 			const server = await ask(api.POST('/api/v1/servers', { body }));
 			live.put(server);
-			await goto(pageOf(server));
+			await goto(start ? pageOf(server) : `${pageOf(server)}/mods`);
 		} catch (failure) {
 			problem = (failure as Error).message;
 			creating = false;
@@ -54,18 +64,24 @@
 	<form onsubmit={create}>
 		<fieldset>
 			<legend>{t.newServer.kind}</legend>
-			{#each kinds as { name, text, picture }, index (picture)}
-				<label class={['kind', { later: index > 0 }]} style:--glow={worlds[picture].glow}>
+			{#each kinds as { kind: value, name, text, picture } (picture)}
+				{const missing = $derived(
+					!value ? words.later : versionsOf(value).length ? '' : words.unreachable
+				)}
+				<label class={['kind', { later: missing }]} style:--glow={worlds[picture].glow}>
 					<span class="picture">
 						<World {picture} width={130} />
-						{#if index === 0}
-							<input type="radio" name="kind" checked />
-						{:else}
-							<input type="radio" name="kind" disabled />
-						{/if}
+						<input
+							type="radio"
+							name="kind"
+							{value}
+							bind:group={kind}
+							onchange={() => (version = undefined)}
+							disabled={missing !== ''}
+						/>
 					</span>
 					<span class="kind-name">
-						{name}{#if index > 0}<span class="mono">{t.newServer.kinds.later}</span>{/if}
+						{name}{#if missing}<span class="mono">{missing}</span>{/if}
 					</span>
 					<span class="kind-text">{text}</span>
 				</label>
@@ -99,8 +115,10 @@
 					</span>
 				</label>
 				<div class="send">
-					<Button main submit disabled={creating}>{t.newServer.create}</Button>
-					<p class="muted">{t.newServer.wait}</p>
+					<Button main submit disabled={creating}>
+						{start ? t.newServer.create : t.newServer.createAndChoose}
+					</Button>
+					<p class="muted">{start ? t.newServer.wait : t.newServer.waitForMods}</p>
 				</div>
 				{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 			</div>
@@ -118,13 +136,13 @@
 						<dd>
 							{#if changing}
 								<select id="version" bind:value={version}>
-									<option value={undefined}>{t.newServer.newest(newest)}</option>
-									{#each data.options.versions.slice(1) as older (older)}
+									<option value={undefined}>{newestName}</option>
+									{#each versions.slice(1) as older (older)}
 										<option value={older}>{older}</option>
 									{/each}
 								</select>
 							{:else}
-								{t.newServer.newest(newest)}
+								{newestName}
 							{/if}
 						</dd>
 					</div>

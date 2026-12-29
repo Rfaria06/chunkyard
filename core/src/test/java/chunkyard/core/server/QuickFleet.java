@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 import chunkyard.core.server.port.MinecraftReleases;
@@ -17,6 +18,13 @@ public final class QuickFleet {
 
     public static ServerFleet of(Servers servers, ServerRuntime runtime, ServerFolders folders,
             MinecraftReleases releases, Executor threads, InstantSource clock) {
-        return new ServerFleet(servers, runtime, folders, new ServerProperties(folders), releases, threads, clock, Duration.ofMillis(5));
+        return of(servers, runtime, folders, new ServerPrograms(releases, List.of(), folders, clock), StartChanges.NONE,
+                threads, clock);
+    }
+
+    public static ServerFleet of(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerPrograms programs,
+            StartChanges changes, Executor threads, InstantSource clock) {
+        return new ServerFleet(servers, runtime, folders, new ServerProperties(folders), programs, changes, threads, clock,
+                Duration.ofMillis(5));
     }
 }

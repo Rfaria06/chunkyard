@@ -19,6 +19,13 @@
 		edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
 		ban: 'M12 3a9 9 0 100 18 9 9 0 000-18zM5.8 5.8l12.4 12.4',
 		delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+		off: 'M12 3v9M6.3 7.5a8 8 0 1011.4 0',
+		news: 'M5 4h11l3 3v13H5zM9 10h6M9 14h6',
+		open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+		undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3',
+		file: 'M6 3h8l4 4v14H6zM14 3v5h4',
+		folder: 'M3 6h6l2 2h10v11H3z',
+		back: 'M14 6l-6 6 6 6',
 		warning: 'M12 4l9 16H3zM12 10v4M12 17v.01'
 	};
 

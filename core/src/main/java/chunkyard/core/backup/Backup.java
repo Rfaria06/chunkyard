@@ -28,7 +28,9 @@ public record Backup(BackupId id, ServerId server, Instant at, Reason reason, Us
         /** Taken so that going back to another backup can be undone. */
         BEFORE_GOING_BACK,
         /** Taken so that the world is not lost. */
-        BEFORE_DELETING_WORLD
+        BEFORE_DELETING_WORLD,
+        /** Taken so that the server can go back if it does not like its new mods or plugins. */
+        BEFORE_CHANGING_MODS
     }
 
     /** @param name as it was then, or empty for a first world that nobody had named */

@@ -72,7 +72,7 @@ class TasksResource {
     @Schema(name = "ScheduledTask", requiredProperties = {"id", "kind", "rhythm"})
     record TaskView(String id, JobKind kind, @Schema(description = "Empty if it is for all servers") UUID server,
             ScheduledTask.Rhythm rhythm,
-            @Schema(description = "The time between two runs, only while people play") Integer hours,
+            @Schema(description = "The time between two runs, if it does not run at a certain hour") Integer hours,
             @Schema(description = "Empty if it waits until somebody plays again. In the past if it is about to start")
             Instant next,
             @Schema(description = "The run that is going on right now") JobView running,
@@ -87,12 +87,16 @@ class TasksResource {
     }
 
     @Schema(name = "Attention", requiredProperties = {"kind"})
-    record AttentionView(Attention.Kind kind, @Schema(description = "The scheduled task it is about") TaskView task,
-            @Schema(description = "Why that task failed") ApiError problem) {
+    record AttentionView(Attention.Kind kind,
+            @Schema(description = "Left out if it is about all servers") UUID server,
+            @Schema(description = "The scheduled task it is about") TaskView task,
+            @Schema(description = "Why that task failed") ApiError problem,
+            @Schema(description = "How many updates there are") Integer count) {
 
         private static AttentionView of(Attention attention) {
-            return new AttentionView(attention.kind(), attention.task().map(TaskView::of).orElse(null),
-                    attention.problem().map(ApiError::of).orElse(null));
+            return new AttentionView(attention.kind(), attention.server().map(ServerId::value).orElse(null),
+                    attention.task().map(TaskView::of).orElse(null), attention.problem().map(ApiError::of).orElse(null),
+                    attention.kind() == Attention.Kind.UPDATES ? attention.count() : null);
         }
     }
 }

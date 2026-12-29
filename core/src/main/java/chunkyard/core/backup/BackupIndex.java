@@ -35,6 +35,7 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
         Map<String, String> about = new LinkedHashMap<>();
         about.put("server-name", server.name());
         about.put("server-picture", server.picture().name());
+        about.put("server-kind", server.kind().name());
         about.put("server-version", server.version());
         about.put("server-java", String.valueOf(server.java()));
         about.put("server-memory", String.valueOf(server.memory()));

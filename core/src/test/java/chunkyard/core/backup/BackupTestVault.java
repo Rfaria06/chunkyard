@@ -14,16 +14,25 @@ import chunkyard.core.world.WorldShelf;
 public final class BackupTestVault {
 
     public final JobRunner runner;
+    public final InMemoryJobs jobs = new InMemoryJobs();
     private final BackupVault vault;
 
     public BackupTestVault(Playground ground, WorldShelf shelf, ZoneId zone) {
-        vault = new BackupVault(new InMemoryStorage(), ground.folders);
-        runner = new JobRunner(new InMemoryJobs(), ground.threads, () -> ground.runtime.now);
-        new BackupWork(ground.fleet, vault, shelf, () -> ground.runtime.now, zone).teach(runner);
+        this(ground, new BackupVault(new InMemoryStorage(), ground.folders), shelf, zone);
+    }
+
+    public BackupTestVault(Playground ground, BackupVault vault, WorldShelf shelf, ZoneId zone) {
+        this.vault = vault;
+        runner = new JobRunner(jobs, ground.threads, () -> ground.runtime.now);
+        new BackupWork(ground.fleet, vault, new SafetyNet(vault, shelf, () -> ground.runtime.now), shelf, zone).teach(runner);
     }
 
     public List<Backup> backups(ServerId server) {
         return vault.of(server);
+    }
+
+    public void delete(ServerId server, Backup backup) {
+        vault.delete(server, backup.id());
     }
 
     public void goBack(ServerId server, Backup backup) {

@@ -70,8 +70,10 @@ public final class FakeRuntime implements ServerRuntime {
         lines.lines().forEach(line -> typeLine(server, line));
     }
 
-    private void typeLine(ServerId server, String line) {
-        runs.get(server).typed.add(line);
+    /** Does the same for every dimension, and for plugins as well as without them. */
+    private void typeLine(ServerId server, String typed) {
+        runs.get(server).typed.add(typed);
+        String line = typed.replaceFirst("^minecraft:", "").replaceFirst("^execute in \\S+ run ", "");
         answers.apply(server, line).ifPresent(answer -> runs.get(server).prints(LogLines.info(answer)));
         if (line.equals("save-all flush") && !serversHang) {
             runs.get(server).prints(LogLines.info("Saved the game"));

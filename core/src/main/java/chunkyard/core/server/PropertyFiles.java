@@ -20,14 +20,17 @@ public final class PropertyFiles {
 
     /** Empty if there is no such file, or if somebody edited it by hand and broke it. Minecraft does the same. */
     public Properties read(ServerId server, String path) {
+        return folders.read(server, path).map(PropertyFiles::parse).orElseGet(Properties::new);
+    }
+
+    /** Empty if somebody broke it. */
+    static Properties parse(String content) {
         Properties read = new Properties();
-        folders.read(server, path).ifPresent(content -> {
-            try {
-                read.load(new StringReader(content));
-            } catch (IOException | IllegalArgumentException e) {
-                read.clear();
-            }
-        });
+        try {
+            read.load(new StringReader(content));
+        } catch (IOException | IllegalArgumentException e) {
+            read.clear();
+        }
         return read;
     }
 

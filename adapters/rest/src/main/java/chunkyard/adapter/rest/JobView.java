@@ -26,16 +26,18 @@ record JobView(UUID id, JobKind kind,
                 job.end().map(End::of).orElse(null));
     }
 
-    @Schema(name = "JobEnd", requiredProperties = {"at", "outcome", "backups", "damaged", "bytes", "newBytes"})
+    @Schema(name = "JobEnd", requiredProperties = {"at", "outcome", "backups", "damaged", "bytes", "newBytes", "updates"})
     record End(Instant at, JobEnd.Outcome outcome, @Schema(description = "Why it failed") ApiError problem,
             @Schema(description = "How many backups were cleaned up or checked") int backups,
             @Schema(description = "How many of them nobody can go back to") int damaged,
             @Schema(description = "The size of the backup, or how much was freed") long bytes,
-            @Schema(description = "How much of the backup was not stored before") long newBytes) {
+            @Schema(description = "How much of the backup was not stored before") long newBytes,
+            @Schema(description = "How many updates were found") int updates) {
 
         private static End of(JobEnd end) {
             return new End(end.at(), end.outcome(), end.problem().map(ApiError::of).orElse(null),
-                    end.result().backups(), end.result().damaged(), end.result().bytes(), end.result().newBytes());
+                    end.result().backups(), end.result().damaged(), end.result().bytes(), end.result().newBytes(),
+                    end.result().updates());
         }
     }
 }

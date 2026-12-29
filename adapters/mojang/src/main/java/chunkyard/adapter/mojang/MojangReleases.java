@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,12 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import org.jboss.logging.Logger;
-
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.server.port.MinecraftReleases;
-import tools.jackson.core.JacksonException;
+import chunkyard.internet.Memory;
+import chunkyard.internet.Web;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -25,16 +23,13 @@ import tools.jackson.databind.ObjectMapper;
 @ApplicationScoped
 class MojangReleases implements MinecraftReleases {
 
-    private static final Logger LOG = Logger.getLogger(MojangReleases.class);
     private static final URI LIST = URI.create("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
     private static final Duration FRESH = Duration.ofMinutes(15);
 
-    private final Web web = new Web();
-    private final ObjectMapper json;
+    private final Web web;
     private final URI list;
     private final Map<String, ServerProgram> programs = new ConcurrentHashMap<>();
-    private List<Version> versions = List.of();
-    private Instant readAt = Instant.MIN;
+    private final Memory<List<Version>> versions = new Memory<>(FRESH, 1);
 
     @Inject
     MojangReleases(ObjectMapper json) {
@@ -42,7 +37,7 @@ class MojangReleases implements MinecraftReleases {
     }
 
     MojangReleases(ObjectMapper json, URI list) {
-        this.json = json;
+        this.web = new Web(json);
         this.list = list;
     }
 
@@ -76,29 +71,22 @@ class MojangReleases implements MinecraftReleases {
         }
     }
 
-    private synchronized List<Version> finished() {
-        if (readAt.plus(FRESH).isBefore(Instant.now())) {
-            try {
-                versions = read(list).required("versions").valueStream()
-                        .filter(version -> version.required("type").asString().equals("release"))
-                        .map(version -> new Version(version.required("id").asString(),
-                                URI.create(version.required("url").asString())))
-                        .toList();
-                readAt = Instant.now();
-            } catch (ChunkyardException e) {
-                if (versions.isEmpty()) {
-                    throw e;
-                }
-                LOG.warn("Mojang does not answer, so the list of versions may be out of date", e);
-            }
+    private List<Version> finished() {
+        try {
+            return versions.get("versions", () -> web.read(list).required("versions").valueStream()
+                    .filter(version -> version.required("type").asString().equals("release"))
+                    .map(version -> new Version(version.required("id").asString(),
+                            URI.create(version.required("url").asString())))
+                    .toList());
+        } catch (IOException e) {
+            throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE, e);
         }
-        return versions;
     }
 
     private JsonNode read(URI address) {
-        try (InputStream answer = web.get(address)) {
-            return json.readTree(answer);
-        } catch (IOException | JacksonException e) {
+        try {
+            return web.read(address);
+        } catch (IOException e) {
             throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE, e);
         }
     }

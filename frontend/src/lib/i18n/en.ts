@@ -1,5 +1,10 @@
+/** What a kind of server takes, one of them and several. */
+type Words = readonly [one: string, many: string];
+
 const people = (count: number) => (count === 1 ? '1 person' : `${count} people`);
 const backups = (count: number) => (count === 1 ? '1 backup' : `${count} backups`);
+const things = (count: number, [one, many]: Words) => `${count} ${count === 1 ? one : many}`;
+const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
 const every = (hours: number) => (hours === 1 ? 'Every hour' : `Every ${hours} hours`);
 
 export const en = {
@@ -88,6 +93,11 @@ export const en = {
 			count === 1 ? '1 backup is damaged.' : `${count} backups are damaged.`,
 		checkAgain: 'Check again',
 		taskFailed: (task: string) => `“${task}” did not work.`,
+		updates: (server: string, count: number) =>
+			count === 1 ? `${server} has an update.` : `${server} has ${count} updates.`,
+		updatesText: 'They are tried out together, with a backup first.',
+		setBack: (server: string) => `${server} did not start with its last changes.`,
+		look: 'Have a look',
 		besideWorlds: 'Backups are on the same disk as your worlds.',
 		besideWorldsText: 'If that disk fails, both are gone.',
 		choosePlace: 'Choose a place'
@@ -105,7 +115,8 @@ export const en = {
 			modsText: 'You choose new things for the game. Friends install the same mods.',
 			modpack: 'A modpack',
 			modpackText: 'A ready-made adventure. Friends install one pack.',
-			later: 'Comes later'
+			later: 'Comes later',
+			unreachable: 'Not possible right now'
 		},
 		name: 'Name',
 		nameExample: 'Winter break',
@@ -116,10 +127,13 @@ export const en = {
 		},
 		create: 'Create and start',
 		wait: 'Ready to join in about a minute.',
+		createAndChoose: 'Create and choose mods',
+		waitForMods: 'The world is made with the mods you choose, so they come first.',
 		chosen: 'Chosen for you',
 		change: 'Change',
 		version: 'Version',
 		newest: (version: string) => `${version}, the newest`,
+		newestReady: (version: string) => `${version}, the newest that is ready for this`,
 		world: 'World',
 		worldNew: 'New and random',
 		memory: 'Memory',
@@ -132,8 +146,8 @@ export const en = {
 		players: 'Players',
 		world: 'World',
 		settings: 'Settings',
-		console: 'Console',
-		vanilla: 'Just Minecraft',
+		console: 'Console and files',
+		kinds: { VANILLA: 'Just Minecraft', PAPER: 'With plugins', FABRIC: 'With mods' },
 		state: {
 			OFF: 'Off',
 			PREPARING: 'Getting ready',
@@ -155,6 +169,9 @@ export const en = {
 			minecraft: (version: string) => `Get Minecraft ${version}`,
 			java: (version: number) => `Get Java ${version}`,
 			start: 'Start the server',
+			backUp: 'Back up the server',
+			change: 'Make the changes',
+			takeBack: 'It did not start, so bring back what it had',
 			saveCurrent: 'Save the current world',
 			goBack: 'Bring back the earlier one',
 			percent: (percent: number) => `${percent}%`
@@ -192,6 +209,7 @@ export const en = {
 		played: 'After the last person left',
 		asked: (name: string) => `Made by ${name}`,
 		beforeDeletingWorld: 'Before a world was deleted',
+		beforeChangingMods: 'Before mods or plugins were changed',
 		beforeGoingBack: (moment: string) => `Before going back to ${moment}`,
 		kept: 'Kept forever',
 		damaged: 'Damaged',
@@ -281,6 +299,164 @@ export const en = {
 			keep: 'Keep it'
 		},
 		savingBefore: 'Backing up before the world is deleted.'
+	},
+
+	mods: {
+		/** By the kind of server. */
+		words: {
+			VANILLA: ['mod', 'mods'],
+			PAPER: ['plugin', 'plugins'],
+			FABRIC: ['mod', 'mods']
+		} satisfies Record<string, Words>,
+		software: { VANILLA: 'Minecraft', PAPER: 'Paper', FABRIC: 'Fabric' },
+		tab: ([, many]: Words) => many.charAt(0).toUpperCase() + many.slice(1),
+		count: (count: number, words: Words) => things(count, words),
+		none: ([, many]: Words) => `No ${many} yet`,
+		haveUpdates: (count: number) => (count === 1 ? '1 has an update' : `${count} have updates`),
+		text: 'Changes are tried out together, with a backup first.',
+		noneText: 'Choose what you want to play with. Whatever something needs comes along on its own.',
+		upToDate: (moment: string) => `Everything is up to date. Checked ${moment}.`,
+		updateAll: (count: number) => (count === 1 ? 'Update' : `Update all ${count}`),
+		find: 'Find something new',
+		findExample: {
+			VANILLA: '',
+			PAPER: 'Try homes, land claims or maps',
+			FABRIC: 'Try maps, backpacks or furniture'
+		},
+		onlyFitting: (server: string) => `Shows only what works with ${server}.`,
+		popular: 'What many people use',
+		found: (words: string) => `For “${words}”`,
+		nothing: 'Nothing fits that. Try another word.',
+		more: 'Show more',
+		close: 'Close the search',
+		upload: 'Use a file you have',
+		uploading: 'Uploading',
+		drop: 'Drop the file here',
+		add: 'Add',
+		added: 'Added',
+		about: 'Read about it',
+		downloads: (count: number) =>
+			`${new Intl.NumberFormat('en-GB', { notation: 'compact' }).format(count)} downloads`,
+		columns: {
+			installed: 'Installed',
+			friends: 'Who needs it',
+			version: 'Version',
+			action: 'Action'
+		},
+		friends: {
+			NEED_IT: 'Friends need it too',
+			CAN_ADD_IT: 'Better if friends have it too',
+			NOTHING: 'Only the server',
+			ONLY_THEY_USE_IT: 'Only friends'
+		},
+		loads: ([, many]: Words) => `Loads the ${many}`,
+		neededBy: (names: string[]) =>
+			`Needed by ${list(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names)}`,
+		updateReady: 'Update ready',
+		current: 'Up to date',
+		unknown: 'Not on Modrinth, so without updates',
+		turnedOff: 'Turned off',
+		waiting: {
+			ADD: 'New',
+			UPDATE: (number: string) => `Gets ${number}`,
+			REMOVE: 'Goes away',
+			TURN_ON: 'Turns on',
+			TURN_OFF: 'Turns off'
+		},
+		afterRestart: 'after a restart',
+		withNextStart: 'with the next start',
+		update: 'Update',
+		undo: 'Undo',
+		turnOff: 'Turn off',
+		turnOn: 'Turn on',
+		remove: 'Remove',
+		whatIsNew: 'What is new',
+		menu: (name: string) => `More for ${name}`,
+		showMore: (count: number) => `Show ${count} more`,
+		changes: (count: number, off: boolean) =>
+			`${count === 1 ? '1 change counts' : `${count} changes count`} ${off ? 'with the next start' : 'after a restart'}.`,
+		changesText: 'If the server does not start with that, it goes back on its own.',
+		firstText: 'The world is made with everything you have chosen until then.',
+		restart: 'Restart now',
+		start: 'Start now',
+		leaveAll: 'Leave everything as it is',
+		setback: {
+			takenBack: (server: string) =>
+				`${server} did not start with the changes, so it went back to how it was.`,
+			notStarted: (server: string) => `${server} did not start.`,
+			notMade: (server: string) => `${server} started without the changes.`,
+			said: 'This is what the server said:',
+			whatNow: 'Undo what does not fit, or add what is missing.',
+			whatNowNew: 'Remove what does not fit, or add what is missing. Then start it again.',
+			tryAgain: 'Try again with the next start'
+		},
+		notLoaded: (server: string, words: Words) =>
+			`${server} runs, but could not load some ${words[1]}:`,
+		news: {
+			title: (name: string, number: string) => `${name} ${number}`,
+			empty: 'Its makers do not say what is new.',
+			later: 'Not now'
+		},
+		removing: {
+			title: (name: string) => `Remove ${name}?`,
+			text: 'Everything it added disappears from the world, such as its blocks and items. The server is backed up first.',
+			keep: 'Keep it',
+			remove: 'Remove'
+		},
+		conflict: {
+			title: (name: string) => `${name} does not fit`,
+			text: (name: string, others: string[]) =>
+				`${name} does not work together with ${list(others)}. Remove ${others.length === 1 ? 'that' : 'those'} first if you want it.`,
+			close: 'Alright'
+		}
+	},
+
+	files: {
+		title: 'Files',
+		text: 'Most of this is easier under Settings. What was in a file before is kept with every change.',
+		/** What is in the most important ones, by their path. */
+		about: {
+			'server.properties': 'Main settings',
+			config: 'Settings of the server and its mods',
+			mods: 'Mods and what belongs to them',
+			plugins: 'Plugins and their settings',
+			logs: 'What happened earlier',
+			'crash-reports': 'What Minecraft wrote about crashes',
+			'bukkit.yml': 'Settings of Paper',
+			'spigot.yml': 'Settings of Paper',
+			'paper.yml': 'Settings of Paper'
+		} as Record<string, string>,
+		all: 'Show everything',
+		count: (count: number) => (count === 1 ? '1 file' : `${count} files`),
+		open: 'Open',
+		edit: 'Edit',
+		download: 'Download',
+		back: 'Back',
+		empty: 'Nothing in here',
+		upload: 'Upload a file',
+		uploading: 'Uploading',
+		more: (name: string) => `More for ${name}`,
+		delete: 'Delete',
+		deleting: {
+			title: (name: string) => `Delete ${name}?`,
+			text: 'Many mods and plugins write their file anew with the next start.',
+			keep: 'Keep it',
+			delete: 'Delete'
+		},
+		content: (name: string) => `Text in ${name}`,
+		readOnly: 'You can only read this one.',
+		cut: 'It is very long, so this is only the end.',
+		running: 'Most changes count after a restart.',
+		save: 'Save',
+		saved: 'Saved',
+		saveAnyway: 'Save anyway',
+		mistake: (line: number) => `The server could not read this anymore. Look at line ${line}.`,
+		showLine: 'Show the line',
+		close: 'Close',
+		earlier: 'Bring back',
+		earlierNone: 'an earlier text',
+		earlierText: 'This is the earlier text. Save it to use it again.',
+		unsaved: 'Leave without saving?'
 	},
 
 	players: {
@@ -489,6 +665,8 @@ export const en = {
 		send: 'Send',
 		empty: 'What the server prints shows up here.',
 		noProblems: 'No problems here.',
+		title: 'Console',
+		downloadLog: 'Download log',
 		lag: (seconds: number) =>
 			seconds < 5
 				? 'A short hiccup, for example while new land was created. Nothing to do.'
@@ -502,8 +680,24 @@ export const en = {
 		install: (version: string) => `Get Minecraft ${version}`,
 		installText: (version: string) =>
 			`You need Minecraft Java Edition. In the launcher, open Installations, make a new one with version ${version}, and play it.`,
+		pack: 'Install the pack',
+		packText: (version: string, server: string) =>
+			`Minecraft ${version} with everything ${server} needs, in one file.`,
+		packChanged: (day: string) => `It changed ${day}. Get it again if yours is older.`,
+		getPack: 'Get the pack',
+		howTo: 'How to',
+		packSteps: [
+			'Get the Modrinth App, or use another launcher that opens .mrpack files, such as Prism.',
+			'Open the pack with it. It downloads the game and all mods.',
+			'Press play.'
+		],
+		modrinthApp: 'Get the Modrinth App',
+		extras: 'Get a bit more',
+		extrasText: (names: string[]) =>
+			`This is up to you. With the pack for your launcher, you also have ${list(names)}.`,
 		add: 'Add the server',
 		addText: 'In Minecraft, open Multiplayer and add this address.',
+		addTextPack: 'In Minecraft, open Multiplayer. The server is in your list, with this address.',
 		getAdded: 'Get added',
 		open: 'Come in',
 		openText: 'Everyone who has the address can join.',
@@ -536,11 +730,13 @@ export const en = {
 			BACK_UP: 'Back up',
 			GO_BACK: 'Go back',
 			DELETE_WORLD: 'Delete a world',
+			LOOK_FOR_UPDATES: 'Look for updates',
 			CLEAN_UP: 'Clean up old backups',
 			CHECK: 'Check that backups are intact'
 		},
 		allServers: 'All servers',
 		everyWhilePlayed: (hours: number) => `${every(hours)} while people play`,
+		allDay: every,
 		daily: (clock: string) => `Every day at ${clock}`,
 		weekly: (weekday: string, clock: string) => `${weekday}s at ${clock}`,
 		now: 'Now',
@@ -550,6 +746,7 @@ export const en = {
 		skipped: 'Skipped',
 		notPlayedSince: (day: string) => `Nobody has played since ${day}`,
 		done: 'Done',
+		found: (count: number) => (count === 0 ? 'Nothing new' : `Found ${count}`),
 		freed: (size: string) => `Freed ${size}`,
 		nothingToFree: 'Nothing to clean up',
 		allFine: (count: number) =>
@@ -573,6 +770,8 @@ export const en = {
 			goBack: (server: string, by: string) => `${by} took ${server} back to an earlier backup`,
 			deleteWorld: (server: string, by: string) =>
 				`${by} deleted a world of ${server}, after a backup`,
+			lookedForUpdates: (server: string, count: number) =>
+				`Looked for updates on ${server}, ${count === 0 ? 'nothing new' : `found ${count}`}`,
 			cleanUp: (count: number, size: string) =>
 				count ? `Cleaned up ${backups(count)} and freed ${size}` : `Cleaned up and freed ${size}`,
 			nothingToCleanUp: 'Looked for old backups, nothing to clean up',

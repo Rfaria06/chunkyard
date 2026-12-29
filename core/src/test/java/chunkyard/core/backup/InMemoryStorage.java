@@ -13,7 +13,7 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.backup.port.BackupStorage;
 
-final class InMemoryStorage implements BackupStorage {
+public final class InMemoryStorage implements BackupStorage {
 
     final Map<String, byte[]> kept = new ConcurrentSkipListMap<>();
     volatile boolean reachable = true;

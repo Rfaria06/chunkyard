@@ -5,6 +5,8 @@
 		name: string;
 		icon: IconName;
 		href?: string;
+		/** For a page that is not part of this app. */
+		outside?: boolean;
 		download?: string;
 		run?: () => void;
 	};
@@ -30,9 +32,17 @@
 	<Icon name="more" />
 </button>
 <div {id} popover bind:this={menu} style:position-anchor="--{id}">
-	{#each items as { name, icon, href, download, run } (name)}
+	{#each items as { name, icon, href, outside, download, run } (name)}
 		{#if href}
-			<a {href} {download} onclick={() => menu.hidePopover()}><Icon name={icon} />{name}</a>
+			<a
+				{href}
+				{download}
+				target={outside ? '_blank' : undefined}
+				rel={outside ? 'noreferrer' : undefined}
+				onclick={() => menu.hidePopover()}
+			>
+				<Icon name={icon} />{name}
+			</a>
 		{:else}
 			<button
 				type="button"

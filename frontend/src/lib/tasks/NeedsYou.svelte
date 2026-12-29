@@ -4,6 +4,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dot from '#lib/ui/Dot.svelte';
+	import { pageOf } from '#lib/ui/navigation.ts';
 	import { worlds } from '#lib/worlds/worlds.ts';
 	import { serverOf, targetOf } from './words.ts';
 
@@ -12,7 +13,16 @@
 	const isRunning = ({ task }: Attention) =>
 		live.jobs.some((job) => job.kind === task?.kind && job.server === task?.server);
 
-	function describe({ kind, task, problem }: Attention) {
+	function describe({ kind, server, task, problem, count }: Attention) {
+		if (kind === 'UPDATES') {
+			return {
+				title: t.attention.updates(targetOf({ server }), count ?? 0),
+				text: t.attention.updatesText
+			};
+		}
+		if (kind === 'MODS_SET_BACK') {
+			return { title: t.attention.setBack(targetOf({ server })), text: undefined };
+		}
 		if (kind === 'BACKUPS_BESIDE_WORLDS' || !task) {
 			return { title: t.attention.besideWorlds, text: t.attention.besideWorldsText };
 		}
@@ -47,9 +57,9 @@
 		<h2>{t.attention.title} <span>{live.attention.length}</span></h2>
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 		<ul>
-			{#each live.attention as attention (attention.kind + attention.task?.id)}
+			{#each live.attention as attention (attention.kind + attention.server + attention.task?.id)}
 				{const { title, text } = $derived(describe(attention))}
-				{const server = $derived(serverOf(attention.task?.server))}
+				{const server = $derived(serverOf(attention.server))}
 				<li>
 					<Dot color={server ? worlds[server.picture].dot : 'var(--warning)'} size={8} />
 					<div>
@@ -61,6 +71,8 @@
 						<Button disabled={isRunning(attention)} onclick={() => run(id)}>
 							{attention.task.last?.end?.damaged ? t.attention.checkAgain : t.tasks.tryAgain}
 						</Button>
+					{:else if server}
+						<Button href="{pageOf(server)}/mods">{t.attention.look}</Button>
 					{:else}
 						<Button href="/settings">{t.attention.choosePlace}</Button>
 					{/if}

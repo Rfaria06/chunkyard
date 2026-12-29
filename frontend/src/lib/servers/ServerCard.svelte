@@ -16,7 +16,7 @@
 	const about = $derived(
 		status.state === 'OFF' && server.lastPlayed
 			? t.servers.lastPlayed(shortDay(server.lastPlayed))
-			: t.server.vanilla
+			: t.server.kinds[server.kind]
 	);
 </script>
 

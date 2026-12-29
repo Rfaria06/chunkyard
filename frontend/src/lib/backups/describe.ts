@@ -10,6 +10,8 @@ export function describe(backup: Backup) {
 			return t.world.beforeGoingBack(moment(backup.wentTo ?? backup.at));
 		case 'BEFORE_DELETING_WORLD':
 			return t.world.beforeDeletingWorld;
+		case 'BEFORE_CHANGING_MODS':
+			return t.world.beforeChangingMods;
 		case 'ASKED':
 			return t.world.asked(backup.madeBy ?? t.app);
 		case 'PLAYED':

@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":internet"))
     implementation(libs.quarkus.arc)
     implementation(libs.quarkus.jackson)
 }

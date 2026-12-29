@@ -1,26 +1,44 @@
 package chunkyard.adapter.rest;
 
+import java.time.Instant;
+import java.util.List;
+
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
+import chunkyard.core.mod.OpenPack;
+import chunkyard.core.mod.OpenPack.PackContent;
 import chunkyard.core.server.JoinKey;
 import chunkyard.core.server.JoinPage;
 import chunkyard.core.server.OpenJoinPage;
 import chunkyard.core.server.Picture;
+import io.smallrye.common.annotation.RunOnVirtualThread;
 
 /** The only part of the API that needs no sign-in. */
 @Path("/api/v1/join/{key}")
 class JoinResource {
 
+    private static final String PACK = "application/x-modrinth-modpack+zip";
+
     private final OpenJoinPage openJoinPage;
+    private final OpenPack openPack;
     private final Addresses addresses;
 
-    JoinResource(OpenJoinPage openJoinPage, Addresses addresses) {
+    JoinResource(OpenJoinPage openJoinPage, OpenPack openPack, Addresses addresses) {
         this.openJoinPage = openJoinPage;
+        this.openPack = openPack;
         this.addresses = addresses;
     }
 
@@ -29,7 +47,24 @@ class JoinResource {
     public Invitation get(@PathParam("key") String key) {
         JoinPage page = openJoinPage.open(new JoinKey(key));
         return new Invitation(page.server(), page.picture(), page.version(), page.owner(), addresses.forPort(page.port()),
-                page.online(), page.playing(), page.open());
+                page.online(), page.playing(), page.open(),
+                openPack.look(new JoinKey(key)).map(PackView::of).orElse(null));
+    }
+
+    @GET
+    @Path("pack")
+    @Produces(PACK)
+    @RunOnVirtualThread
+    @APIResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = PACK, schema = @Schema(type = SchemaType.STRING, format = "binary")))
+    @Operation(operationId = "getPack", summary = "All mods that friends need, in one file for their launcher",
+            description = "In the format of Modrinth, which most launchers understand.")
+    public Response pack(@PathParam("key") String key) {
+        JoinKey friend = new JoinKey(key);
+        String address = addresses.forPort(openJoinPage.open(friend).port());
+        openPack.look(friend).orElseThrow(NotFoundException::new);
+        StreamingOutput pack = out -> openPack.write(friend, address, out);
+        return Response.ok(pack, PACK).header(HttpHeaders.CONTENT_DISPOSITION, "attachment").build();
     }
 
     @Schema(name = "JoinPage", requiredProperties = {"server", "picture", "version", "owner", "address", "online", "playing",
@@ -37,6 +72,17 @@ class JoinResource {
     record Invitation(String server, Picture picture, String version, String owner, String address, boolean online,
             int playing,
             @Schema(description = "Whether everyone who has the address can join, and not only those somebody added")
-            boolean open) {
+            boolean open,
+            @Schema(description = "Left out if the normal game is all that friends can use") PackView pack) {
+    }
+
+    @Schema(name = "FriendPack", requiredProperties = {"needed", "extras", "changed"})
+    record PackView(@Schema(description = "The mods without which nobody can join") List<String> needed,
+            @Schema(description = "The mods that make it nicer") List<String> extras,
+            @Schema(description = "Whoever has an older one should get it again") Instant changed) {
+
+        private static PackView of(PackContent content) {
+            return new PackView(content.needed(), content.extras(), content.changed());
+        }
     }
 }

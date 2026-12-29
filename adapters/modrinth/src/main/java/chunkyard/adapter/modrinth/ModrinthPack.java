@@ -1,0 +1,102 @@
+package chunkyard.adapter.modrinth;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+import chunkyard.core.mod.Pack;
+import chunkyard.core.mod.Pack.Part;
+import chunkyard.core.mod.Release.Jar;
+import chunkyard.core.mod.port.PackFormat;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Modrinth's format for packs, which most launchers understand. It names the mods, and the launcher downloads them. Only
+ * what Modrinth does not know is in the pack itself.
+ */
+@ApplicationScoped
+class ModrinthPack implements PackFormat {
+
+    /** Goes over the files of the game as it is. */
+    private static final String EXTRAS = "client-overrides/";
+
+    private final ObjectMapper json;
+
+    ModrinthPack(ObjectMapper json) {
+        this.json = json;
+    }
+
+    @Override
+    public void write(Pack pack, OutputStream out) throws IOException {
+        ZipOutputStream zip = new ZipOutputStream(out);
+        List<Map<String, Object>> files = new ArrayList<>();
+        for (Part part : pack.parts()) {
+            if (part.mod().release().isPresent()) {
+                files.add(describe(part, part.mod().release().get().jar()));
+            } else {
+                zip.putNextEntry(new ZipEntry(EXTRAS + "mods/" + part.mod().file()));
+                try (InputStream content = part.content().get()) {
+                    content.transferTo(zip);
+                }
+            }
+        }
+        zip.putNextEntry(new ZipEntry(EXTRAS + "servers.dat"));
+        zip.write(serverList(pack));
+        zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+        Map<String, Object> index = new LinkedHashMap<>();
+        index.put("formatVersion", 1);
+        index.put("game", "minecraft");
+        index.put("versionId", pack.minecraft() + "-" + pack.parts().stream().map(part -> part.mod().modified())
+                .max(Comparator.naturalOrder()).map(changed -> changed.getEpochSecond()).orElse(0L));
+        index.put("name", pack.name());
+        index.put("files", files);
+        index.put("dependencies", Map.of("minecraft", pack.minecraft(), "fabric-loader", pack.software()));
+        zip.write(json.writeValueAsBytes(index));
+        zip.finish();
+    }
+
+    private static Map<String, Object> describe(Part part, Jar jar) {
+        return Map.of(
+                "path", "mods/" + part.mod().file(),
+                "hashes", Map.of("sha1", jar.sha1(), "sha512", jar.sha512()),
+                "env", Map.of("client", part.needed() ? "required" : "optional", "server", "required"),
+                "downloads", List.of(jar.address()),
+                "fileSize", jar.size());
+    }
+
+    /** So that the server is in the list of the game already. The format is NBT, which only needs a few of its types here. */
+    private static byte[] serverList(Pack pack) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream file = new DataOutputStream(bytes);
+        int end = 0;
+        int text = 8;
+        int list = 9;
+        int compound = 10;
+        file.writeByte(compound);
+        file.writeUTF("");
+        file.writeByte(list);
+        file.writeUTF("servers");
+        file.writeByte(compound);
+        file.writeInt(1);
+        file.writeByte(text);
+        file.writeUTF("name");
+        file.writeUTF(pack.name());
+        file.writeByte(text);
+        file.writeUTF("ip");
+        file.writeUTF(pack.address());
+        file.writeByte(end);
+        file.writeByte(end);
+        return bytes.toByteArray();
+    }
+}

@@ -37,16 +37,41 @@ public enum ErrorCode {
     /** A newer Minecraft has played it, and no version can open a world from its future. */
     WORLD_TOO_NEW,
     UPLOAD_BROKEN,
+    /** This kind of server takes neither mods nor plugins. */
+    MODS_IMPOSSIBLE,
+    MOD_NOT_FOUND,
+    /** It exists, but not for the kind and version of this server. */
+    MOD_NOT_READY,
+    /** It only does something in the game of a player. */
+    MOD_ONLY_FOR_PLAYERS,
+    /** It does not work together with another one that is there. */
+    MOD_CONFLICT,
+    /** Others do not work without it. */
+    MOD_NEEDED,
+    /** What was uploaded is no mod or plugin for this kind of server. */
+    MOD_FILE_WRONG,
+    FILE_NOT_FOUND,
+    FILE_PATH_INVALID,
+    /** It is no text, too long, or not for people to change. */
+    FILE_NOT_EDITABLE,
+    /** Somebody else has changed it since it was opened. */
+    FILE_CHANGED,
     /** Another job already works on the same server, or on the backups of all servers. */
     JOB_RUNNING,
 
     /** There is nothing here that could run a server, or it does not answer. */
     SERVERS_CANNOT_RUN,
     MINECRAFT_UNREACHABLE,
+    /** The makers of what takes plugins or mods do not answer. */
+    SOFTWARE_UNREACHABLE,
+    /** The place where mods and plugins come from does not answer. */
+    MODS_UNREACHABLE,
     DOWNLOAD_FAILED,
     PORT_TAKEN,
     SERVER_CRASHED,
     SERVER_OUT_OF_MEMORY,
+    /** Mods miss something or do not get along, so the server did not even start. */
+    MODS_KEEP_IT_DOWN,
     /** It is online, but did not do what it was told. */
     SERVER_NOT_ANSWERING,
     /** It does not confirm that it has saved its world, so its files are not safe to copy. */

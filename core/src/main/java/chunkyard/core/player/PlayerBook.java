@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -46,7 +47,7 @@ public final class PlayerBook implements ServerEvents {
     /** Everything else could mean something else in a console. Minecraft has no other names. */
     private static final Pattern NAME = Pattern.compile("\\w{1,16}");
 
-    private static final Pattern ALLOWED = Pattern.compile("There are (?:no|\\d+) .*whitelisted player.*");
+    private static final Pattern ALLOWED = Pattern.compile("There are (no|\\d+) .*whitelisted player.*");
     private static final int TRIES_TO_RELOAD = 5;
 
     private final ServerFleet fleet;
@@ -138,10 +139,11 @@ public final class PlayerBook implements ServerEvents {
             // It has read the file or is about to, and does this as soon as it can.
             fleet.tell(server, "whitelist reload");
         } else if (state == ServerState.ONLINE) {
-            String answer = "There are " + (allowed.isEmpty() ? "no" : allowed.size()) + " ";
+            List<String> count = allowed.isEmpty() ? List.of("no", "0") : List.of(String.valueOf(allowed.size()));
             for (int tries = 0; tries < TRIES_TO_RELOAD; tries++) {
                 fleet.tell(server, "whitelist reload");
-                if (fleet.ask(server, List.of("whitelist list"), ALLOWED).getFirst().startsWith(answer)) {
+                Matcher answer = ALLOWED.matcher(fleet.ask(server, List.of("whitelist list"), ALLOWED).getFirst());
+                if (answer.matches() && count.contains(answer.group(1))) {
                     return;
                 }
             }

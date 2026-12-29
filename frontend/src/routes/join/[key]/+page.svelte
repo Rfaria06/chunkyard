@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { t } from '#lib/i18n/index.ts';
+	import { page } from '$app/state';
+	import { shortDay } from '#lib/time.svelte.ts';
 	import About from '#lib/ui/About.svelte';
+	import Button from '#lib/ui/Button.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
 	import Dot from '#lib/ui/Dot.svelte';
 	import World from '#lib/worlds/World.svelte';
@@ -9,7 +12,14 @@
 
 	let { data } = $props();
 
+	let explaining = $state(false);
+
 	const title = $derived(t.join.title(data.server));
+	const needed = $derived(data.pack?.needed.length ? data.pack : undefined);
+	const pack = $derived({
+		href: `/api/v1/join/${page.params.key}/pack`,
+		download: `${data.server}.mrpack`
+	});
 
 	$effect(() => {
 		const timer = setInterval(() => {
@@ -25,6 +35,21 @@
 	<title>{title}</title>
 </svelte:head>
 
+{#snippet getPack(main: boolean)}
+	<div class="pack">
+		<Button {main} href={pack.href} download={pack.download}>{t.join.getPack}</Button>
+		<Button onclick={() => (explaining = !explaining)}>{t.join.howTo}</Button>
+	</div>
+	{#if explaining}
+		<ol class="steps">
+			{#each t.join.packSteps as step (step)}<li>{step}</li>{/each}
+		</ol>
+		<p>
+			<a href="https://modrinth.com/app" target="_blank" rel="noreferrer">{t.join.modrinthApp}</a>
+		</p>
+	{/if}
+{/snippet}
+
 <div class="page">
 	<header style:--glow={worlds[data.picture].glow}>
 		<World picture={data.picture} width={216} />
@@ -39,19 +64,37 @@
 	</header>
 	<main>
 		<ol>
-			<li>
-				<h2>{t.join.install(data.version)}</h2>
-				<p>{t.join.installText(data.version)}</p>
-			</li>
+			{#if needed}
+				<li>
+					<h2>{t.join.pack}</h2>
+					<p>
+						{t.join.packText(data.version, data.server)}
+						{t.join.packChanged(shortDay(needed.changed))}
+					</p>
+					{@render getPack(true)}
+				</li>
+			{:else}
+				<li>
+					<h2>{t.join.install(data.version)}</h2>
+					<p>{t.join.installText(data.version)}</p>
+				</li>
+			{/if}
 			<li>
 				<h2>{t.join.add}</h2>
-				<p>{t.join.addText}</p>
+				<p>{needed ? t.join.addTextPack : t.join.addText}</p>
 				<div class="address"><b>{data.address}</b><Copy main text={data.address} /></div>
 			</li>
 			<li>
 				<h2>{data.open ? t.join.open : t.join.getAdded}</h2>
 				<p>{data.open ? t.join.openText : t.join.getAddedText(data.owner)}</p>
 			</li>
+			{#if data.pack && !needed}
+				<li>
+					<h2>{t.join.extras}</h2>
+					<p>{t.join.extrasText(data.pack.extras)}</p>
+					{@render getPack(false)}
+				</li>
+			{/if}
 		</ol>
 	</main>
 	<footer><About /></footer>
@@ -131,6 +174,25 @@
 		color: var(--text-muted);
 		font-size: 15px;
 		line-height: 1.5;
+	}
+
+	.pack {
+		display: flex;
+		gap: 10px;
+		margin-top: 10px;
+	}
+
+	.steps {
+		margin: 12px 0;
+		padding-left: 20px;
+		list-style: decimal;
+	}
+
+	.steps li {
+		padding: 4px 0;
+		border: 0;
+		color: var(--text-muted);
+		font-size: 15px;
 	}
 
 	.address {

@@ -25,8 +25,7 @@ import java.util.regex.Pattern;
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.account.AccountId;
-import chunkyard.core.server.ServerStatus.Download;
-import chunkyard.core.server.port.MinecraftReleases;
+import chunkyard.core.server.ServerStatus.Step;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime;
 import chunkyard.core.server.port.ServerRuntime.Launch;
@@ -66,6 +65,7 @@ public final class ServerFleet {
     private final Servers servers;
     private final ServerRuntime runtime;
     private final ServerSetup setup;
+    private final StartChanges changes;
     private final Executor threads;
     private final InstantSource clock;
     private final Duration second;
@@ -77,15 +77,16 @@ public final class ServerFleet {
 
     /** @param threads has to run every task on a thread of its own, as most of them take as long as a server runs */
     public ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
-            MinecraftReleases releases, Executor threads, InstantSource clock) {
-        this(servers, runtime, folders, properties, releases, threads, clock, Duration.ofSeconds(1));
+            ServerPrograms programs, StartChanges changes, Executor threads, InstantSource clock) {
+        this(servers, runtime, folders, properties, programs, changes, threads, clock, Duration.ofSeconds(1));
     }
 
     ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
-            MinecraftReleases releases, Executor threads, InstantSource clock, Duration second) {
+            ServerPrograms programs, StartChanges changes, Executor threads, InstantSource clock, Duration second) {
         this.servers = servers;
         this.runtime = runtime;
-        this.setup = new ServerSetup(releases, folders, properties);
+        this.setup = new ServerSetup(programs, folders, properties);
+        this.changes = changes;
         this.threads = threads;
         this.clock = clock;
         this.second = second;
@@ -143,7 +144,11 @@ public final class ServerFleet {
         servers.add(server, createdBy, licenceAcceptedAt);
         LiveServer live = new LiveServer(server, ServerState.OFF, watchers);
         fleet.put(server.id(), live);
-        return start(server.id());
+        if (server.wanted()) {
+            return start(server.id());
+        }
+        live.update(known -> known);
+        return live.now();
     }
 
     ServerNow start(ServerId id) {
@@ -232,7 +237,13 @@ public final class ServerFleet {
 
     /** Types something for a person who did not type it themselves. */
     public void tell(ServerId id, String command) {
-        runtime.type(id, command);
+        typeForMinecraft(get(id), command);
+    }
+
+    /** Plugins like to replace commands such as "list" with their own, which answer something else. */
+    private void typeForMinecraft(LiveServer live, String command) {
+        runtime.type(live.server().id(),
+                live.server().kind() == ServerKind.PAPER ? "minecraft:" + command : command);
     }
 
     /**
@@ -243,7 +254,9 @@ public final class ServerFleet {
      */
     public List<String> ask(ServerId id, List<String> questions, Pattern answer) {
         try {
-            List<String> answers = get(id).ask(() -> runtime.type(id, String.join("\n", questions)), answer,
+            LiveServer live = get(id);
+            List<String> answers = live.ask(() -> typeForMinecraft(live, String.join(
+                    live.server().kind() == ServerKind.PAPER ? "\nminecraft:" : "\n", questions)), answer,
                     questions.size(), second.multipliedBy(SECONDS_TO_ANSWER));
             if (answers.size() < questions.size()) {
                 throw new ChunkyardException(ErrorCode.SERVER_NOT_ANSWERING);
@@ -287,6 +300,11 @@ public final class ServerFleet {
         live.allowPlayers(setup.maxPlayers(live.server()));
     }
 
+    /** Which plugins the running server goes on without, by file or name, and the reasons as far as it said any. */
+    public Map<String, String> notLoaded(ServerId id) {
+        return get(id).notLoaded();
+    }
+
     /** Whether the server still runs with the memory it had before. */
     public boolean isMemoryWaiting(ServerId id) {
         return get(id).isMemoryWaiting();
@@ -327,10 +345,9 @@ public final class ServerFleet {
 
     /** Returns false if the server ended before it had saved everything. */
     private boolean pauseSaving(LiveServer live) throws InterruptedException {
-        ServerId id = live.server().id();
         int saves = live.saves();
-        runtime.type(id, "save-off");
-        runtime.type(id, "save-all flush");
+        typeForMinecraft(live, "save-off");
+        typeForMinecraft(live, "save-all flush");
         if (live.awaitSave(saves, second.multipliedBy(SECONDS_TO_SAVE))) {
             return true;
         }
@@ -345,7 +362,7 @@ public final class ServerFleet {
         boolean interrupted = Thread.interrupted();
         for (int tries = 1; live.isUp(); tries++) {
             try {
-                runtime.type(live.server().id(), "save-on");
+                typeForMinecraft(live, "save-on");
                 break;
             } catch (ChunkyardException e) {
                 interrupted |= Thread.interrupted();
@@ -383,6 +400,7 @@ public final class ServerFleet {
         try {
             requireNotRunning(id);
             work.run();
+            changes.forget(id);
         } catch (ChunkyardException e) {
             if (e.code() == ErrorCode.STOPPED_HALFWAY) {
                 live.failed(e.code());
@@ -443,8 +461,8 @@ public final class ServerFleet {
             live.started(setup.maxPlayers(live.server()));
             live.become(ServerStatus.of(ServerState.STARTING));
             // In case Chunkyard went down in the middle of a backup.
-            runtime.type(id, "save-on");
-            runtime.type(id, "list");
+            typeForMinecraft(live, "save-on");
+            typeForMinecraft(live, "list");
         } else {
             launch(live);
         }
@@ -457,13 +475,18 @@ public final class ServerFleet {
             RunEnd end = runtime.follow(live.server().id(), (at, printed) -> print(live, at, printed));
             Server before = live.server();
             Set<String> playing = live.players();
-            ServerState state = live.ended(end, clock.instant());
+            boolean tryAgain = !live.wasOnline() && live.now().status().state() == ServerState.STARTING
+                    && changes.failed(before, live.log());
+            ServerState state = live.ended(end, clock.instant(), tryAgain);
             rememberWhoPlayed(live, before, playing, live.server().lastPlayed());
             if (state == ServerState.OFF && live.server().wanted()) {
                 want(live, false);
             }
             if (state != ServerState.PREPARING) {
                 return;
+            }
+            if (tryAgain) {
+                withFiles(live, () -> changes.takeBack(live.server(), progressOf(live)));
             }
             launch(live);
         }
@@ -476,6 +499,12 @@ public final class ServerFleet {
         live.print(at, printed);
         rememberWhoPlayed(live, before, playing, Optional.of(at));
         if (!wasOnline && live.now().status().state() == ServerState.ONLINE) {
+            // Before anything else can happen, because it may end again at any moment.
+            try {
+                changes.worked(live.server());
+            } catch (RuntimeException e) {
+                LOG.log(Level.ERROR, "The changes to " + before.name() + " are made again with its next start", e);
+            }
             // Not on this thread, because it has to go on reading before anybody can ask the server something.
             listeners.forEach(listener -> threads.execute(() -> tell(listener, on -> on.online(live.server()))));
         }
@@ -506,26 +535,35 @@ public final class ServerFleet {
         }
     }
 
-    /** Waits for a backup that is still reading the files. */
     private void launch(LiveServer live) throws InterruptedException {
+        withFiles(live, () -> launchNow(live));
+    }
+
+    /** Waits for a backup that is still reading the files. */
+    private static void withFiles(LiveServer live, Runnable work) throws InterruptedException {
         live.files().lockInterruptibly();
         try {
-            launchNow(live);
+            work.run();
         } finally {
             live.files().unlock();
         }
     }
 
+    private static StartChanges.Progress progressOf(LiveServer live) {
+        return (what, percent) -> live.become(ServerStatus.preparing(what, percent));
+    }
+
     private void launchNow(LiveServer live) {
         Server server = live.server();
-        setup.prepare(server, percent -> live.become(ServerStatus.downloading(Download.What.MINECRAFT, percent)));
+        changes.make(server, progressOf(live));
+        setup.prepare(server, progressOf(live).with(Step.What.MINECRAFT));
         live.started(setup.maxPlayers(server));
         int otherPorts = setup.hasRunBefore(server) ? 0 : OTHER_PORTS_TO_TRY;
         while (true) {
             try {
                 runtime.start(
-                        new Launch(server.id(), server.java(), server.memory(), server.port(), JavaChoice.arguments(server)),
-                        percent -> live.become(ServerStatus.downloading(Download.What.JAVA, percent)));
+                        new Launch(server.id(), server.java(), server.memory(), server.port(), setup.arguments(server)),
+                        progressOf(live).with(Step.What.JAVA));
                 live.become(ServerStatus.of(ServerState.STARTING));
                 return;
             } catch (ChunkyardException e) {
@@ -555,10 +593,9 @@ public final class ServerFleet {
     }
 
     private void warnAndStop(LiveServer live, String warning) throws InterruptedException {
-        ServerId id = live.server().id();
         for (int left = WARNING_SECONDS; left > 0 && !live.players().isEmpty() && isStopping(live); left--) {
             if (left == WARNING_SECONDS || left <= 3) {
-                runtime.type(id, "say " + MessageFormat.format(CHAT.getString(warning), left));
+                typeForMinecraft(live, "say " + MessageFormat.format(CHAT.getString(warning), left));
             }
             Thread.sleep(second);
         }
@@ -571,7 +608,7 @@ public final class ServerFleet {
         live.files().lockInterruptibly();
         try {
             if (isStopping(live)) {
-                runtime.type(live.server().id(), "stop");
+                typeForMinecraft(live, "stop");
             }
         } finally {
             live.files().unlock();

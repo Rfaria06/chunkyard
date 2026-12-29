@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,8 +33,6 @@ import chunkyard.core.server.port.ServerFolders.Replacement;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
 
 class LocalServerFoldersTest {
-
-    private static final String SHA1_OF_HELLO = "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d";
 
     @TempDir
     Path data;
@@ -127,15 +126,21 @@ class LocalServerFoldersTest {
     }
 
     @Test
-    void onlyKeepsACompleteDownload() {
+    void onlyKeepsACompleteFile() {
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("The connection is gone");
+            }
+        };
         assertThatExceptionOfType(ChunkyardException.class)
-                .isThrownBy(() -> folders.save(server, "server.jar", stream("hell"), SHA1_OF_HELLO))
-                .extracting(ChunkyardException::code).isEqualTo(ErrorCode.DOWNLOAD_FAILED);
-        assertThat(folders.contains(server, "server.jar")).isFalse();
+                .isThrownBy(() -> folders.save(server, "maps.jar", new SequenceInputStream(stream("hell"), broken)))
+                .extracting(ChunkyardException::code).isEqualTo(ErrorCode.UPLOAD_BROKEN);
+        assertThat(folders.files(server)).isEmpty();
 
-        folders.save(server, "server.jar", stream("hello"), SHA1_OF_HELLO);
+        folders.save(server, "maps.jar", stream("hello"));
 
-        assertThat(folders.read(server, "server.jar")).contains("hello");
+        assertThat(folders.read(server, "maps.jar")).contains("hello");
     }
 
     @Test
@@ -156,6 +161,8 @@ class LocalServerFoldersTest {
         assertThat(folders.open(server, "world/level.dat").orElseThrow()).hasContent("level");
         assertThat(folders.open(server, "world/link")).isEmpty();
         assertThat(folders.open(server, "everything/secret")).isEmpty();
+        assertThat(folders.read(server, "world/link")).isEmpty();
+        assertThat(folders.read(server, "everything/secret")).isEmpty();
         assertThat(folders.open(server, "world/gone")).isEmpty();
         assertThat(folders.files(new ServerId(UUID.randomUUID()))).isEmpty();
     }

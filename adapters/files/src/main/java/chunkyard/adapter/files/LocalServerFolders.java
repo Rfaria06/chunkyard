@@ -11,13 +11,10 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +32,9 @@ import chunkyard.core.server.port.ServerFolders;
 @ApplicationScoped
 class LocalServerFolders implements ServerFolders {
 
+    /** Below this, a file could not be written because of the space, whatever the system calls it. */
+    private static final long NOTHING_LEFT = 16 << 20;
+
     private final Path servers;
 
     LocalServerFolders(@ConfigProperty(name = "chunkyard.data-dir", defaultValue = "/data") Path dataFolder) {
@@ -49,13 +49,13 @@ class LocalServerFolders implements ServerFolders {
     /** Servers before Minecraft 1.20 write some files in another encoding, and what does not fit is replaced. */
     @Override
     public Optional<String> read(ServerId server, String path) {
-        try {
-            return Optional.of(new String(Files.readAllBytes(resolve(server, path)), StandardCharsets.UTF_8));
-        } catch (NoSuchFileException e) {
-            return Optional.empty();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return open(server, path).map(file -> {
+            try (file) {
+                return new String(file.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 
     @Override
@@ -65,7 +65,8 @@ class LocalServerFolders implements ServerFolders {
             makeWay(folderOf(server), file.getParent());
             Path unfinished = unfinished(file);
             Files.deleteIfExists(unfinished);
-            Files.writeString(unfinished, content);
+            // Fails if a mod has put a link there right now, which could lead anywhere.
+            Files.writeString(unfinished, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             Files.move(unfinished, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -73,20 +74,16 @@ class LocalServerFolders implements ServerFolders {
     }
 
     @Override
-    public void save(ServerId server, String path, InputStream content, String sha1) {
+    public void save(ServerId server, String path, InputStream content) {
         Path file = resolve(server, path);
         Path unfinished = unfinished(file);
         try {
             makeWay(folderOf(server), file.getParent());
-            DigestInputStream download = new DigestInputStream(content, sha1());
-            Files.copy(download, unfinished, StandardCopyOption.REPLACE_EXISTING);
-            String received = HexFormat.of().formatHex(download.getMessageDigest().digest());
-            if (!received.equalsIgnoreCase(sha1)) {
-                throw new IOException("The download has the checksum " + received + " and not " + sha1);
-            }
+            Files.copy(content, unfinished, StandardCopyOption.REPLACE_EXISTING);
             Files.move(unfinished, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new ChunkyardException(ErrorCode.DOWNLOAD_FAILED, e);
+            deleteIfThere(unfinished);
+            throw new ChunkyardException(isFull(folderOf(server)) ? ErrorCode.DISK_FULL : ErrorCode.UPLOAD_BROKEN, e);
         }
     }
 
@@ -217,11 +214,19 @@ class LocalServerFolders implements ServerFolders {
         return file.resolveSibling(file.getFileName() + ".unfinished");
     }
 
-    private static MessageDigest sha1() {
+    private static void deleteIfThere(Path file) {
         try {
-            return MessageDigest.getInstance("SHA-1");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            // The next attempt replaces it.
+        }
+    }
+
+    static boolean isFull(Path folder) {
+        try {
+            return Files.getFileStore(folder).getUsableSpace() < NOTHING_LEFT;
+        } catch (IOException e) {
+            return false;
         }
     }
 }

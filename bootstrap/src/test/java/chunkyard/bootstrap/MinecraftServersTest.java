@@ -9,6 +9,7 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +36,7 @@ import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.RequestOptions;
+import com.microsoft.playwright.options.SelectOption;
 
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
@@ -120,7 +122,7 @@ class MinecraftServersTest {
         assertThat(address[0]).isEqualTo("localhost");
         new Socket("localhost", address.length > 1 ? Integer.parseInt(address[1]) : 25565).close();
 
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         Locator log = page.getByRole(AriaRole.LOG);
         assertThat(log).containsText("Done (0.123s)!");
         type(page, "/join mika");
@@ -144,7 +146,7 @@ class MinecraftServersTest {
             assertThat(friend.page().getByText("This link does not work anymore.")).isVisible();
         }
 
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "leave mika");
         button(page, "Stop").click();
         waitForState(page, "Off");
@@ -188,7 +190,7 @@ class MinecraftServersTest {
         assertThat(backups.first()).containsText("Before the castle");
         assertThat(backups.first()).containsText("Kept forever");
 
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         Locator log = page.getByRole(AriaRole.LOG);
         type(page, "build a castle");
         type(page, "buildings");
@@ -200,7 +202,7 @@ class MinecraftServersTest {
         assertThat(page.getByText("Hearthwood went back to"))
                 .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
         waitForState(page, "Online");
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "buildings");
         assertThat(log).containsText("Here stands a tree");
         assertThat(log).not().containsText("castle");
@@ -211,7 +213,7 @@ class MinecraftServersTest {
         button(page, "Go back").click();
         assertThat(backups).hasCount(3, new LocatorAssertions.HasCountOptions().setTimeout(PATIENCE));
         waitForState(page, "Online");
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "buildings");
         assertThat(log).containsText("Here stands a tree, a castle");
 
@@ -251,7 +253,7 @@ class MinecraftServersTest {
         page.reload();
         assertThat(page.getByLabel("Role of mika")).hasValue("MODERATOR");
 
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "join mika");
         link(page, "Players").click();
         assertThat(mika).containsText("Playing now");
@@ -304,7 +306,7 @@ class MinecraftServersTest {
         button(page, "Restart now").click();
         assertThat(page.getByText("“Memory” counts after a restart."))
                 .isHidden(new LocatorAssertions.IsHiddenOptions().setTimeout(PATIENCE));
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         // Chunkyard asks the server for its game rules, which would only be in the way here.
         assertThat(page.getByRole(AriaRole.LOG)).not().containsText("Game rule");
     }
@@ -313,7 +315,7 @@ class MinecraftServersTest {
     void aServerChangesBetweenWorlds() throws Exception {
         Page page = visitor.signIn("alex", "/servers/new");
         createServer(page, "Oakridge");
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "build a castle");
         link(page, "World").click();
 
@@ -325,7 +327,7 @@ class MinecraftServersTest {
         assertThat(page.getByText("In use, ")).isVisible();
         assertThat(button(page, "More for First world")).isVisible();
         waitForState(page, "Online");
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "buildings");
         Locator log = page.getByRole(AriaRole.LOG);
         assertThat(log).containsText("Here stands a tree");
@@ -341,7 +343,7 @@ class MinecraftServersTest {
         button(page, "Switch").last().click();
         assertThat(button(page, "More for The north")).isVisible();
         waitForState(page, "Online");
-        link(page, "Console").click();
+        link(page, "Console and files").click();
         type(page, "buildings");
         assertThat(log).containsText("Here stands island/buildings.txt");
 
@@ -358,6 +360,131 @@ class MinecraftServersTest {
                 .setInputFiles(new FilePayload("holiday.zip", "application/zip", zip("beach.jpg")));
         button(page, "Upload").click();
         assertThat(page.getByText("There is no Minecraft world in this zip.").first()).isVisible();
+    }
+
+    @Test
+    void modsAreTriedOutAndTakenBackIfTheServerDoesNotStart() throws Exception {
+        Page page = visitor.signIn("alex", "/servers/new");
+        page.getByText("With mods").click();
+        name(page).fill("Snowfall");
+        page.getByLabel("I accept the Minecraft licence terms").check();
+        button(page, "Create and choose mods").click();
+        assertThat(heading(page, "No mods yet")).isVisible();
+        add(page, "Backpacks");
+        assertThat(page.getByText("2 changes count with the next start.")).isVisible();
+        assertThat(row(page, "Library")).containsText("Needed by Backpacks");
+        button(page, "Start now").click();
+        waitForState(page, "Online");
+        assertThat(page.getByText("2 changes count")).hasCount(0);
+        assertThat(row(page, "Library")).containsText("Friends need it too");
+        assertThat(row(page, "Backpacks")).containsText("Up to date");
+
+        String joinPage = page.request().get("/api/v1/servers").text().replaceAll(".*\"joinPage\":\"([^\"]+)\".*", "$1");
+        try (Visitor friend = new Visitor(app)) {
+            friend.page().navigate(joinPage);
+            assertThat(friend.page().getByText("Minecraft 26.4.1 with everything Snowfall needs, in one file.")).isVisible();
+            Download pack = friend.page().waitForDownload(() -> link(friend.page(), "Get the pack").click());
+            assertThat(pack.suggestedFilename()).isEqualTo("Snowfall.mrpack");
+            try (ZipFile zip = new ZipFile(pack.path().toFile())) {
+                assertThat(new String(zip.getInputStream(zip.getEntry("modrinth.index.json")).readAllBytes(),
+                        StandardCharsets.UTF_8)).contains("mods/backpacks-1.2.jar", "mods/library-1.1.jar", "\"required\"");
+            }
+        }
+
+        page.getByLabel("Find something new").fill("broken");
+        add(page, "Broken");
+        button(page, "Restart now").click();
+        assertThat(page.getByText("Snowfall did not start with the changes, so it went back to how it was."))
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        assertThat(page.getByText("Mod 'Broken' (broken) 1.1 requires any version of glue, which is missing!")).isVisible();
+        waitForState(page, "Online");
+        button(page, "Leave everything as it is").click();
+        assertThat(page.getByText("Snowfall did not start")).hasCount(0);
+        assertThat(row(page, "Broken")).hasCount(0);
+
+        page.locator("#file").setInputFiles(
+                new FilePayload("old.jar", "application/java-archive", StandInCatalog.jar("backpacks", 1)));
+        assertThat(row(page, "Backpacks")).containsText("Gets 1.1");
+        button(page, "Restart now").click();
+        assertThat(row(page, "Backpacks")).not().containsText("Gets 1.1",
+                new LocatorAssertions.ContainsTextOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+        link(page, "Scheduled tasks").click();
+        Locator look = page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText("Look for updates"))
+                .filter(new Locator.FilterOptions().setHasText("Snowfall"));
+        look.getByRole(AriaRole.BUTTON).click();
+        assertThat(look).containsText("Found 1");
+        link(page, "Servers").first().click();
+        assertThat(page.getByText("Snowfall has an update.")).isVisible();
+        link(page, "Have a look").click();
+        assertThat(heading(page, "3 mods 1 has an update")).hasCount(0);
+        assertThat(heading(page, "2 mods 1 has an update")).isVisible();
+        button(page, "More for Backpacks").click();
+        button(page, "What is new").click();
+        assertThat(page.getByText("• Bigger backpacks")).isVisible();
+        button(page, "Update").last().click();
+        assertThat(row(page, "Backpacks")).containsText("Gets 1.2");
+        button(page, "Undo").click();
+        assertThat(row(page, "Backpacks")).containsText("Update ready");
+        assertThat(page.request().get("/api/v1/catalog/mods/maps/picture").status()).isEqualTo(404);
+    }
+
+    private static void add(Page page, String mod) {
+        Locator offer = page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions().setHasText("About "
+                + mod.toLowerCase(Locale.ROOT)));
+        offer.getByRole(AriaRole.BUTTON).click();
+        assertThat(offer).containsText("Added");
+    }
+
+    private static Locator row(Page page, String text) {
+        return page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHas(
+                page.getByRole(AriaRole.ROWHEADER).filter(new Locator.FilterOptions().setHasText(text)))).first();
+    }
+
+    private static Locator heading(Page page, String text) {
+        return page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(text).setExact(true).setLevel(1));
+    }
+
+    @Test
+    void aConfigFileIsChangedWithoutBreakingIt() {
+        Page page = visitor.signIn("alex", "/servers/new");
+        page.getByText("With plugins").click();
+        assertThat(page.getByText("26.4, the newest that is ready for this")).isVisible();
+        createServer(page, "Harbour");
+        link(page, "Plugins").click();
+        assertThat(heading(page, "No plugins yet")).isVisible();
+
+        link(page, "Console and files").click();
+        page.locator("aside input[type=file]").setInputFiles(
+                new FilePayload("homes.yml", "text/yaml", "homes: 3\n".getBytes(StandardCharsets.UTF_8)));
+        button(page, "Show everything").click();
+        Locator homes = page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions().setHasText("homes.yml"));
+        homes.getByRole(AriaRole.BUTTON).filter(new Locator.FilterOptions().setHasText("Edit")).click();
+        Locator text = page.getByLabel("Text in homes.yml");
+        assertThat(text).hasValue("homes: 3\n");
+        text.fill("homes: 5\n  broken: [");
+        button(page, "Save").click();
+        assertThat(page.getByText("The server could not read this anymore. Look at line 2.")).isVisible();
+        text.fill("homes: 5\n");
+        button(page, "Save").click();
+        assertThat(page.getByText("Saved.")).isVisible();
+        page.getByLabel("Bring back").selectOption(new SelectOption().setIndex(1));
+        assertThat(text).hasValue("homes: 3\n");
+        button(page, "Save").click();
+        assertThat(page.getByText("Saved.")).isVisible();
+        button(page, "Close").click();
+        assertThat(page.getByRole(AriaRole.LOG)).isVisible();
+
+        page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions().setHasText("server.properties"))
+                .getByRole(AriaRole.BUTTON).first().click();
+        text = page.getByLabel("Text in server.properties");
+        assertThat(text).hasValue(Pattern.compile("motd=Harbour"));
+        assertThat(text).not().hasValue(Pattern.compile("management-server-secret"));
+        text.fill("motd=Come in\n");
+        button(page, "Save").click();
+        assertThat(page.getByText("Saved.")).isVisible();
+        link(page, "Settings").click();
+        assertThat(page.getByText("“Message in the list of servers” counts after a restart.")).isVisible();
     }
 
     /** Every file says its own name. */
@@ -398,7 +525,8 @@ class MinecraftServersTest {
             assertThat(robin.request().get("/api/v1/events?console=" + id).status()).isEqualTo(403);
             assertThat(robin.request().get("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
-            for (String part : List.of("players", "settings", "settings/changes", "worlds")) {
+            for (String part : List.of("players", "settings", "settings/changes", "worlds", "mods", "mods/search",
+                    "files", "files/text?path=server.properties", "files/download?path=server.properties")) {
                 assertThat(robin.request().get("/api/v1/servers/" + id + "/" + part).text()).contains("admin_only");
             }
             for (String list : List.of("scheduled-tasks", "jobs", "attention")) {

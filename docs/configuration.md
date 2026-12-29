@@ -65,8 +65,9 @@ The worlds are in the volume `data`, in `servers/<id>`, and their backups in `ba
 
 A server that crashes is started again right away. After the third crash within an hour Chunkyard leaves it off and says so.
 
-You can edit the files of a server by hand. Stop it first, because a running server overwrites them. Settings that you
-changed in Chunkyard while it was running are in `chunkyard.properties` until the next start.
+You can change the files of a server under "Console and files". Chunkyard keeps what was in a file before, the last ten
+times. If you edit them by hand instead, stop the server first, because a running server overwrites some of them. Settings
+that you changed in Chunkyard while it was running are in `chunkyard.properties` until the next start.
 
 Chunkyard asks Mojang for the names and skins of the players you add. That is the only place it sends them to.
 
@@ -75,6 +76,29 @@ everything down. After a restart of the computer, Chunkyard starts the servers a
 
 Docker is used through `/var/run/docker.sock`. For another place, such as a Docker that runs without root, mount that
 socket there instead, or set `DOCKER_HOST`.
+
+## Plugins and mods
+
+A server with plugins runs on [Paper](https://papermc.io), and one with mods on [Fabric](https://fabricmc.net). Paper is
+ready for a new version of Minecraft a few weeks later than Fabric, and Chunkyard only offers versions with a stable build.
+
+Every change counts from the next start of the server. Then Chunkyard backs it up, makes all changes together and starts it.
+If the server ends before anybody could join, it gets back everything from that backup, the world included, and starts as
+it was. Chunkyard shows what the server said, and tries the changes again when you say so. The very first start is
+different, because there is nothing to go back to yet.
+
+Chunkyard looks for updates every 6 hours. Whenever you add or update something, Paper or Fabric gets its newest build too.
+
+You can also put files into `plugins` or `mods` by hand while the server is off. Chunkyard finds out what they are by
+their checksum. A file that Modrinth does not know works as well, but has no updates. One that you turned off has `.disabled`
+at the end of its name.
+
+Friends only need something for a server with mods. The join page then has a file for them that ends in `.mrpack`. The
+Modrinth App, Prism and other launchers install the game with all the mods from it, and the server is in the list already.
+
+For all this, Chunkyard talks to `fill.papermc.io`, `fill-data.papermc.io`, `meta.fabricmc.net`, `maven.fabricmc.net`,
+`api.modrinth.com` and `cdn.modrinth.com`. They learn which plugins and mods you use, but nothing about you or your
+friends. If one of them does not answer, your servers still start.
 
 ## Backups
 
@@ -95,7 +119,8 @@ such as RustFS.
 Backups you already have do not move by themselves. Stop Chunkyard, copy everything in `/data/backups` to the new place
 under the same names, and start it again.
 
-**Without Chunkyard.** The download of a backup is an ordinary zip, and `java -jar server.jar` runs what is in it. If
+**Without Chunkyard.** The download of a backup is an ordinary zip, and `java -jar server.jar` runs what is in it, or
+`java -jar fabric-server-launch.jar` for a server with mods. If
 nothing is left but the backup folder: each file in `servers/<id of the server>` is one backup. It is plain text, says
 which server and moment it is about, and lists the checksum, size, time and name of every file. The content of a file is
 in `files`, under its checksum.

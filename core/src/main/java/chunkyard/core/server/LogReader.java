@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,9 +16,16 @@ final class LogReader {
     /** Since 26.4, everything the game itself says in the chat is marked, and chat without a signature since 1.19. */
     private static final Pattern LINE = Pattern.compile(
             "\\[[^\\]]*\\] \\[[^\\]]*/([A-Z]+)\\]: (?:System chat: |\\[Not Secure\\] )?(.*)");
+    /** Paper leaves out the thread, and puts the name of a plugin where others have the name of who is talking. */
+    private static final Pattern PAPER_LINE = Pattern.compile(
+            "\\[\\d\\d:\\d\\d:\\d\\d ([A-Z]+)\\]: (?:System chat: |(\\[Not Secure\\]) )?(.*)");
+    private static final Pattern PLUGIN = Pattern.compile("\\[(?!Server\\])[^\\]]+\\] .*");
     private static final Pattern ONLINE = Pattern.compile("Done \\([\\d.,]+s\\)! For help, .*");
     private static final Pattern JOINED = Pattern.compile("(\\w{1,16})(?: \\(formerly known as \\w+\\))? joined the game");
     private static final Pattern LEFT = Pattern.compile("(\\w{1,16}) left the game");
+    /** A plugin can give people other words when they come and go, but never these. */
+    private static final Pattern LOGGED_IN = Pattern.compile("(\\w{1,16})\\[[^\\]]*\\] logged in with entity id .*");
+    private static final Pattern DISCONNECTED = Pattern.compile("(\\w{1,16}) lost connection: .*");
     /** The answer to the command "list", which Chunkyard asks after it was away. */
     private static final Pattern PLAYER_LIST = Pattern.compile("There are \\d+.* players online:(.*)");
     /** Minecraft 1.12 says "world". */
@@ -31,21 +39,42 @@ final class LogReader {
     /** What a server says about {@link chunkyard.core.server.port.ServerControl}, which would only confuse people. */
     private static final Pattern ABOUT_CHUNKYARD = Pattern.compile("RPC Connection #\\d+: .*");
 
+    /** Paper goes on without a plugin that is broken, so nobody would notice. In the words of every version. */
+    private static final Pattern NOT_LOADED = Pattern.compile("(?:.*Could not load (?:plugin )?'(?:plugins/)?([^']+)'.*"
+            + "|.*Error loading plugin: .*'plugins/([^']+)'.*|.*Error occurred while enabling (.+?) \\(Is it up to date\\?\\))");
+    private static final Pattern REASON = Pattern.compile("(?:[\\w$]+\\.)+[\\w$]*(?:Exception|Error): (.+)");
+    /** How servers before 1.13 write colours. */
+    private static final Pattern COLOR = Pattern.compile("§.");
+
+    /** What Fabric says before it lists what is wrong. */
+    private static final Pattern WRONG_MODS = Pattern.compile("Incompatible mods? found!.*");
+
     private LogReader() {
     }
 
-    static LogLine read(Instant at, String printed) {
+    static LogLine read(Instant at, String colored) {
+        String printed = COLOR.matcher(colored).replaceAll("");
         Matcher line = LINE.matcher(printed);
-        if (!line.matches()) {
-            // The lines of a stack trace, and whatever Java itself has to say.
-            return new LogLine(at, Kind.NORMAL, printed);
+        if (line.matches()) {
+            return new LogLine(at, kindOf(line.group(1), line.group(2)), line.group(2));
         }
-        String text = line.group(2);
-        return new LogLine(at, switch (line.group(1)) {
-            case "ERROR", "FATAL" -> Kind.ERROR;
+        Matcher paper = PAPER_LINE.matcher(printed);
+        if (paper.matches()) {
+            String text = paper.group(3);
+            Kind kind = kindOf(paper.group(1), text);
+            boolean fromPlugin = kind == Kind.CHAT && paper.group(2) == null && PLUGIN.matcher(text).matches();
+            return new LogLine(at, fromPlugin ? Kind.NORMAL : kind, text);
+        }
+        // The lines of a stack trace, and whatever Java itself has to say.
+        return new LogLine(at, Kind.NORMAL, printed);
+    }
+
+    private static Kind kindOf(String level, String text) {
+        return switch (level) {
+            case "ERROR", "FATAL", "SEVERE" -> Kind.ERROR;
             case "WARN" -> Kind.WARNING;
             default -> kindOf(text);
-        }, text);
+        };
     }
 
     private static Kind kindOf(String text) {
@@ -74,11 +103,14 @@ final class LogReader {
     }
 
     static Optional<String> whoJoined(LogLine line) {
-        return line.kind() == Kind.JOINED ? firstGroup(JOINED, line) : Optional.empty();
+        return line.kind() == Kind.JOINED ? firstGroup(JOINED, line)
+                : line.kind() == Kind.NORMAL ? firstGroup(LOGGED_IN, line) : Optional.empty();
     }
 
     static Optional<String> whoLeft(LogLine line) {
-        return line.kind() == Kind.NORMAL ? firstGroup(LEFT, line) : Optional.empty();
+        return line.kind() == Kind.NORMAL
+                ? firstGroup(LEFT, line).or(() -> firstGroup(DISCONNECTED, line))
+                : Optional.empty();
     }
 
     static boolean isAboutChunkyard(LogLine line) {
@@ -91,6 +123,22 @@ final class LogReader {
 
     static boolean isCrash(LogLine line) {
         return line.kind() == Kind.ERROR && CRASHED.matcher(line.text()).matches();
+    }
+
+    /** The file or the name of a plugin that the server goes on without. */
+    static Optional<String> whatDidNotLoad(LogLine line) {
+        Matcher matcher = NOT_LOADED.matcher(line.text());
+        return line.kind() != Kind.ERROR || !matcher.matches() ? Optional.empty()
+                : Stream.of(1, 2, 3).map(matcher::group).filter(Objects::nonNull).findFirst();
+    }
+
+    /** What stands in the line after that. */
+    static Optional<String> reason(LogLine line) {
+        return line.kind() == Kind.NORMAL ? firstGroup(REASON, line) : Optional.empty();
+    }
+
+    static boolean isAboutWrongMods(LogLine line) {
+        return line.kind() == Kind.ERROR && WRONG_MODS.matcher(line.text()).matches();
     }
 
     static boolean isOutOfMemory(LogLine line) {

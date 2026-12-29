@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, ask, type ConsoleLine } from '#lib/api/client.ts';
+	import Editor from '#lib/files/Editor.svelte';
+	import Files from '#lib/files/Files.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -21,8 +25,20 @@
 	let onlyProblems = $state(false);
 	let command = $state('');
 	let problem = $state('');
-	let log: HTMLElement;
+	let log = $state<HTMLElement>();
 	let atEnd = true;
+
+	/** Both are in the address, so that the way back in the browser leads out of a file. */
+	const file = $derived(page.url.searchParams.get('file') ?? undefined);
+	const folder = $derived(page.url.searchParams.get('folder') ?? '');
+	let saved = $state(0);
+
+	function show(folder: string, file?: string) {
+		const query = new URLSearchParams();
+		if (folder) query.set('folder', folder);
+		if (file) query.set('file', file);
+		goto(`?${query}`, { reset: false });
+	}
 
 	const lines = $derived(onlyProblems ? live.lines.filter(isProblem) : live.lines);
 
@@ -30,7 +46,7 @@
 
 	// Follows the newest line, unless somebody scrolled up to read.
 	$effect(() => {
-		if (lines && atEnd) {
+		if (lines && atEnd && log) {
 			log.scrollTop = log.scrollHeight;
 		}
 	});
@@ -56,51 +72,102 @@
 	}
 </script>
 
-<section>
-	<header>
-		<h1>{t.server.console}</h1>
-		<label><input type="checkbox" bind:checked={onlyProblems} />{t.console.onlyProblems}</label>
-	</header>
+<div class="columns">
+	{#if file}
+		{#key file}
+			<div class="main">
+				<Editor
+					server={id}
+					path={file}
+					running={listening}
+					onclose={() => show(folder)}
+					onsave={() => saved++}
+				/>
+			</div>
+		{/key}
+	{:else}
+		<section class="main">
+			<header>
+				<h1>{t.console.title}</h1>
+				<label><input type="checkbox" bind:checked={onlyProblems} />{t.console.onlyProblems}</label>
+				<Button
+					href="/api/v1/servers/{id}/files/download?path=logs/latest.log"
+					download="{server.name}.log"
+				>
+					{t.console.downloadLog}
+				</Button>
+			</header>
 
-	<!-- Can be focused, so that people without a mouse can scroll it as well. -->
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div
-		class="log"
-		role="log"
-		tabindex="0"
-		aria-label={t.console.log}
-		bind:this={log}
-		onscroll={() => (atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40)}
-	>
-		{#each lines as line (line)}
-			<p class={line.kind.toLowerCase()}>
-				<time datetime={line.at}>{time.format(new Date(line.at))}</time>
-				<span>{line.kind === 'COMMAND' ? '› ' : ''}{line.text}</span>
-			</p>
-			{#if explain(line)}<p class="explanation">{explain(line)}</p>{/if}
-		{:else}
-			<p>{onlyProblems ? t.console.noProblems : t.console.empty}</p>
-		{/each}
-	</div>
+			<!-- Can be focused, so that people without a mouse can scroll it as well. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div
+				class="log"
+				role="log"
+				tabindex="0"
+				aria-label={t.console.log}
+				bind:this={log}
+				onscroll={() => {
+					if (log) atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+				}}
+			>
+				{#each lines as line (line)}
+					<p class={line.kind.toLowerCase()}>
+						<time datetime={line.at}>{time.format(new Date(line.at))}</time>
+						<span>{line.kind === 'COMMAND' ? '› ' : ''}{line.text}</span>
+					</p>
+					{#if explain(line)}<p class="explanation">{explain(line)}</p>{/if}
+				{:else}
+					<p>{onlyProblems ? t.console.noProblems : t.console.empty}</p>
+				{/each}
+			</div>
 
-	<form onsubmit={send}>
-		<input
-			class="text"
-			bind:value={command}
-			aria-label={t.console.command}
-			placeholder={listening ? t.console.example : t.console.off}
-			disabled={!listening}
-			required
-			autocomplete="off"
-			autocapitalize="off"
-			spellcheck="false"
+			<form onsubmit={send}>
+				<input
+					class="text"
+					bind:value={command}
+					aria-label={t.console.command}
+					placeholder={listening ? t.console.example : t.console.off}
+					disabled={!listening}
+					required
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+				/>
+				<Button main submit disabled={!listening}>{t.console.send}</Button>
+			</form>
+			{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+		</section>
+	{/if}
+	<div class="files">
+		<Files
+			server={id}
+			{folder}
+			open={file}
+			{saved}
+			onfolder={(folder) => show(folder, file)}
+			onopen={(path) => show(folder, path)}
 		/>
-		<Button main submit disabled={!listening}>{t.console.send}</Button>
-	</form>
-	{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-</section>
+	</div>
+</div>
 
 <style>
+	.columns {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 32px 48px;
+	}
+
+	.main {
+		flex: 999 1 560px;
+		min-width: 0;
+	}
+
+	.files {
+		flex: 1 1 280px;
+		min-width: 0;
+	}
+
 	section {
 		display: flex;
 		flex-direction: column;
@@ -111,11 +178,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: 12px 16px;
 	}
 
 	h1 {
+		flex: 1;
 		font-size: 24px;
 	}
 

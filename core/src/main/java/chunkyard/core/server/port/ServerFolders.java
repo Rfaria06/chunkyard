@@ -21,11 +21,11 @@ public interface ServerFolders {
     void write(ServerId server, String path, String content);
 
     /**
-     * Saves a download. The file only shows up once it is complete and has the expected checksum.
+     * Saves something of any size. The file only shows up once it is complete.
      *
-     * @throws chunkyard.core.ChunkyardException with {@code DOWNLOAD_FAILED} if it is broken or stops halfway
+     * @throws chunkyard.core.ChunkyardException with {@code UPLOAD_BROKEN} or {@code DISK_FULL}
      */
-    void save(ServerId server, String path, InputStream content, String sha1);
+    void save(ServerId server, String path, InputStream content);
 
     /** Deletes a file, or a folder with everything in it. What is not there needs no deleting. */
     void delete(ServerId server, String path);

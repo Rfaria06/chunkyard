@@ -23,7 +23,7 @@ docker rm --force $(docker ps --all --quiet --filter label=chunkyard.server)
 
 Tests use the Docker of this computer too, but run the small program in `stand-in-server` in place of Minecraft. It
 prints what Minecraft would print, keeps the same lists of people, and knows commands such as `join mika`,
-`build a castle` or `crash` for what players and bugs do. The tests for S3 start RustFS.
+`build a castle` or `crash` for what players and bugs do. With a mod whose file starts with `broken`, it does not start. The tests for S3 start RustFS.
 
 ## How the code is organised
 
@@ -34,10 +34,14 @@ prints what Minecraft would print, keeps the same lists of people, and knows com
 | `adapters/rest` | The REST API under `/api/v1` |
 | `adapters/persistence` | Postgres |
 | `adapters/docker` | Runs the Minecraft servers in Docker |
+| `adapters/papermc`, `adapters/fabric` | What makes Minecraft take plugins or mods |
+| `adapters/modrinth` | Plugins, mods and their updates, and the pack for friends |
+| `adapters/formats` | Reads what a mod says about itself, and finds mistakes in config files |
 | `adapters/files` | The folder of each server, and the backups, on disk |
 | `adapters/s3` | The backups in an S3 storage |
 | `adapters/minecraft` | What Minecraft itself defines: the files with people, and the protocol to change a running server |
 | `adapters/mojang` | Minecraft's versions and server downloads, and the names and skins of players |
+| `internet` | How adapters ask services on the internet, and remember the answers |
 | `frontend` | The web app, a SvelteKit single-page app |
 | `bootstrap` | Wires everything together and is the program that runs |
 | `stand-in-server` | Takes the place of Minecraft in tests |
@@ -68,6 +72,21 @@ passes the connection on.
 To add a setting, add it to `Setting` in the core, which says where each version of Minecraft keeps it, and give it words
 in `frontend/src/lib/i18n`. Game rules belong to a world, and only a running server can say or change them. So
 `GameRules` asks on the console, hides the answers from it, and keeps the last ones with the world.
+
+`ServerKind` says what a server is made of. For all but the normal game, an adapter implements the port `ServerSoftware`
+and says which files that takes. Everything is downloaded by Chunkyard and compared with its checksum before a server
+starts. To add another kind, add it to `ServerKind`, write such an adapter, and tell `ModrinthCatalog` what it can load.
+
+Plugins and mods are the same thing in the code, and called mods there. `ModPlan` works out what a change brings along and
+what speaks against it. The result waits in the folder `.chunkyard` of the server until its next start. There, the fleet
+calls `StartChanges`: `ModChanges` makes a backup, exchanges all files at once, and brings back the backup if the server
+ends before it is online. Whatever else has to be tried out with a start, such as a new version of Minecraft, belongs in
+there as well. What is known about the mods of a server is in its folder, so it goes back in time with them. A mod can write
+into that folder, so nothing in there is trusted: downloads only come from Modrinth, whatever the notes say.
+
+Paper has its own ways. It prints its log in another format, keeps game rules for every dimension, and has the Nether and
+the End in folders of their own up to Minecraft 1.21. Plugins can replace commands, so Chunkyard writes `minecraft:` in front
+of its own. `LogReader`, `GameRules`, `WorldShelf` and `ServerFleet` take care of that.
 
 Every world is a folder in the server's own, and `chunkyard.properties` in there holds its name and picture, so both go
 wherever the world goes. Going back to a backup only changes the world that was in use then.

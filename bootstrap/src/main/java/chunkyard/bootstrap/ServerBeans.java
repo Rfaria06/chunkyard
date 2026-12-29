@@ -13,7 +13,9 @@ import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.OpenJoinPage;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.ServerProperties;
+import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.ViewServers;
 import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerFolders;
@@ -47,8 +49,8 @@ class ServerBeans {
     @Produces
     @Singleton
     ServerFleet fleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
-            MinecraftReleases releases, Background background) {
-        return new ServerFleet(servers, runtime, folders, properties, releases, background.threads(),
+            ServerPrograms programs, StartChanges changes, Background background) {
+        return new ServerFleet(servers, runtime, folders, properties, programs, changes, background.threads(),
                 InstantSource.system());
     }
 
@@ -66,8 +68,9 @@ class ServerBeans {
 
     @Produces
     @Singleton
-    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, MinecraftReleases releases) {
-        return new CreateServer(fleet, runtime, releases, InstantSource.system());
+    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, MinecraftReleases releases,
+            ServerPrograms programs) {
+        return new CreateServer(fleet, runtime, releases, programs, InstantSource.system());
     }
 
     @Produces

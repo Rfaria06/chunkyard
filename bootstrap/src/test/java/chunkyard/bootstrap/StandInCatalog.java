@@ -1,0 +1,128 @@
+package chunkyard.bootstrap;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+import chunkyard.core.mod.Friends;
+import chunkyard.core.mod.Maturity;
+import chunkyard.core.mod.Offer;
+import chunkyard.core.mod.Release;
+import chunkyard.core.mod.Release.Jar;
+import chunkyard.core.mod.port.ModCatalog;
+import io.quarkus.test.Mock;
+
+/** Four mods, so the tests need no Modrinth. The stand-in server does not start with the broken one. */
+@Mock
+@ApplicationScoped
+class StandInCatalog implements ModCatalog {
+
+    private static final Instant FIRST = Instant.parse("2026-12-01T12:00:00Z");
+
+    private static final List<Release> NEWEST = List.of(
+            release("backpacks", 2, Friends.NEED_IT, List.of("library")),
+            release("library", 1, Friends.CAN_ADD_IT, List.of()),
+            release("maps", 1, Friends.NOTHING, List.of()),
+            release("broken", 1, Friends.NEED_IT, List.of()));
+
+    static Release release(String project, int number, Friends friends, List<String> needs) {
+        byte[] content = jar(project, number);
+        String name = project.substring(0, 1).toUpperCase(Locale.ROOT) + project.substring(1);
+        return new Release(project, project + "-" + number, name, "1." + number, Maturity.RELEASE,
+                FIRST.plus(Duration.ofDays(number)), friends, needs, List.of(), "https://example.com/" + project,
+                new Jar(project + "-1." + number + ".jar", project + " " + number, checksum("SHA-1", content),
+                        checksum("SHA-512", content), content.length));
+    }
+
+    /** What a real one has to have as well. */
+    static byte[] jar(String project, int number) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            ZipEntry entry = new ZipEntry("fabric.mod.json");
+            entry.setTime(0);
+            zip.putNextEntry(entry);
+            zip.write("""
+                    {"schemaVersion": 1, "id": "%s", "name": "My %s", "version": "1.%d"}
+                    """.formatted(project, project, number).getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static String checksum(String algorithm, byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    public List<Offer> search(Target target, String words, int skip) {
+        return NEWEST.stream()
+                .filter(release -> release.project().contains(words))
+                .map(release -> new Offer(release.project(), release.name(), "About " + release.project(),
+                        release.friends(), 1234, release.page()))
+                .toList();
+    }
+
+    @Override
+    public Optional<Release> newest(Target target, String project) {
+        return NEWEST.stream().filter(release -> release.project().equals(project)).findFirst();
+    }
+
+    /** Also knows the first version of the backpacks. */
+    @Override
+    public Map<String, Release> recognise(Collection<String> sha1s) {
+        Map<String, Release> found = new HashMap<>();
+        Stream.concat(NEWEST.stream(), Stream.of(release("backpacks", 1, Friends.NEED_IT, List.of("library"))))
+                .filter(release -> sha1s.contains(release.jar().sha1()))
+                .forEach(release -> found.put(release.jar().sha1(), release));
+        return found;
+    }
+
+    @Override
+    public Map<String, Release> newer(Target target, Collection<Release> releases) {
+        Map<String, Release> newer = new HashMap<>();
+        releases.forEach(release -> newest(target, release.project())
+                .filter(newest -> newest.published().isAfter(release.published()))
+                .ifPresent(newest -> newer.put(newest.project(), newest)));
+        return newer;
+    }
+
+    @Override
+    public String news(String release) {
+        return "# News\n- **Bigger** backpacks";
+    }
+
+    @Override
+    public Optional<byte[]> picture(String project) {
+        return project.equals("maps") ? Optional.of("<svg/>".getBytes(StandardCharsets.UTF_8)) : Optional.empty();
+    }
+
+    @Override
+    public InputStream download(Jar jar) {
+        String[] parts = jar.address().split(" ");
+        return new ByteArrayInputStream(jar(parts[0], Integer.parseInt(parts[1])));
+    }
+}

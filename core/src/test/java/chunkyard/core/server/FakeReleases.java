@@ -2,6 +2,8 @@ package chunkyard.core.server;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 
 import chunkyard.core.ChunkyardException;
@@ -20,7 +22,8 @@ public final class FakeReleases implements MinecraftReleases {
 
     @Override
     public ServerProgram program(String version) {
-        return new ServerProgram("the program of " + version, "", 21, version.startsWith("26") ? 25 : 8);
+        String program = "the program of " + version;
+        return new ServerProgram(program, sha1(program), program.length(), version.startsWith("26") ? 25 : 8);
     }
 
     @Override
@@ -30,5 +33,9 @@ public final class FakeReleases implements MinecraftReleases {
         }
         downloads++;
         return new ByteArrayInputStream(program.address().getBytes());
+    }
+
+    public static String sha1(String content) {
+        return HexFormat.of().formatHex(CheckedDownload.digest("SHA-1").digest(content.getBytes(StandardCharsets.UTF_8)));
     }
 }

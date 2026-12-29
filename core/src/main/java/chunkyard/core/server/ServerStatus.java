@@ -8,11 +8,11 @@ import chunkyard.core.ErrorCode;
 /**
  * What a server is doing right now.
  *
- * @param download what is being downloaded, only while preparing
+ * @param step     what is being done, only while preparing
  * @param players  the names of everyone playing, in the order they joined
  * @param problem  why the server is not running, only after a failure
  */
-public record ServerStatus(ServerState state, Optional<Download> download, List<String> players, int maxPlayers,
+public record ServerStatus(ServerState state, Optional<Step> step, List<String> players, int maxPlayers,
         Optional<ErrorCode> problem) {
 
     public ServerStatus {
@@ -23,8 +23,8 @@ public record ServerStatus(ServerState state, Optional<Download> download, List<
         return new ServerStatus(state, Optional.empty(), List.of(), 0, Optional.empty());
     }
 
-    static ServerStatus downloading(Download.What what, int percent) {
-        return new ServerStatus(ServerState.PREPARING, Optional.of(new Download(what, percent)), List.of(), 0,
+    static ServerStatus preparing(Step.What what, int percent) {
+        return new ServerStatus(ServerState.PREPARING, Optional.of(new Step(what, percent)), List.of(), 0,
                 Optional.empty());
     }
 
@@ -36,10 +36,18 @@ public record ServerStatus(ServerState state, Optional<Download> download, List<
         return new ServerStatus(ServerState.FAILED, Optional.empty(), List.of(), 0, Optional.of(problem));
     }
 
-    public record Download(What what, int percent) {
+    public record Step(What what, int percent) {
 
         public enum What {
-            MINECRAFT, JAVA
+            /** Everything is backed up before something changes. */
+            BACK_UP,
+            /** Mods or plugins are exchanged. */
+            CHANGE,
+            /** The server did not start with the change, so it gets back what it had. */
+            TAKE_BACK,
+            /** Minecraft and what makes it take plugins or mods is downloaded. */
+            MINECRAFT,
+            JAVA
         }
     }
 }

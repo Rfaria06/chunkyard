@@ -51,8 +51,10 @@ class ServersTest {
 
     private void startChunkyard() {
         threads = Executors.newVirtualThreadPerTaskExecutor();
-        var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, CLOCK);
-        create = new CreateServer(fleet, runtime, releases, CLOCK);
+        var programs = new ServerPrograms(releases,
+                List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, CLOCK);
+        var fleet = QuickFleet.of(servers, runtime, folders, programs, StartChanges.NONE, threads, CLOCK);
+        create = new CreateServer(fleet, runtime, releases, programs, CLOCK);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
         joinPage = new OpenJoinPage(fleet, new ServerProperties(folders));
@@ -62,6 +64,54 @@ class ServersTest {
     @AfterEach
     void stopChunkyard() {
         threads.shutdownNow();
+    }
+
+    @Test
+    void aServerForPluginsGetsWhatLoadsThem() {
+        Server server = create.create(alex, new NewServer("Two", ServerKind.PAPER, Optional.empty(), OptionalInt.empty(),
+                true, true)).server();
+        waitFor(server, ServerState.STARTING);
+
+        assertThat(run(server).launch.arguments())
+                .containsExactly("-Xmx3072M", "-Dbuild=1", "-jar", "server.jar", "nogui");
+        assertThat(folders.read(server.id(), "original.jar")).contains("the program of 26.4.1");
+        assertThat(folders.read(server.id(), "server.jar")).contains("server.jar of PAPER 1");
+        run(server).prints("[12:00:00 INFO]: Done (3.210s)! For help, type \"help\"");
+        waitFor(server, ServerState.ONLINE);
+        control.stop(alex, server.id());
+        waitFor(server, ServerState.OFF);
+        assertThat(run(server).typed).containsExactly("minecraft:stop");
+
+        FakeSoftware.build = "2";
+        folders.delete(server.id(), "libraries/library-1.jar");
+        control.start(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+        assertThat(folders.read(server.id(), "server.jar")).contains("server.jar of PAPER 2");
+        assertThat(folders.contains(server.id(), "libraries/library-2.jar")).isTrue();
+    }
+
+    @Test
+    void onlyFinishedVersionsWithSoftwareAreOffered() {
+        assertThat(create.options(alex).versions())
+                .containsEntry(ServerKind.VANILLA, List.of("26.4.1", "1.17.1", "1.12.2"))
+                .containsEntry(ServerKind.FABRIC, List.of("26.4.1", "1.17.1"));
+        assertRefused(ErrorCode.VERSION_UNKNOWN, () -> create.create(alex,
+                new NewServer("One", ServerKind.FABRIC, Optional.of("1.12.2"), OptionalInt.empty(), true, true)));
+
+        FakeSoftware.offline = true;
+
+        assertThat(create.options(alex).versions()).containsEntry(ServerKind.PAPER, List.of())
+                .containsEntry(ServerKind.VANILLA, List.of("26.4.1", "1.17.1", "1.12.2"));
+        FakeSoftware.offline = false;
+    }
+
+    @Test
+    void aServerCanWaitUntilItsModsAreChosen() {
+        Server server = create.create(alex, new NewServer("Two", ServerKind.FABRIC, Optional.empty(), OptionalInt.empty(),
+                false, true)).server();
+
+        assertThat(view.one(alex, server.id()).status().state()).isEqualTo(ServerState.OFF);
+        assertThat(folders.files(server.id())).isEmpty();
     }
 
     @Test
@@ -98,7 +148,8 @@ class ServersTest {
     @Test
     void theLicenceIsNeverAcceptedSilently() {
         assertRefused(ErrorCode.LICENCE_NOT_ACCEPTED,
-                () -> create.create(alex, new NewServer("One", Optional.empty(), OptionalInt.empty(), false)));
+                () -> create.create(alex, new NewServer("One", ServerKind.VANILLA, Optional.empty(), OptionalInt.empty(), true,
+                        false)));
         assertThat(servers.all()).isEmpty();
     }
 
@@ -107,9 +158,11 @@ class ServersTest {
         assertRefused(ErrorCode.SERVER_NAME_INVALID, () -> createServer("  "));
         assertRefused(ErrorCode.SERVER_NAME_INVALID, () -> createServer("two\nlines"));
         assertRefused(ErrorCode.VERSION_UNKNOWN,
-                () -> create.create(alex, new NewServer("One", Optional.of("1.8.9"), OptionalInt.empty(), true)));
+                () -> create.create(alex, new NewServer("One", ServerKind.VANILLA, Optional.of("1.8.9"), OptionalInt.empty(), true,
+                        true)));
         assertRefused(ErrorCode.MEMORY_INVALID,
-                () -> create.create(alex, new NewServer("One", Optional.empty(), OptionalInt.of(64_000), true)));
+                () -> create.create(alex, new NewServer("One", ServerKind.VANILLA, Optional.empty(), OptionalInt.of(64_000), true,
+                        true)));
     }
 
     @Test
@@ -118,7 +171,8 @@ class ServersTest {
 
         assertRefused(ErrorCode.ADMIN_ONLY, () -> create.options(robin));
         assertRefused(ErrorCode.ADMIN_ONLY,
-                () -> create.create(robin, new NewServer("Two", Optional.empty(), OptionalInt.empty(), true)));
+                () -> create.create(robin, new NewServer("Two", ServerKind.VANILLA, Optional.empty(), OptionalInt.empty(), true,
+                        true)));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> view.one(robin, id));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> control.start(robin, id));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> control.stop(robin, id));
@@ -368,7 +422,8 @@ class ServersTest {
     }
 
     private Server createServer(String name) {
-        return create.create(alex, new NewServer(name, Optional.empty(), OptionalInt.empty(), true)).server();
+        return create.create(alex, new NewServer(name, ServerKind.VANILLA, Optional.empty(), OptionalInt.empty(), true,
+                        true)).server();
     }
 
     private Server onlineServer() {

@@ -19,6 +19,11 @@ export type MinecraftPlayer = components['schemas']['MinecraftPlayer'];
 export type Setting = components['schemas']['ServerSetting'];
 export type SettingChange = components['schemas']['SettingChange'];
 export type World = components['schemas']['World'];
+export type Mods = components['schemas']['Mods'];
+export type Mod = components['schemas']['Mod'];
+export type ModOffer = components['schemas']['ModOffer'];
+export type FileEntry = components['schemas']['FileEntry'];
+export type TextFile = components['schemas']['TextFile'];
 type ApiError = components['schemas']['ApiError'];
 
 export const api = createClient<paths>({
@@ -56,28 +61,43 @@ function askToSignIn(): Promise<never> {
 	redirect(307, `/sign-in?${to}`);
 }
 
-/** Unwraps the answer to something a person asked for on a page. What went wrong is thrown as a sentence for them. */
+/** Something that a person asked for and did not get. The message is a sentence for them. */
+export class Refusal extends Error {
+	constructor(
+		message: string,
+		readonly code?: string
+	) {
+		super(message);
+	}
+}
+
+/** Unwraps the answer to something a person asked for on a page. What went wrong is thrown as a {@link Refusal}. */
 export async function ask<T>(request: Answer<T>): Promise<T> {
 	const {
 		data,
 		error: problem,
 		response
 	} = await request.catch(() => {
-		throw new Error(t.errors.unreachable);
+		throw new Refusal(t.errors.unreachable);
 	});
 	if (!response.ok) {
-		throw new Error(problem?.message ?? t.errors.unexpected);
+		throw new Refusal(problem?.message ?? t.errors.unexpected, problem?.code);
 	}
 	return data as T;
 }
 
 /** Sends a file and tells how far it is, in percent, which `fetch` cannot do. */
-export function upload<T>(path: string, file: File, progress: (percent: number) => void) {
+export function upload<T>(
+	path: string,
+	type: 'application/zip' | 'application/java-archive' | 'application/octet-stream',
+	file: File,
+	progress: (percent: number) => void
+) {
 	return new Promise<T>((resolve, reject) => {
 		const request = new XMLHttpRequest();
-		const fail = (message?: string) => reject(new Error(message ?? t.errors.unexpected));
+		const fail = (message?: string) => reject(new Refusal(message ?? t.errors.unexpected));
 		request.open('POST', path);
-		request.setRequestHeader('Content-Type', 'application/zip');
+		request.setRequestHeader('Content-Type', type);
 		request.responseType = 'json';
 		request.upload.onprogress = ({ loaded, total }) => progress(Math.floor((loaded * 100) / total));
 		request.onerror = () => fail(t.errors.unreachable);

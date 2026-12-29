@@ -44,8 +44,8 @@ public final class InMemoryFolders implements ServerFolders {
     }
 
     @Override
-    public void save(ServerId server, String path, InputStream content, String sha1) {
-        write(server, path, new String(readAll(content), StandardCharsets.UTF_8));
+    public synchronized void save(ServerId server, String path, InputStream content) {
+        put(server, path, readAll(content), Instant.ofEpochMilli(++writes));
     }
 
     @Override

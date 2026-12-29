@@ -5,8 +5,11 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
@@ -41,6 +44,11 @@ final class LiveServer {
     private boolean wasOnline;
     private boolean crashed;
     private boolean outOfMemory;
+    private boolean wrongMods;
+    /** By file or name, with the reason if the server said one. */
+    private final Map<String, String> notLoaded = new LinkedHashMap<>();
+    /** What the reason in the next line would be about. */
+    private Optional<String> lastNotLoaded = Optional.empty();
     /** When it ended on its own while people could play, as far as that still counts. */
     private final Deque<Instant> crashes = new ArrayDeque<>();
     private boolean keepLog;
@@ -177,6 +185,8 @@ final class LiveServer {
         wasOnline = false;
         crashed = false;
         outOfMemory = false;
+        wrongMods = false;
+        notLoaded.clear();
         if (!keepLog) {
             log.clear();
             consoleWatchers.forEach(watcher -> watcher.console(List.of()));
@@ -212,6 +222,10 @@ final class LiveServer {
         remember(line);
         crashed |= LogReader.isCrash(line);
         outOfMemory |= LogReader.isOutOfMemory(line);
+        wrongMods |= LogReader.isAboutWrongMods(line);
+        lastNotLoaded.ifPresent(what -> LogReader.reason(line).ifPresent(reason -> notLoaded.put(what, reason)));
+        lastNotLoaded = LogReader.whatDidNotLoad(line);
+        lastNotLoaded.ifPresent(what -> notLoaded.putIfAbsent(what, ""));
 
         if (LogReader.isSaved(line)) {
             saves++;
@@ -232,6 +246,19 @@ final class LiveServer {
         }
     }
 
+    /** Whether anybody could join since it was started. */
+    synchronized boolean wasOnline() {
+        return wasOnline;
+    }
+
+    synchronized Map<String, String> notLoaded() {
+        return new LinkedHashMap<>(notLoaded);
+    }
+
+    synchronized List<LogLine> log() {
+        return List.copyOf(log);
+    }
+
     /** Adds a line to the log without drawing any conclusion from it. */
     synchronized void remember(LogLine line) {
         if (LogReader.isAboutChunkyard(line)) {
@@ -248,8 +275,12 @@ final class LiveServer {
         remember(new LogLine(at, Kind.COMMAND, command));
     }
 
-    /** Becomes {@code PREPARING} if it has to be started again, be it for a restart or after a crash. */
-    synchronized ServerState ended(RunEnd end, Instant at) {
+    /**
+     * Becomes {@code PREPARING} if it has to be started again, be it for a restart or after a crash.
+     *
+     * @param tryAgain whether it can also start again if it never got as far as being online
+     */
+    synchronized ServerState ended(RunEnd end, Instant at, boolean tryAgain) {
         if (!players.isEmpty() && !log.isEmpty()) {
             server = server.playedAt(log.getLast().at());
         }
@@ -263,11 +294,13 @@ final class LiveServer {
             become(ServerStatus.of(next));
         } else if (expected) {
             become(ServerStatus.of(ServerState.OFF));
-        } else if (wasOnline && !isCrashingAgainAndAgain(at)) {
+        } else if (wasOnline ? !isCrashingAgainAndAgain(at) : tryAgain) {
             keepLog = true;
             become(ServerStatus.of(ServerState.PREPARING));
         } else if (end == RunEnd.OUT_OF_MEMORY || outOfMemory) {
             become(ServerStatus.failed(ErrorCode.SERVER_OUT_OF_MEMORY));
+        } else if (wrongMods) {
+            become(ServerStatus.failed(ErrorCode.MODS_KEEP_IT_DOWN));
         } else {
             become(ServerStatus.failed(ErrorCode.SERVER_CRASHED));
         }

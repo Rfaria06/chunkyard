@@ -20,10 +20,18 @@
 	const tabs = $derived([
 		{ href: overview, name: t.server.overview },
 		{ href: `${overview}/players`, name: t.server.players },
+		...(server.kind === 'VANILLA'
+			? []
+			: [{ href: `${overview}/mods`, name: t.mods.tab(t.mods.words[server.kind]) }]),
 		{ href: `${overview}/world`, name: t.server.world },
 		{ href: `${overview}/settings`, name: t.server.settings },
 		{ href: `${overview}/console`, name: t.server.console }
 	]);
+	/** Without the ones that are turned off, or still to come. */
+	const about = $derived.by(() => {
+		const mods = data.mods?.mods.filter(({ on, waiting }) => on && waiting !== 'ADD').length;
+		return mods ? t.mods.count(mods, t.mods.words[server.kind]) : t.server.kinds[server.kind];
+	});
 	const tab = $derived(tabs.find(({ href }) => href === page.url.pathname));
 </script>
 
@@ -47,7 +55,7 @@
 				{:else if status.problem}
 					<p class="problem">{status.problem.message}</p>
 				{:else}
-					<p class="muted">{t.server.vanilla}. {t.server.joinAt}</p>
+					<p class="muted">{about}. {t.server.joinAt}</p>
 					<div class="address">
 						<span>{server.address}</span><Copy
 							text={server.address}
@@ -73,7 +81,7 @@
 			<p>{server.name} <span>{server.version}</span></p>
 			<Status {server} counting />
 		</div>
-		{#if status.state === 'GOING_BACK'}<Steps {server} />{/if}
+		{#if status.state === 'GOING_BACK' || status.step}<Steps {server} />{/if}
 		<Controls {server} />
 	</div>
 {/if}

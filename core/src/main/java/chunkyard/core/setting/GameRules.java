@@ -32,6 +32,11 @@ public final class GameRules implements ServerEvents {
     private static final Pattern ANSWER = Pattern.compile("(?:Game ?rule )?\\w+ "
             + "(?:=|is currently set to:?|is now set to:?|has been updated to|is already set to:?) (\\w+)");
 
+    /** A server can do without the Nether or the End. */
+    private static final Pattern DONE = Pattern.compile(ANSWER.pattern() + "|Unknown dimension .*");
+    private static final List<String> OTHER_DIMENSIONS = List.of("execute in minecraft:the_nether run ",
+            "execute in minecraft:the_end run ");
+
     private final ServerFleet fleet;
     private final WorldShelf shelf;
 
@@ -63,7 +68,7 @@ public final class GameRules implements ServerEvents {
     void change(Server server, Setting setting, Rule rule, String value) {
         String world = shelf.inUse(server.id());
         if (fleet.awaitOnline(server.id())) {
-            tell(server.id(), world, Map.of(setting, rule), Map.of(setting, value));
+            tell(server, world, Map.of(setting, rule), Map.of(setting, value));
         } else {
             shelf.note(server.id(), world, Map.of(WorldShelf.WAITING_RULE + setting, value), Set.of());
         }
@@ -77,25 +82,32 @@ public final class GameRules implements ServerEvents {
         rules.keySet().forEach(setting -> shelf.note(server.id(), world, WorldShelf.WAITING_RULE + setting)
                 .filter(setting::accepts)
                 .ifPresent(value -> waiting.put(setting, value)));
-        tell(server.id(), world, rules, waiting);
+        tell(server, world, rules, waiting);
         ask(server.id(), world, rules);
     }
 
-    private void tell(ServerId server, String world, Map<Setting, Rule> rules, Map<Setting, String> values) {
+    private void tell(Server server, String world, Map<Setting, Rule> rules, Map<Setting, String> values) {
         if (values.isEmpty()) {
             return;
         }
-        fleet.ask(server, values.entrySet().stream()
+        List<String> commands = values.entrySet().stream()
                 .map(change -> "gamerule " + rules.get(change.getKey()).name() + " "
                         + rules.get(change.getKey()).toMinecraft(change.getValue()))
-                .toList(), ANSWER);
+                .toList();
+        fleet.ask(server.id(), commands, ANSWER);
+        // Before 1.13, nobody could do that from the console.
+        if (server.kind().hasRulesInEveryDimension() && new MinecraftVersion(server.version()).isAtLeast("1.13")) {
+            fleet.ask(server.id(), OTHER_DIMENSIONS.stream()
+                    .flatMap(dimension -> commands.stream().map(command -> dimension + command))
+                    .toList(), DONE);
+        }
         Map<String, String> known = new HashMap<>();
         Set<String> done = new HashSet<>();
         values.forEach((setting, value) -> {
             known.put(WorldShelf.RULE + setting, value);
             done.add(WorldShelf.WAITING_RULE + setting);
         });
-        shelf.note(server, world, known, done);
+        shelf.note(server.id(), world, known, done);
     }
 
     /** The answers come in the same order as the questions. */

@@ -3,7 +3,7 @@ package chunkyard.core.server;
 public enum ServerState {
     /** Not running, and nobody expects it to. */
     OFF,
-    /** What it needs is being downloaded. */
+    /** What it needs is being downloaded, and what waited for its next start is being changed. */
     PREPARING,
     /** It runs, but nobody can join yet. */
     STARTING,

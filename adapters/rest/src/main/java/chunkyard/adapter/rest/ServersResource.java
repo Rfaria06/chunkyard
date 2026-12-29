@@ -19,6 +19,7 @@ import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.NewServer;
 import chunkyard.core.server.NewServerOptions;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.ViewServers;
 
 @Path("/api/v1/servers")
@@ -46,8 +47,8 @@ class ServersResource {
     }
 
     @POST
-    @Operation(operationId = "createServer", summary = "Create a server and start it",
-            description = "Answers at once. The status of the server then says how far it is.")
+    @Operation(operationId = "createServer", summary = "Create a server",
+            description = "Answers at once. The status of the server then says how far it is with its first start.")
     public ServerView create(Wish wish) {
         return ServerView.of(createServer.create(actor.get(), wish.toNewServer()), addresses);
     }
@@ -99,25 +100,37 @@ class ServersResource {
 
     @Schema(name = "NewServer", requiredProperties = {"name", "licenceAccepted"})
     record Wish(String name,
+            @Schema(description = "The normal game if left out") ServerKind kind,
             @Schema(description = "The newest if left out") String version,
             @Schema(description = "In megabytes, chosen for you if left out") Integer memory,
+            @Schema(description = """
+                    Whether to start it right away, which it does if this is left out. A world is made with the mods that \
+                    are there at that moment, so choose them first if you want some.""") Boolean start,
             @Schema(description = "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula")
             Boolean licenceAccepted) {
 
         private NewServer toNewServer() {
-            return new NewServer(name == null ? "" : name, Optional.ofNullable(version),
-                    memory == null ? OptionalInt.empty() : OptionalInt.of(memory), Boolean.TRUE.equals(licenceAccepted));
+            return new NewServer(name == null ? "" : name, kind == null ? ServerKind.VANILLA : kind,
+                    Optional.ofNullable(version), memory == null ? OptionalInt.empty() : OptionalInt.of(memory),
+                    !Boolean.FALSE.equals(start), Boolean.TRUE.equals(licenceAccepted));
         }
     }
 
-    @Schema(name = "ServerOptions", requiredProperties = {"versions", "suggestedMemory", "minMemory", "maxMemory"})
-    record Options(@Schema(description = "Newest first") List<String> versions,
+    @Schema(name = "ServerOptions", requiredProperties = {"kinds", "suggestedMemory", "minMemory", "maxMemory"})
+    record Options(List<KindView> kinds,
             @Schema(description = "In megabytes, like the other two") int suggestedMemory, int minMemory, int maxMemory) {
 
         private static Options of(NewServerOptions options) {
-            return new Options(options.versions(), options.memory().usual(), options.memory().min(),
-                    options.memory().max());
+            return new Options(options.versions().entrySet().stream()
+                    .map(kind -> new KindView(kind.getKey(), kind.getValue())).toList(),
+                    options.memory().usual(), options.memory().min(), options.memory().max());
         }
+    }
+
+    @Schema(name = "ServerKindOptions", requiredProperties = {"kind", "versions"})
+    record KindView(ServerKind kind,
+            @Schema(description = "Newest first. Empty if those who make this kind possible do not answer right now")
+            List<String> versions) {
     }
 
     @Schema(requiredProperties = {"command"})

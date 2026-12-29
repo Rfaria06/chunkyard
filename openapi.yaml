@@ -24,7 +24,11 @@ components:
       type: object
       properties:
         kind:
-          $ref: "#/components/schemas/Kind2"
+          $ref: "#/components/schemas/Kind3"
+        server:
+          $ref: "#/components/schemas/UUID"
+          description: Left out if it is about all servers
+          type: string
         task:
           $ref: "#/components/schemas/ScheduledTask"
           description: The scheduled task it is about
@@ -33,6 +37,10 @@ components:
           $ref: "#/components/schemas/ApiError"
           description: Why that task failed
           type: object
+        count:
+          type: integer
+          format: int32
+          description: How many updates there are
     Backup:
       required:
       - id
@@ -142,17 +150,77 @@ components:
           $ref: "#/components/schemas/Kind"
         text:
           type: string
-    Download:
-      type: object
+    EarlierText:
       required:
-      - what
-      - percent
+      - text
+      type: object
       properties:
-        what:
-          $ref: "#/components/schemas/What"
-        percent:
+        text:
+          type: string
+    FileEntry:
+      required:
+      - path
+      - kind
+      - files
+      - size
+      - modified
+      type: object
+      properties:
+        path:
+          type: string
+          description: "From the server's folder, with a slash between folders"
+        kind:
+          $ref: "#/components/schemas/Kind1"
+        files:
           type: integer
           format: int32
+          description: "How many are in it, for a folder"
+        size:
+          type: integer
+          format: int64
+          description: In bytes
+        modified:
+          $ref: "#/components/schemas/Instant"
+    FileMistake:
+      required:
+      - line
+      - what
+      type: object
+      properties:
+        line:
+          type: integer
+          format: int32
+          description: Counts from 1
+        what:
+          type: string
+    FriendPack:
+      type: object
+      required:
+      - needed
+      - extras
+      - changed
+      properties:
+        needed:
+          type: array
+          items:
+            type: string
+          description: The mods without which nobody can join
+        extras:
+          type: array
+          items:
+            type: string
+          description: The mods that make it nicer
+        changed:
+          $ref: "#/components/schemas/Instant"
+          description: Whoever has an older one should get it again
+          type: string
+    Friends:
+      type: string
+      enum:
+      - NEED_IT
+      - CAN_ADD_IT
+      - NOTHING
+      - ONLY_THEY_USE_IT
     Group:
       type: string
       enum:
@@ -224,6 +292,7 @@ components:
       - damaged
       - bytes
       - newBytes
+      - updates
       properties:
         at:
           $ref: "#/components/schemas/Instant"
@@ -249,6 +318,10 @@ components:
           type: integer
           format: int64
           description: How much of the backup was not stored before
+        updates:
+          type: integer
+          format: int32
+          description: How many updates were found
     JobKind:
       type: string
       enum:
@@ -257,6 +330,7 @@ components:
       - CLEAN_UP
       - CHECK
       - DELETE_WORLD
+      - LOOK_FOR_UPDATES
     JoinPage:
       required:
       - server
@@ -288,6 +362,10 @@ components:
           type: boolean
           description: "Whether everyone who has the address can join, and not only\
             \ those somebody added"
+        pack:
+          $ref: "#/components/schemas/FriendPack"
+          description: Left out if the normal game is all that friends can use
+          type: object
     KickReason:
       type: object
       properties:
@@ -307,16 +385,25 @@ components:
     Kind1:
       type: string
       enum:
+      - FOLDER
+      - TEXT
+      - READ_ONLY
+      - OTHER
+    Kind2:
+      type: string
+      enum:
       - SWITCH
       - CHOICE
       - NUMBER
       - TEXT
-    Kind2:
+    Kind3:
       type: string
       enum:
       - TASK_FAILED
       - BACKUP_OVERDUE
       - BACKUPS_BESIDE_WORLDS
+      - MODS_SET_BACK
+      - UPDATES
     Me:
       required:
       - id
@@ -341,6 +428,187 @@ components:
         name:
           type: string
           description: As they write it themselves
+    Mod:
+      required:
+      - id
+      - file
+      - name
+      - number
+      - friends
+      - "on"
+      - neededBy
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+          description: Another one after an update
+          type: string
+        file:
+          type: string
+        name:
+          type: string
+        number:
+          type: string
+          description: Its version. Empty if nobody knows
+        friends:
+          $ref: "#/components/schemas/Friends"
+        "on":
+          type: boolean
+        project:
+          type: string
+          description: Left out if the catalog does not know this file
+        page:
+          type: string
+          description: Where you can read about it
+        waiting:
+          $ref: "#/components/schemas/Waiting"
+          description: What happens to it with the next start
+          type: string
+        next:
+          type: string
+          description: "The version it gets then, if it is updated"
+        update:
+          $ref: "#/components/schemas/ModUpdate"
+          description: A newer version that nobody has asked for yet
+          type: object
+        neededBy:
+          type: array
+          items:
+            type: string
+          description: The names of others that do not work without it
+    ModCheck:
+      required:
+      - name
+      - friends
+      - brings
+      - conflicts
+      type: object
+      properties:
+        name:
+          type: string
+        friends:
+          $ref: "#/components/schemas/Friends"
+        brings:
+          type: array
+          items:
+            type: string
+          description: The names of others that come along because it needs them
+        conflicts:
+          type: array
+          items:
+            type: string
+          description: The names of those that it does not work together with
+    ModNews:
+      required:
+      - text
+      type: object
+      properties:
+        text:
+          type: string
+          description: In Markdown. Empty if its makers do not say
+    ModOffer:
+      required:
+      - project
+      - name
+      - text
+      - friends
+      - downloads
+      - page
+      - there
+      type: object
+      properties:
+        project:
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+        friends:
+          $ref: "#/components/schemas/Friends"
+        downloads:
+          type: integer
+          format: int64
+        page:
+          type: string
+          description: Where you can read about it
+        there:
+          type: boolean
+          description: "Whether the server has it, or gets it with the next start"
+    ModSetback:
+      type: object
+      required:
+      - problem
+      - takenBack
+      - said
+      properties:
+        problem:
+          $ref: "#/components/schemas/ApiError"
+        takenBack:
+          type: boolean
+          description: Whether the server went back to what it had before
+        said:
+          type: array
+          items:
+            type: string
+          description: What the server itself said about it
+    ModTurn:
+      required:
+      - "on"
+      type: object
+      properties:
+        "on":
+          type: boolean
+    ModUpdate:
+      type: object
+      required:
+      - number
+      - published
+      properties:
+        number:
+          type: string
+        published:
+          $ref: "#/components/schemas/Instant"
+    Mods:
+      required:
+      - mods
+      - waiting
+      - stopped
+      - notLoaded
+      type: object
+      properties:
+        mods:
+          type: array
+          items:
+            $ref: "#/components/schemas/Mod"
+        build:
+          type: string
+          description: The build of the software that loads the mods. Left out until
+            the server has started for the first time
+        newBuild:
+          $ref: "#/components/schemas/NewBuild"
+          description: A newer build of the same
+          type: object
+        waiting:
+          type: boolean
+          description: Whether anything changes with the next start
+        stopped:
+          type: boolean
+          description: "Whether that waits until you say that it should be tried again,\
+            \ because the server did not start with it"
+        setback:
+          $ref: "#/components/schemas/ModSetback"
+          description: Why the last changes did not work out
+          type: object
+        notLoaded:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotLoaded"
+          description: "What the running server goes on without, because it is broken\
+            \ or misses something"
+        lookedAt:
+          $ref: "#/components/schemas/Instant"
+          description: When Chunkyard looked for updates for the last time
+          type: string
     NewBan:
       type: object
       properties:
@@ -351,6 +619,25 @@ components:
           $ref: "#/components/schemas/Instant"
           description: The ban only ends when somebody ends it if this is left out
           type: string
+    NewBuild:
+      type: object
+      required:
+      - name
+      - waiting
+      properties:
+        name:
+          type: string
+        waiting:
+          type: boolean
+          description: Whether the server gets it with the next start
+    NewMod:
+      required:
+      - project
+      type: object
+      properties:
+        project:
+          type: string
+          description: As the search names it
     NewServer:
       required:
       - name
@@ -359,6 +646,10 @@ components:
       properties:
         name:
           type: string
+        kind:
+          $ref: "#/components/schemas/ServerKind"
+          description: The normal game if left out
+          type: string
         version:
           type: string
           description: The newest if left out
@@ -366,9 +657,28 @@ components:
           type: integer
           format: int32
           description: "In megabytes, chosen for you if left out"
+        start:
+          type: boolean
+          description: "Whether to start it right away, which it does if this is left\
+            \ out. A world is made with the mods that are there at that moment, so\
+            \ choose them first if you want some."
         licenceAccepted:
           type: boolean
           description: "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula"
+    NewText:
+      required:
+      - text
+      - state
+      type: object
+      properties:
+        text:
+          type: string
+        state:
+          type: string
+          description: As you got it when you opened the file
+        anyway:
+          type: boolean
+          description: Whether to save it although it has a mistake
     NewWorld:
       required:
       - name
@@ -379,6 +689,18 @@ components:
         seed:
           type: string
           description: Random if left out
+    NotLoaded:
+      type: object
+      required:
+      - name
+      - reason
+      properties:
+        name:
+          type: string
+          description: Of the plugin or its file
+        reason:
+          type: string
+          description: In the words of the server. Empty if it did not say
     Outcome:
       type: string
       enum:
@@ -450,6 +772,17 @@ components:
           items:
             $ref: "#/components/schemas/Player"
           description: By name
+    PreparationStep:
+      type: object
+      required:
+      - what
+      - percent
+      properties:
+        what:
+          $ref: "#/components/schemas/What"
+        percent:
+          type: integer
+          format: int32
     Reason:
       type: string
       enum:
@@ -457,10 +790,12 @@ components:
       - ASKED
       - BEFORE_GOING_BACK
       - BEFORE_DELETING_WORLD
+      - BEFORE_CHANGING_MODS
     Rhythm:
       type: string
       enum:
       - WHILE_PLAYED
+      - ALL_DAY
       - DAILY
       - WEEKLY
     Role:
@@ -469,6 +804,17 @@ components:
       - PLAYER
       - MODERATOR
       - OPERATOR
+    SavedFile:
+      required:
+      - saved
+      type: object
+      properties:
+        saved:
+          type: boolean
+        mistake:
+          $ref: "#/components/schemas/FileMistake"
+          description: Why it was not saved
+          type: object
     ScheduledTask:
       type: object
       required:
@@ -489,7 +835,8 @@ components:
         hours:
           type: integer
           format: int32
-          description: "The time between two runs, only while people play"
+          description: "The time between two runs, if it does not run at a certain\
+            \ hour"
         next:
           $ref: "#/components/schemas/Instant"
           description: Empty if it waits until somebody plays again. In the past if
@@ -508,6 +855,7 @@ components:
       - id
       - name
       - picture
+      - kind
       - version
       - java
       - memory
@@ -522,6 +870,8 @@ components:
           type: string
         picture:
           $ref: "#/components/schemas/Picture"
+        kind:
+          $ref: "#/components/schemas/ServerKind"
         version:
           type: string
         java:
@@ -543,19 +893,38 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/ServerStatus"
+    ServerKind:
+      type: string
+      enum:
+      - VANILLA
+      - PAPER
+      - FABRIC
+    ServerKindOptions:
+      required:
+      - kind
+      - versions
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/ServerKind"
+        versions:
+          type: array
+          items:
+            type: string
+          description: Newest first. Empty if those who make this kind possible do
+            not answer right now
     ServerOptions:
       required:
-      - versions
+      - kinds
       - suggestedMemory
       - minMemory
       - maxMemory
       type: object
       properties:
-        versions:
+        kinds:
           type: array
           items:
-            type: string
-          description: Newest first
+            $ref: "#/components/schemas/ServerKindOptions"
         suggestedMemory:
           type: integer
           format: int32
@@ -585,7 +954,7 @@ components:
         group:
           $ref: "#/components/schemas/Group"
         kind:
-          $ref: "#/components/schemas/Kind1"
+          $ref: "#/components/schemas/Kind2"
         value:
           type: string
           description: Somebody can have set another one than the choices in the game
@@ -632,9 +1001,9 @@ components:
       properties:
         state:
           $ref: "#/components/schemas/ServerState"
-        download:
-          $ref: "#/components/schemas/Download"
-          description: "What is being downloaded, only while preparing"
+        step:
+          $ref: "#/components/schemas/PreparationStep"
+          description: "What is being done, only while preparing"
           type: object
         players:
           type: array
@@ -699,13 +1068,55 @@ components:
         value:
           type: string
           description: "Always as text, such as \"true\" or \"20\""
+    TextFile:
+      required:
+      - path
+      - text
+      - state
+      - readOnly
+      - cut
+      - earlier
+      type: object
+      properties:
+        path:
+          type: string
+        text:
+          type: string
+        state:
+          type: string
+          description: "Send it along when you save the file, so that nobody else's\
+            \ change is lost"
+        readOnly:
+          type: boolean
+        cut:
+          type: boolean
+          description: "Whether the beginning is missing, as it is too long"
+        earlier:
+          type: array
+          items:
+            type: string
+            format: date-time
+            examples:
+            - 2022-03-10T16:15:50Z
+          description: "When it was changed here, newest first"
     UUID:
       type: string
       format: uuid
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    Waiting:
+      type: string
+      enum:
+      - ADD
+      - UPDATE
+      - REMOVE
+      - TURN_ON
+      - TURN_OFF
     What:
       type: string
       enum:
+      - BACK_UP
+      - CHANGE
+      - TAKE_BACK
       - MINECRAFT
       - JAVA
     World:
@@ -798,6 +1209,30 @@ paths:
                 $ref: "#/components/schemas/BackupSettings"
         "400":
           description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/catalog/mods/{project}/picture:
+    get:
+      summary: The picture of a mod
+      operationId: getModPicture
+      parameters:
+      - name: project
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            image/*:
+              schema:
+                format: binary
+                type: string
         default:
           description: Any failure
           content:
@@ -901,6 +1336,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JoinPage"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/join/{key}/pack:
+    get:
+      summary: "All mods that friends need, in one file for their launcher"
+      description: "In the format of Modrinth, which most launchers understand."
+      operationId: getPack
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/x-modrinth-modpack+zip:
+              schema:
+                format: binary
+                type: string
         default:
           description: Any failure
           content:
@@ -1035,9 +1495,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
     post:
-      summary: Create a server and start it
+      summary: Create a server
       description: Answers at once. The status of the server then says how far it
-        is.
+        is with its first start.
       operationId: createServer
       requestBody:
         content:
@@ -1293,6 +1753,638 @@ paths:
           description: Typed
         "400":
           description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/files:
+    get:
+      summary: What is in a folder of a server
+      operationId: listFiles
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: folder
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders. The\
+            \ server's folder itself if this is left out"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FileEntry"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      summary: Delete a file
+      description: Many mods and plugins then write it anew with their next start.
+      operationId: deleteFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: path
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      responses:
+        "204":
+          description: Deleted
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/files/download:
+    get:
+      summary: A file as it is
+      operationId: downloadFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: path
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/files/earlier:
+    get:
+      summary: What was in a file before somebody changed it
+      operationId: openEarlierFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: changed
+        in: query
+        schema:
+          description: When it was changed
+          format: date-time
+          type: string
+          examples:
+          - 2022-03-10T16:15:50Z
+      - name: path
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EarlierText"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/files/text:
+    put:
+      summary: Change the text in a file
+      description: What was in it before is kept. Nothing is saved if the server could
+        not read the new text anymore. Most changes only count after a restart.
+      operationId: saveFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: path
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewText"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedFile"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    get:
+      summary: The text in a file
+      operationId: openFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: path
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextFile"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/files/upload:
+    post:
+      summary: Put a file into a folder of a server
+      description: It takes the place of a file with the same name.
+      operationId: uploadFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: folder
+        in: query
+        schema:
+          description: "From the server's folder, with a slash between folders"
+          type: string
+          default: ""
+      - name: name
+        in: query
+        schema:
+          type: string
+          default: ""
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "204":
+          description: Uploaded
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods:
+    get:
+      summary: "The mods or plugins of a server, by name"
+      operationId: listMods
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Add a mod with everything it needs
+      description: Counts from the next start of the server.
+      operationId: addMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewMod"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/changes:
+    delete:
+      summary: "Leave all mods as they are, whatever was planned for the next start"
+      operationId: leaveMods
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/changes/retry:
+    post:
+      summary: "Try the same changes again with the next start, after the server did\
+        \ not start with them"
+      operationId: retryModChanges
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/check:
+    get:
+      summary: What would happen if you added a mod
+      operationId: checkMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: project
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModCheck"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/search:
+    get:
+      summary: "Find mods or plugins that fit a server, up to 20 at a time"
+      operationId: searchMods
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: skip
+        in: query
+        schema:
+          description: How many you have seen already
+          format: int32
+          type: integer
+          default: 0
+      - name: words
+        in: query
+        schema:
+          description: "What to look for. Without it, you get what most people use"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModOffer"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/software/update:
+    post:
+      summary: Update the software that loads the mods
+      description: Counts from the next start of the server.This also happens on its
+        own whenever you add or update a mod.
+      operationId: updateModSoftware
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/update:
+    post:
+      summary: Update everything that has an update
+      description: Counts from the next start of the server.
+      operationId: updateMods
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/upload:
+    post:
+      summary: Add a mod from a file
+      description: "Counts from the next start of the server.If it is another version\
+        \ of a mod that is there, it takes the place of that one."
+      operationId: uploadMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: name
+        in: query
+        schema:
+          description: "Of the file, with .jar at the end"
+          type: string
+      requestBody:
+        content:
+          application/java-archive:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/{mod}:
+    delete:
+      summary: "Remove a mod, and what only this one needed"
+      description: Counts from the next start of the server.
+      operationId: removeMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: mod
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/{mod}/change:
+    delete:
+      summary: "Leave a mod as it is, whatever was planned for the next start"
+      operationId: leaveMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: mod
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/{mod}/news:
+    get:
+      summary: What is new in the update of a mod
+      operationId: getModNews
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: mod
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModNews"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/{mod}/on:
+    put:
+      summary: "Turn a mod off without deleting it, or on again"
+      description: Counts from the next start of the server.
+      operationId: turnMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: mod
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModTurn"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/{mod}/update:
+    post:
+      summary: Update a mod
+      description: Counts from the next start of the server.
+      operationId: updateMod
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: mod
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mods"
         default:
           description: Any failure
           content:

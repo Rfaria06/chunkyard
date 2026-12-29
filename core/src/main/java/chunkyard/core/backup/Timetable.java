@@ -57,17 +57,19 @@ public final class Timetable {
     private final JobRunner runner;
     private final Jobs jobs;
     private final Settings settings;
+    private final OtherTasks others;
     private final InstantSource clock;
     private final ZoneId zone;
 
     /** @param zone where it has to be night for what runs at night */
     public Timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings,
-            InstantSource clock, ZoneId zone) {
+            OtherTasks others, InstantSource clock, ZoneId zone) {
         this.fleet = fleet;
         this.vault = vault;
         this.runner = runner;
         this.jobs = jobs;
         this.settings = settings;
+        this.others = others;
         this.clock = clock;
         this.zone = zone;
     }
@@ -111,6 +113,7 @@ public final class Timetable {
         List<JobNow> running = runner.running();
         List<ScheduledTask> tasks = new ArrayList<>();
         servers.forEach(server -> tasks.add(backUp(server, running)));
+        tasks.addAll(others.tasks(running));
         tasks.add(nightly("clean-up", JobKind.CLEAN_UP, Rhythm.DAILY, running));
         tasks.add(nightly("check", JobKind.CHECK, Rhythm.WEEKLY, running));
         return tasks;
@@ -186,19 +189,22 @@ public final class Timetable {
 
     List<Attention> attention() {
         List<ScheduledTask> tasks = tasks();
-        List<Attention> attention = new ArrayList<>();
+        List<Attention> attention = new ArrayList<>(others.attention());
         for (ScheduledTask task : tasks) {
             Optional<Job> failed = task.last().filter(job -> outcome(job) == Outcome.FAILED);
             if (failed.isPresent()) {
-                attention.add(new Attention(Kind.TASK_FAILED, Optional.of(task),
-                        failed.get().end().flatMap(JobEnd::problem)));
+                // Whoever has the updates often does not answer for a while, and nothing is lost by that.
+                if (task.kind() != JobKind.LOOK_FOR_UPDATES) {
+                    attention.add(Attention.to(Kind.TASK_FAILED, task, failed.get().end().flatMap(JobEnd::problem)));
+                }
             } else if (task.running().isEmpty() && task.kind() == JobKind.BACK_UP
                     && task.next().filter(next -> next.plus(OVERDUE).isBefore(clock.instant())).isPresent()) {
-                attention.add(new Attention(Kind.BACKUP_OVERDUE, Optional.of(task), Optional.empty()));
+                attention.add(Attention.to(Kind.BACKUP_OVERDUE, task, Optional.empty()));
             }
         }
         if (!tasks.isEmpty() && vault.place().besideWorlds()) {
-            attention.add(new Attention(Kind.BACKUPS_BESIDE_WORLDS, Optional.empty(), Optional.empty()));
+            attention.add(new Attention(Kind.BACKUPS_BESIDE_WORLDS, Optional.empty(), Optional.empty(), Optional.empty(),
+                    0));
         }
         return attention;
     }

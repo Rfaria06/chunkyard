@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.Playground;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.setting.SettingNow.Applies;
 import chunkyard.core.setting.port.SettingChanges;
 import chunkyard.core.world.WorldShelf;
@@ -190,6 +191,19 @@ class SettingsTest {
         ground.stop(server);
         ground.start(server);
         assertThat(get(server, Setting.MEMORY).waiting()).isFalse();
+    }
+
+    @Test
+    void aGameRuleCountsInEveryDimensionOfAServerWithPlugins() {
+        ServerId server = ground.newServer(ServerKind.PAPER, "26.4.1");
+        ground.getOnline(server);
+
+        change(server, Setting.KEEP_INVENTORY, "true");
+
+        assertThat(ground.typed(server)).contains("minecraft:gamerule keep_inventory true",
+                "minecraft:execute in minecraft:the_nether run gamerule keep_inventory true",
+                "minecraft:execute in minecraft:the_end run gamerule keep_inventory true");
+        assertThat(get(server, Setting.KEEP_INVENTORY).value()).isEqualTo("true");
     }
 
     @Test

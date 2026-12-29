@@ -58,6 +58,8 @@ class JobEntity {
     @Column(name = "new_bytes")
     Long newBytes;
 
+    Integer updates;
+
     static JobEntity of(Job job) {
         JobEntity entity = new JobEntity();
         entity.id = job.id().value();
@@ -77,11 +79,13 @@ class JobEntity {
         damaged = end.result().damaged();
         bytes = end.result().bytes();
         newBytes = end.result().newBytes();
+        updates = end.result().updates();
     }
 
     Job toJob() {
         return new Job(new JobId(id), kind, Optional.ofNullable(serverId).map(ServerId::new), Optional.ofNullable(target),
                 Optional.ofNullable(startedBy), startedAt, endedAt == null ? Optional.empty() : Optional.of(new JobEnd(
-                        endedAt, outcome, Optional.ofNullable(problem), new JobResult(backups, damaged, bytes, newBytes))));
+                        endedAt, outcome, Optional.ofNullable(problem), new JobResult(backups, damaged, bytes, newBytes,
+                                updates == null ? 0 : updates))));
     }
 }

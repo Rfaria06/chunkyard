@@ -13,6 +13,7 @@ export const targetOf = (work: { server?: string }) =>
 
 /** The times come from the next run, so that they are right in the time zone of whoever looks at them. */
 export function rhythmOf(task: ScheduledTask) {
+	if (task.rhythm === 'ALL_DAY') return t.tasks.allDay(task.hours ?? 0);
 	if (task.rhythm === 'WHILE_PLAYED' || !task.next)
 		return t.tasks.everyWhilePlayed(task.hours ?? 0);
 	return task.rhythm === 'DAILY'
@@ -50,6 +51,8 @@ export function resultOf(job: Job) {
 			return end.bytes ? t.tasks.freed(sizeOf(end.bytes)) : t.tasks.nothingToFree;
 		case 'CHECK':
 			return t.tasks.allFine(end.backups);
+		case 'LOOK_FOR_UPDATES':
+			return t.tasks.found(end.updates);
 		default:
 			return t.tasks.done;
 	}
@@ -72,6 +75,8 @@ export function storyOf(job: Job) {
 			return words.goBack(targetOf(job), job.startedBy ?? t.app);
 		case 'DELETE_WORLD':
 			return words.deleteWorld(targetOf(job), job.startedBy ?? t.app);
+		case 'LOOK_FOR_UPDATES':
+			return words.lookedForUpdates(targetOf(job), end.updates);
 		case 'CLEAN_UP':
 			return end.backups || end.bytes
 				? words.cleanUp(end.backups, sizeOf(end.bytes))

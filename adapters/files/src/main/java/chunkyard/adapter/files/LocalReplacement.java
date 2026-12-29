@@ -20,9 +20,6 @@ import chunkyard.core.server.port.ServerFolders.ServerFile;
 /** Collects the new files inside the server's folder, because moving them is then only a matter of names. */
 final class LocalReplacement implements Replacement {
 
-    /** Below this, a file could not be written because of the space, whatever the system calls it. */
-    private static final long NOTHING_LEFT = 16 << 20;
-
     private final Path folder;
     private final Path collected;
     private final Map<Path, Path> targets = new LinkedHashMap<>();
@@ -47,7 +44,7 @@ final class LocalReplacement implements Replacement {
             Files.setLastModifiedTime(waiting, FileTime.from(file.modified()));
             targets.put(waiting, target);
         } catch (IOException e) {
-            throw isFull() ? new ChunkyardException(ErrorCode.DISK_FULL, e) : new UncheckedIOException(e);
+            throw LocalServerFolders.isFull(folder) ? new ChunkyardException(ErrorCode.DISK_FULL, e) : new UncheckedIOException(e);
         }
     }
 
@@ -84,14 +81,6 @@ final class LocalReplacement implements Replacement {
             throw new IllegalArgumentException(path + " leads out of the server's folder");
         }
         return file;
-    }
-
-    private boolean isFull() {
-        try {
-            return Files.getFileStore(folder).getUsableSpace() < NOTHING_LEFT;
-        } catch (IOException e) {
-            return false;
-        }
     }
 
     @Override

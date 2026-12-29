@@ -4,25 +4,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import org.jboss.logging.Logger;
-
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.player.PlayerId;
 import chunkyard.core.player.Profile;
 import chunkyard.core.player.port.Profiles;
-import tools.jackson.core.JacksonException;
+import chunkyard.internet.Memory;
+import chunkyard.internet.Memory.Question;
+import chunkyard.internet.Web;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -30,20 +27,21 @@ import tools.jackson.databind.ObjectMapper;
 @ApplicationScoped
 class MojangProfiles implements Profiles {
 
-    private static final Logger LOG = Logger.getLogger(MojangProfiles.class);
     private static final URI NAMES = URI.create("https://api.minecraftservices.com/minecraft/profile/lookup/name/");
     private static final URI PROFILES = URI.create("https://sessionserver.mojang.com/session/minecraft/profile/");
     private static final URI SKINS = URI.create("https://textures.minecraft.net/");
     /** Far more than any skin has. */
     private static final int MOST_BYTES = 1 << 20;
 
-    private final Web web = new Web();
+    private static final int MOST_ANSWERS = 1000;
+
+    private final Web web;
     private final ObjectMapper json;
     private final URI names;
     private final URI profiles;
     private final URI skins;
-    private final Memory<Profile> found = new Memory<>(Duration.ofMinutes(10));
-    private final Memory<byte[]> worn = new Memory<>(Duration.ofHours(12));
+    private final Memory<Optional<Profile>> found = new Memory<>(Duration.ofMinutes(10), MOST_ANSWERS);
+    private final Memory<Optional<byte[]>> worn = new Memory<>(Duration.ofHours(12), MOST_ANSWERS);
 
     @Inject
     MojangProfiles(ObjectMapper json) {
@@ -51,6 +49,7 @@ class MojangProfiles implements Profiles {
     }
 
     MojangProfiles(ObjectMapper json, URI names, URI profiles, URI skins) {
+        this.web = new Web(json);
         this.json = json;
         this.names = names;
         this.profiles = profiles;
@@ -59,8 +58,8 @@ class MojangProfiles implements Profiles {
 
     @Override
     public Optional<Profile> find(String name) {
-        return found.get(name, () -> {
-            Optional<JsonNode> answer = read(names.resolve(name));
+        return ask(found, name, () -> {
+            Optional<JsonNode> answer = web.findJson(names.resolve(name));
             return answer.map(profile -> new Profile(id(profile.required("id").asString()),
                     profile.required("name").asString()));
         });
@@ -73,12 +72,12 @@ class MojangProfiles implements Profiles {
 
     @Override
     public Optional<byte[]> skin(String name) {
-        return worn.get(name, () -> {
+        return ask(worn, name, () -> {
             Optional<Profile> who = find(name);
             if (who.isEmpty()) {
                 return Optional.empty();
             }
-            Optional<JsonNode> profile = read(profiles.resolve(who.get().id().toString().replace("-", "")));
+            Optional<JsonNode> profile = web.findJson(profiles.resolve(who.get().id().toString().replace("-", "")));
             Optional<URI> address = profile.flatMap(this::addressOfSkin);
             if (address.isEmpty()) {
                 return Optional.empty();
@@ -100,63 +99,11 @@ class MojangProfiles implements Profiles {
                 .findFirst();
     }
 
-    private Optional<JsonNode> read(URI address) throws IOException {
-        Optional<InputStream> answer = web.find(address);
-        if (answer.isEmpty()) {
-            return Optional.empty();
+    private static <T> T ask(Memory<T> memory, String name, Question<T> question) {
+        try {
+            return memory.get(name.toLowerCase(Locale.ROOT), question);
+        } catch (IOException e) {
+            throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE, e);
         }
-        try (InputStream content = answer.get()) {
-            return Optional.of(json.readTree(content));
-        }
-    }
-
-    @FunctionalInterface
-    private interface Question<T> {
-        Optional<T> ask() throws IOException;
-    }
-
-    /** While Mojang does not answer, what it said before still counts. */
-    private static final class Memory<T> {
-
-        private static final int MOST = 1000;
-
-        private final Duration fresh;
-        private final Map<String, Answer<T>> answers = new LinkedHashMap<>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<String, Answer<T>> eldest) {
-                return size() > MOST;
-            }
-        };
-
-        Memory(Duration fresh) {
-            this.fresh = fresh;
-        }
-
-        Optional<T> get(String name, Question<T> question) {
-            String key = name.toLowerCase(Locale.ROOT);
-            Answer<T> known;
-            synchronized (answers) {
-                known = answers.get(key);
-            }
-            if (known != null && known.at().plus(fresh).isAfter(Instant.now())) {
-                return known.answer();
-            }
-            try {
-                Optional<T> answer = question.ask();
-                synchronized (answers) {
-                    answers.put(key, new Answer<>(answer, Instant.now()));
-                }
-                return answer;
-            } catch (IOException | JacksonException | IllegalArgumentException e) {
-                if (known == null) {
-                    throw new ChunkyardException(ErrorCode.MINECRAFT_UNREACHABLE, e);
-                }
-                LOG.warnf(e, "Mojang does not say anything about %s, so what it said before still counts", name);
-                return known.answer();
-            }
-        }
-    }
-
-    private record Answer<T>(Optional<T> answer, Instant at) {
     }
 }

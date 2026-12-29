@@ -55,6 +55,8 @@ import chunkyard.core.server.InMemoryServers;
 import chunkyard.core.server.NewServer;
 import chunkyard.core.server.QuickFleet;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
+import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ViewServers;
@@ -97,9 +99,10 @@ class BackupsTest {
         var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, clock);
         var vault = new BackupVault(storage, folders);
         var runner = new JobRunner(jobs, threads, clock);
-        new BackupWork(fleet, vault, new WorldShelf(folders, new ServerProperties(folders)), clock, ZoneOffset.UTC).teach(runner);
-        timetable = new Timetable(fleet, vault, runner, jobs, settings, clock, ZoneOffset.UTC);
-        create = new CreateServer(fleet, runtime, releases, clock);
+        var shelf = new WorldShelf(folders, new ServerProperties(folders));
+        new BackupWork(fleet, vault, new SafetyNet(vault, shelf, clock), shelf, ZoneOffset.UTC).teach(runner);
+        timetable = new Timetable(fleet, vault, runner, jobs, settings, new NoOtherTasks(), clock, ZoneOffset.UTC);
+        create = new CreateServer(fleet, runtime, releases, new ServerPrograms(releases, List.of(), folders, clock), clock);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
         backups = new ManageBackups(fleet, vault, runner, timetable);
@@ -641,7 +644,8 @@ class BackupsTest {
     }
 
     private ServerId onlineServer() {
-        ServerId server = create.create(alex, new NewServer("One", Optional.empty(), OptionalInt.empty(), true))
+        ServerId server = create.create(alex, new NewServer("One", ServerKind.VANILLA, Optional.empty(), OptionalInt.empty(), true,
+                        true))
                 .server().id();
         await(() -> state(server) == ServerState.STARTING);
         prints(server, "Done (3.210s)! For help, type \"help\"");

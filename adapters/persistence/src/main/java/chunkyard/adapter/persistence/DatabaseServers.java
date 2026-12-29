@@ -39,6 +39,7 @@ class DatabaseServers implements Servers {
         entity.id = server.id().value();
         entity.name = server.name();
         entity.picture = server.picture();
+        entity.kind = server.kind();
         entity.version = server.version();
         entity.java = server.java();
         entity.memory = server.memory();

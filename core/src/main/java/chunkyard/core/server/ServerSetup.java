@@ -1,6 +1,5 @@
 package chunkyard.core.server;
 
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -8,43 +7,34 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
-import chunkyard.core.server.port.MinecraftReleases;
-import chunkyard.core.server.port.MinecraftReleases.ServerProgram;
 import chunkyard.core.server.port.ServerControl;
 import chunkyard.core.server.port.ServerFolders;
 
 /** Puts everything a server needs into its folder. What is there already is left alone, so it runs before every start. */
 final class ServerSetup {
 
-    static final String PROGRAM = "server.jar";
     /** Minecraft does not start with any other. */
     private static final Pattern SECRET = Pattern.compile("[A-Za-z0-9]{40}");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int USUAL_MAX_PLAYERS = 20;
 
-    private final MinecraftReleases releases;
+    private final ServerPrograms programs;
     private final ServerFolders folders;
     private final ServerProperties properties;
 
-    ServerSetup(MinecraftReleases releases, ServerFolders folders, ServerProperties properties) {
-        this.releases = releases;
+    ServerSetup(ServerPrograms programs, ServerFolders folders, ServerProperties properties) {
+        this.programs = programs;
         this.folders = folders;
         this.properties = properties;
     }
 
     void prepare(Server server, IntConsumer progress) {
-        if (!folders.contains(server.id(), PROGRAM)) {
-            ServerProgram program = releases.program(server.version());
-            try (InputStream download = new Counting(releases.download(program), program.size(), progress)) {
-                folders.save(server.id(), PROGRAM, download, program.sha1());
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
+        programs.complete(server, progress);
         if (JavaChoice.needsOwnLogging(server)) {
             folders.write(server.id(), JavaChoice.loggingFile(), resource(JavaChoice.loggingFile()));
         }
@@ -58,6 +48,11 @@ final class ServerSetup {
         properties.prepareStart(server.id(), needed);
         // Nobody can create a server without accepting the licence terms, see CreateServer.
         folders.write(server.id(), "eula.txt", "eula=true\n");
+    }
+
+    /** What Java has to be told to run the server. */
+    List<String> arguments(Server server) {
+        return programs.arguments(server);
     }
 
     /** Nobody knows the port of a server that never ran, so it can still get another one. */
@@ -104,35 +99,6 @@ final class ServerSetup {
             return new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        }
-    }
-
-    private static final class Counting extends FilterInputStream {
-
-        private final long size;
-        private final IntConsumer progress;
-        private long count;
-
-        Counting(InputStream in, long size, IntConsumer progress) {
-            super(in);
-            this.size = size;
-            this.progress = progress;
-        }
-
-        @Override
-        public int read() throws IOException {
-            byte[] one = new byte[1];
-            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            int read = super.read(buffer, offset, length);
-            if (read > 0) {
-                count += read;
-                progress.accept((int) Math.min(100, count * 100 / size));
-            }
-            return read;
         }
     }
 }

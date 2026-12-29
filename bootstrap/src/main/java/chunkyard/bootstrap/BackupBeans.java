@@ -14,11 +14,13 @@ import chunkyard.core.backup.BackupVault;
 import chunkyard.core.backup.BackupWork;
 import chunkyard.core.backup.ManageBackups;
 import chunkyard.core.backup.ManageTasks;
+import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.backup.port.BackupStorage;
 import chunkyard.core.installation.port.Settings;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
+import chunkyard.core.mod.ModUpdates;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.world.WorldShelf;
@@ -46,16 +48,25 @@ class BackupBeans {
 
     @Produces
     @Singleton
-    JobRunner runner(Jobs jobs, ServerFleet fleet, BackupVault vault, WorldShelf shelf, Background background) {
+    SafetyNet safetyNet(BackupVault vault, WorldShelf shelf) {
+        return new SafetyNet(vault, shelf, clock);
+    }
+
+    @Produces
+    @Singleton
+    JobRunner runner(Jobs jobs, ServerFleet fleet, BackupVault vault, SafetyNet net, WorldShelf shelf, ModUpdates updates,
+            Background background) {
         JobRunner runner = new JobRunner(jobs, background.threads(), clock);
-        new BackupWork(fleet, vault, shelf, clock, zone).teach(runner);
+        new BackupWork(fleet, vault, net, shelf, zone).teach(runner);
+        updates.teach(runner);
         return runner;
     }
 
     @Produces
     @Singleton
-    Timetable timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings) {
-        return new Timetable(fleet, vault, runner, jobs, settings, clock, zone);
+    Timetable timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings,
+            ModUpdates updates) {
+        return new Timetable(fleet, vault, runner, jobs, settings, updates, clock, zone);
     }
 
     @Produces

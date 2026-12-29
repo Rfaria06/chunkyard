@@ -7,8 +7,17 @@ package chunkyard.core.job;
  * @param damaged  how many of them cannot be used anymore
  * @param bytes    the size of the new backup, or how much was freed
  * @param newBytes how much of the new backup was not stored before
+ * @param updates  how many were found
  */
-public record JobResult(int backups, int damaged, long bytes, long newBytes) {
+public record JobResult(int backups, int damaged, long bytes, long newBytes, int updates) {
 
     public static final JobResult NOTHING = new JobResult(0, 0, 0, 0);
+
+    public JobResult(int backups, int damaged, long bytes, long newBytes) {
+        this(backups, damaged, bytes, newBytes, 0);
+    }
+
+    public static JobResult found(int updates) {
+        return new JobResult(0, 0, 0, 0, updates);
+    }
 }

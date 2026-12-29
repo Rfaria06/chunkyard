@@ -123,6 +123,22 @@ class WorldsTest {
     }
 
     @Test
+    void theOtherDimensionsOfAnOlderPaperServerAreNoWorldsOfTheirOwn() {
+        ServerId server = ground.stoppedServer("1.17.1");
+        World other = worlds.create(ground.alex, server, "Two", Optional.empty());
+        for (String folder : List.of("world", "world_nether", "world_the_end", "world-two", "world-two_nether", "cave_nether")) {
+            ground.folders.write(server, folder + "/level.dat", "1234567890");
+        }
+
+        assertThat(worlds.list(ground.alex, server)).extracting(world -> world.name().orElse("first"))
+                .containsExactlyInAnyOrder("first", "Two", "cave_nether");
+        assertThat(worlds.list(ground.alex, server).getFirst().size()).isEqualTo(30);
+        worlds.delete(ground.alex, server, other.id());
+        await(() -> !ground.folders.contains(server, "world-two_nether"));
+        assertThat(ground.folders.contains(server, "world_nether")).isTrue();
+    }
+
+    @Test
     void whatCannotWorkIsRefused() {
         ServerId server = ground.stoppedServer("26.4.1");
         WorldId first = worlds.list(ground.alex, server).getFirst().id();

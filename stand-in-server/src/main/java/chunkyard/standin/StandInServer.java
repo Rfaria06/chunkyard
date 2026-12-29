@@ -38,6 +38,8 @@ public final class StandInServer {
         Files.createDirectories(world);
         if (!Files.exists(buildings)) {
             Files.writeString(buildings, "a tree");
+            // By this file, everybody knows that the folder is a world.
+            Files.writeString(world.resolve("level.dat"), "not a real one");
         }
     }
 
@@ -48,6 +50,7 @@ public final class StandInServer {
         } catch (IOException e) {
             print("WARN", "Without settings, it uses its own");
         }
+        loadMods();
         StandInServer server = new StandInServer(Path.of(settings.getProperty("level-name", "world")));
         try (ServerSocket _ = new ServerSocket(PORT)) {
             Runtime.getRuntime().addShutdownHook(new Thread(StandInServer::save));
@@ -61,9 +64,30 @@ public final class StandInServer {
         }
     }
 
+    /** Says what Fabric says if one of them cannot be loaded. */
+    private static void loadMods() throws IOException {
+        if (!Files.isDirectory(Path.of("mods"))) {
+            return;
+        }
+        List<String> mods;
+        try (var files = Files.list(Path.of("mods"))) {
+            mods = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".jar")).sorted().toList();
+        }
+        if (mods.stream().anyMatch(name -> name.startsWith("broken"))) {
+            print("ERROR", "Incompatible mods found!");
+            System.out.println("""
+                    net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game!
+                    More details:
+                    \t - Mod 'Broken' (broken) 1.1 requires any version of glue, which is missing!""");
+            Runtime.getRuntime().halt(1);
+        }
+        print("INFO", "Loading " + mods.size() + " mods: " + String.join(" ", mods));
+    }
+
     private void obey(BufferedReader console) throws IOException {
         for (String line = console.readLine(); line != null; line = console.readLine()) {
-            String[] words = line.split(" ", 2);
+            // On a server for plugins, Chunkyard says whose command it means.
+            String[] words = line.replaceFirst("^minecraft:", "").split(" ", 2);
             String rest = words.length > 1 ? words[1] : "";
             switch (words[0]) {
                 case "list" -> chat("There are " + players.size() + " of a max of 20 players online: "
@@ -83,6 +107,7 @@ public final class StandInServer {
                 }
                 case "kick" -> leave(rest.split(" ")[0]);
                 case "gamerule" -> gamerule(rest.split(" "));
+                case "execute" -> gamerule(rest.replaceFirst(".* gamerule ", "").split(" "));
                 case "lag" -> print("WARN", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind");
                 case "look" -> look();
                 case "save-off" -> chat("Automatic saving is now disabled");

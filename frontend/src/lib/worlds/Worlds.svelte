@@ -95,7 +95,7 @@
 				percent = 0;
 				const wish = name.trim() ? `?name=${encodeURIComponent(name.trim())}` : '';
 				const path = `/api/v1/servers/${id}/worlds/upload${wish}`;
-				added = await upload<World>(path, file, (sent) => (percent = sent));
+				added = await upload<World>(path, 'application/zip', file, (sent) => (percent = sent));
 			} else {
 				const body = { name, seed: seed || undefined };
 				const path = { params: { path: { id } } };

@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 
@@ -33,6 +34,7 @@ import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.FakeReleases;
 import chunkyard.core.server.FakeRuntime;
+import chunkyard.core.server.FakeSoftware;
 import chunkyard.core.server.InMemoryFolders;
 import chunkyard.core.server.InMemoryServers;
 import chunkyard.core.server.LogLines;
@@ -40,8 +42,11 @@ import chunkyard.core.server.NewServer;
 import chunkyard.core.server.QuickFleet;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
+import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.ServerState;
+import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.port.ServerControl;
 
 /** Servers that people play on, without Minecraft. They understand the commands that change who may do what. */
@@ -63,15 +68,23 @@ public final class Playground implements AutoCloseable {
     /** How many people the server misses when it reads its allowlist the next time. */
     public final AtomicInteger forgotten = new AtomicInteger();
     public final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+    public final FakeReleases releases = new FakeReleases();
+    public final ServerPrograms programs = new ServerPrograms(releases,
+            List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, () -> runtime.now);
     public final ServerFleet fleet;
-    private final CreateServer create;
+    public final CreateServer create;
     private final ControlServer controlServer;
 
     public Playground() {
+        this(_ -> StartChanges.NONE);
+    }
+
+    /** @param changes is asked before there are any servers */
+    public Playground(Function<Playground, StartChanges> changes) {
         runtime.now = START;
-        var releases = new FakeReleases();
-        fleet = QuickFleet.of(new InMemoryServers(), runtime, folders, releases, threads, () -> runtime.now);
-        create = new CreateServer(fleet, runtime, releases, () -> runtime.now);
+        fleet = QuickFleet.of(new InMemoryServers(), runtime, folders, programs, changes.apply(this), threads,
+                () -> runtime.now);
+        create = new CreateServer(fleet, runtime, releases, programs, () -> runtime.now);
         controlServer = new ControlServer(fleet);
         var gameRules = runtime.answers;
         runtime.answers = (server, line) -> {
@@ -104,8 +117,12 @@ public final class Playground implements AutoCloseable {
     }
 
     public ServerId newServer(String version) {
+        return newServer(ServerKind.VANILLA, version);
+    }
+
+    public ServerId newServer(ServerKind kind, String version) {
         ServerId server = create.create(alex,
-                new NewServer("One", Optional.of(version), OptionalInt.empty(), true)).server().id();
+                new NewServer("One", kind, Optional.of(version), OptionalInt.empty(), true, true)).server().id();
         await(() -> state(server) == ServerState.STARTING);
         return server;
     }
@@ -131,6 +148,18 @@ public final class Playground implements AutoCloseable {
     public void stop(ServerId server) {
         controlServer.stop(alex, server);
         await(() -> state(server) == ServerState.OFF);
+    }
+
+    public void restart(ServerId server) {
+        controlServer.restart(alex, server);
+        await(() -> state(server) != ServerState.ONLINE && state(server) != ServerState.STOPPING);
+        getOnline(server);
+    }
+
+    /** Does not wait until it is online. */
+    public void letStart(ServerId server) {
+        controlServer.start(alex, server);
+        await(() -> state(server) == ServerState.STARTING);
     }
 
     public void start(ServerId server) {

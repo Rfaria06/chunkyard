@@ -3,6 +3,7 @@ package chunkyard.core.server;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +26,14 @@ class LogReaderTest {
             WARNING     | [12:00:00] [Server thread/WARN]: Can't keep up! Is the server overloaded?
             ERROR       | [12:00:00] [main/ERROR]: Failed to start the minecraft server
             NORMAL      | Starting net.minecraft.server.Main
+            NORMAL      | [12:00:00 INFO]: Preparing level "world"
+            NORMAL      | [12:00:00 INFO]: [LuckPerms] Enabling LuckPerms v5.5.95
+            CHAT        | [12:00:00 INFO]: [Not Secure] [mika] who took my iron
+            CHAT        | [12:00:00 INFO]: [Server] The server stops in 10 seconds.
+            CHAT        | [12:00:00 INFO]: <mika> who took my iron
+            JOINED      | [12:00:00 INFO]: System chat: sofie joined the game
+            WARNING     | [12:00:00 WARN]: Can't keep up! Is the server overloaded?
+            ERROR       | [12:00:00 ERROR]: Could not load plugin 'Homes.jar' in folder 'plugins'
             """)
     void sortsLines(Kind kind, String printed) {
         assertThat(LogReader.read(Instant.EPOCH, printed).kind()).isEqualTo(kind);
@@ -36,6 +45,33 @@ class LogReaderTest {
                 .isEqualTo("Saving [the] world: now");
         assertThat(LogReader.read(Instant.EPOCH, "[12:00:00] [Server thread/INFO]: [Not Secure] <mika> hi").text())
                 .isEqualTo("<mika> hi");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Maps.jar    | [12:00:00 ERROR]: [ModernPluginLoadingStrategy] Could not load 'plugins/Maps.jar' in 'plugins'
+            Maps.jar    | [12:00:00 ERROR]: Could not load 'plugins/Maps.jar' in folder 'plugins'
+            Maps.jar    | [12:00:00 ERROR]: [DirectoryProviderSource] Error loading plugin: Directory 'plugins/Maps.jar' does not
+            Maps v1.2   | [12:00:00 ERROR]: Error occurred while enabling Maps v1.2 (Is it up to date?)
+                        | [12:00:00 INFO]: <mika> Could not load 'plugins/Maps.jar' in 'plugins'
+            """)
+    void noticesPluginsThatPaperGoesOnWithout(String plugin, String printed) {
+        assertThat(LogReader.whatDidNotLoad(LogReader.read(Instant.EPOCH, printed)))
+                .isEqualTo(Optional.ofNullable(plugin));
+    }
+
+    @Test
+    void leavesOutColors() {
+        assertThat(LogReader.read(Instant.EPOCH, "[12:00:00] [Server thread/INFO]: There are §f0§f/§f20§f players online:")
+                .text()).isEqualTo("There are 0/20 players online:");
+    }
+
+    @Test
+    void noticesPeopleWhateverAPluginSaysAboutThem() {
+        assertThat(LogReader.whoJoined(LogReader.read(Instant.EPOCH, "[12:00:00 INFO]: mika[/192.168.1.20:52222] logged in "
+                + "with entity id 12 at ([world]0.5, 64.0, 0.5)"))).contains("mika");
+        assertThat(LogReader.whoLeft(LogReader.read(Instant.EPOCH, "[12:00:00 INFO]: mika lost connection: Disconnected")))
+                .contains("mika");
     }
 
     @Test

@@ -13,7 +13,7 @@ import chunkyard.core.job.JobKind;
 import chunkyard.core.job.port.Jobs;
 import chunkyard.core.server.ServerId;
 
-final class InMemoryJobs implements Jobs {
+public final class InMemoryJobs implements Jobs {
 
     private final List<Job> jobs = new ArrayList<>();
 

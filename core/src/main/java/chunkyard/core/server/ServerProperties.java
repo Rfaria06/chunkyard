@@ -1,8 +1,10 @@
 package chunkyard.core.server;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.TreeMap;
 
 import chunkyard.core.server.port.ServerControl;
 import chunkyard.core.server.port.ServerControl.Access;
@@ -14,7 +16,9 @@ import chunkyard.core.server.port.ServerFolders;
  */
 public final class ServerProperties {
 
-    static final String FILE = "server.properties";
+    public static final String FILE = "server.properties";
+    /** At the start of the settings for {@link ServerControl}. */
+    private static final String OF_CHUNKYARD = "management-server-";
     static final String CONTROL = "management-server-enabled";
     static final String CONTROL_SECRET = "management-server-secret";
     private static final String CHANGES = "chunkyard.properties";
@@ -65,6 +69,39 @@ public final class ServerProperties {
         files.write(server, CHANGES, changes);
     }
 
+    /** The file as it will be after the next start, except for what only Chunkyard needs in there. */
+    public synchronized String text(ServerId server) {
+        Properties changes = files.read(server, CHANGES);
+        Map<String, String> left = new TreeMap<>();
+        changes.stringPropertyNames().forEach(change -> left.put(nameOf(change), changes.getProperty(change)));
+        StringBuilder text = new StringBuilder();
+        folders.read(server, FILE).orElse("").lines()
+                .filter(line -> !line.startsWith(OF_CHUNKYARD))
+                .map(line -> {
+                    String name = line.substring(0, Math.max(0, line.indexOf('='))).strip();
+                    return left.containsKey(name) ? name + "=" + left.remove(name) : line;
+                })
+                .forEach(line -> text.append(line).append('\n'));
+        left.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
+        return text.toString();
+    }
+
+    /** Takes over what somebody has changed in {@link #text}, with the next start. */
+    public synchronized void changeText(ServerId server, String text) {
+        Properties before = PropertyFiles.parse(text(server));
+        Properties after = PropertyFiles.parse(text);
+        Map<String, String> changed = new HashMap<>();
+        after.stringPropertyNames().stream()
+                .filter(name -> !name.startsWith(OF_CHUNKYARD))
+                .filter(name -> !after.getProperty(name).equals(before.getProperty(name)))
+                .forEach(name -> changed.put(name, after.getProperty(name)));
+        change(server, changed);
+    }
+
+    private static String nameOf(String change) {
+        return change.replaceFirst("^(?:waiting|followed)\\.", "");
+    }
+
     /** The running server follows this already, but starts with what is in the file. */
     public synchronized void isFollowed(ServerId server, String name, String value) {
         Properties changes = files.read(server, CHANGES);
@@ -99,7 +136,7 @@ public final class ServerProperties {
         Properties settings = files.read(server, FILE);
         Properties changes = files.read(server, CHANGES);
         changes.stringPropertyNames().forEach(change ->
-                settings.setProperty(change.replaceFirst("^(?:waiting|followed)\\.", ""), changes.getProperty(change)));
+                settings.setProperty(nameOf(change), changes.getProperty(change)));
         more.forEach(settings::setProperty);
         files.write(server, FILE, settings);
         folders.delete(server, CHANGES);

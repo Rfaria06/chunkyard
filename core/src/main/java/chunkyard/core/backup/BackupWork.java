@@ -1,14 +1,10 @@
 package chunkyard.core.backup;
 
 import java.time.Instant;
-import java.time.InstantSource;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import chunkyard.core.backup.Backup.Reason;
-import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.job.Job;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobResult;
@@ -25,15 +21,15 @@ public final class BackupWork {
 
     private final ServerFleet fleet;
     private final BackupVault vault;
+    private final SafetyNet net;
     private final WorldShelf shelf;
-    private final InstantSource clock;
     private final ZoneId zone;
 
-    public BackupWork(ServerFleet fleet, BackupVault vault, WorldShelf shelf, InstantSource clock, ZoneId zone) {
+    public BackupWork(ServerFleet fleet, BackupVault vault, SafetyNet net, WorldShelf shelf, ZoneId zone) {
         this.fleet = fleet;
         this.vault = vault;
+        this.net = net;
         this.shelf = shelf;
-        this.clock = clock;
         this.zone = zone;
     }
 
@@ -65,10 +61,7 @@ public final class BackupWork {
                 save(server, Reason.BEFORE_GOING_BACK, job.startedBy(), Optional.of(backup.at()),
                         percent -> progress.reached(percent / 2));
             }
-            List<String> otherWorlds = shelf.names(server).stream()
-                    .filter(folder -> !folder.equals(backup.world().folder()))
-                    .toList();
-            vault.putBack(backup, otherWorlds, percent -> progress.reached(50 + percent / 2));
+            net.goBackTo(backup, percent -> progress.reached(50 + percent / 2));
             return null;
         });
         return new JobResult(0, 0, backup.size(), 0);
@@ -87,9 +80,6 @@ public final class BackupWork {
     private JobResult save(ServerId id, Reason reason, Optional<String> madeBy, Optional<Instant> wentTo,
             Progress progress) {
         ServerNow now = fleet.now(id);
-        String world = shelf.inUse(id);
-        Backup draft = new Backup(new BackupId(UUID.randomUUID()), id, clock.instant(), reason,
-                new UsedWorld(world, shelf.nameOf(id, world)), now.status().players().size(), madeBy, wentTo, Optional.empty(), 0, false);
-        return vault.save(draft, now.server(), progress);
+        return net.save(now.server(), reason, now.status().players().size(), madeBy, wentTo, progress);
     }
 }

@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -34,6 +35,8 @@ public final class WorldShelf {
 
     /** What Minecraft calls the folder if nobody asks for something else. */
     private static final String FIRST = "world";
+    /** Paper keeps the Nether and the End next to a world and not inside, up to Minecraft 1.21. */
+    private static final List<String> OTHER_DIMENSIONS = List.of("_nether", "_the_end");
     private static final String NOTES = "chunkyard.properties";
     private static final String NAME = "name";
     private static final String PICTURE = "picture";
@@ -64,7 +67,8 @@ public final class WorldShelf {
                 .map(folder -> {
                     Properties notes = notes(server.id(), folder);
                     return new World(WorldId.of(folder), nameOf(server.id(), folder), pictureOf(server, folder, notes),
-                            folder.equals(inUse), sizes.getOrDefault(folder, 0L),
+                            folder.equals(inUse),
+                            foldersOf(folder).stream().mapToLong(part -> sizes.getOrDefault(part, 0L)).sum(),
                             level(server.id(), folder).lastPlayed());
                 })
                 .sorted(Comparator.comparing(World::inUse).reversed()
@@ -87,7 +91,18 @@ public final class WorldShelf {
                 found.add(parts[0]);
             }
         }
+        List.copyOf(found).forEach(world -> found.removeAll(foldersOf(world).subList(1, 3)));
         return List.copyOf(found);
+    }
+
+    /** First the folder of the world itself. The others are not always there. */
+    public static List<String> foldersOf(String world) {
+        return Stream.concat(Stream.of(""), OTHER_DIMENSIONS.stream()).map(end -> world + end).toList();
+    }
+
+    /** Whether somebody could miss the world that is in use, because Minecraft has created it already. */
+    public boolean hasBeenPlayed(ServerId server) {
+        return folders.contains(server, inUse(server) + "/" + LevelFile.NAME);
     }
 
     /** Empty for the first world, as long as nobody has named it. */
@@ -163,7 +178,7 @@ public final class WorldShelf {
         if (folder.equals(inUse(server))) {
             throw new ChunkyardException(ErrorCode.WORLD_IN_USE);
         }
-        folders.delete(server, folder);
+        foldersOf(folder).forEach(part -> folders.delete(server, part));
     }
 
     /** What Chunkyard has written down about a world for later. */

@@ -29,11 +29,15 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
 import chunkyard.core.backup.BackupVault;
+import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.JoinKey;
+import chunkyard.core.mod.ModShelf;
+import chunkyard.core.mod.ModUpdates;
 import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.setting.GameRules;
 import chunkyard.core.world.WorldShelf;
 
@@ -85,7 +89,8 @@ class ArchitectureTest {
     static final ArchRule adaptersOnlyReachTheirWorkThroughUseCases = noClasses()
             .that().resideInAPackage("chunkyard.adapter..")
             .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
-                    Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class);
+                    Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
+                    ModShelf.class, ModUpdates.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()
