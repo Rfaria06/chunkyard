@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.model.BindOptions;
 import com.github.dockerjava.api.model.Mount;
 import com.github.dockerjava.api.model.MountType;
 import com.github.dockerjava.api.model.VolumeOptions;
@@ -32,13 +33,17 @@ final class FolderMounts {
     Mount mount(DockerClient docker, Path folder, String target) {
         Mount mount = new Mount().withTarget(target);
         if (!settings.inContainer()) {
-            return mount.withType(MountType.BIND).withSource(folder.toAbsolutePath().toString());
+            return bind(mount, folder.toAbsolutePath().toString());
         }
         InspectContainerResponse.Mount data = dataMount(docker.inspectContainerCmd(ownId()).exec().getMounts());
         String inside = Path.of(data.getDestination().getPath()).relativize(folder).toString();
         return data.getName() == null
-                ? mount.withType(MountType.BIND).withSource(data.getSource() + "/" + inside)
+                ? bind(mount, data.getSource() + "/" + inside)
                 : mount.withType(MountType.VOLUME).withSource(data.getName()).withVolumeOptions(new OnlyFolder(inside));
+    }
+
+    private static Mount bind(Mount mount, String folder) {
+        return mount.withType(MountType.BIND).withSource(folder).withBindOptions(new MissingOrNot());
     }
 
     private InspectContainerResponse.Mount dataMount(List<InspectContainerResponse.Mount> mounts) {
@@ -58,6 +63,18 @@ final class FolderMounts {
         } catch (IOException e) {
             throw new IllegalStateException("Chunkyard cannot find out which container it runs in", e);
         }
+    }
+
+    /**
+     * Docker Desktop remembers which folders were not there, and refuses one whose parent was deleted and made anew.
+     * With this it does not ask its memory but tries to make the folder, and so finds the one that is there.
+     */
+    private static final class MissingOrNot extends BindOptions {
+
+        private static final long serialVersionUID = 1L;
+
+        @JsonProperty("CreateMountpoint")
+        private final boolean createMountpoint = true;
     }
 
     /** Docker Engine 26 and newer can mount a single folder of a volume, but the library does not know that yet. */

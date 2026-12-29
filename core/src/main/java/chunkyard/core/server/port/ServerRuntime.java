@@ -13,7 +13,8 @@ import chunkyard.core.server.ServerId;
 /**
  * Runs the Minecraft servers, each as a program of its own that only sees its own folder and keeps running when
  * Chunkyard does not. Every method can throw a {@link chunkyard.core.ChunkyardException} with
- * {@code SERVERS_CANNOT_RUN}, because Chunkyard also starts where no server can.
+ * {@code SERVERS_CANNOT_RUN}, because Chunkyard also starts where no server can, or with {@code RUNTIME_REFUSED} if
+ * only this one thing did not work.
  */
 public interface ServerRuntime {
 

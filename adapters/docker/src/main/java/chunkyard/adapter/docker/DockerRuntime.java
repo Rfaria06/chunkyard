@@ -22,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Capability;
@@ -295,20 +296,33 @@ class DockerRuntime implements ServerRuntime {
     private <T> T ask(Question<T> question) {
         try {
             if (!suitable) {
-                String version = client.versionCmd().exec().getApiVersion();
-                if (!RemoteApiVersion.parseConfig(version).isGreaterOrEqual(OLDEST_API)) {
-                    throw new IllegalStateException("Chunkyard needs Docker Engine 26 or newer");
-                }
+                checkVersion();
                 suitable = true;
             }
             return question.ask(client);
         } catch (ChunkyardException e) {
             throw e;
+        } catch (DockerException e) {
+            // Docker is there and has said no.
+            throw new ChunkyardException(ErrorCode.RUNTIME_REFUSED, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ChunkyardException(ErrorCode.SERVERS_CANNOT_RUN, e);
         } catch (IOException | RuntimeException e) {
             throw new ChunkyardException(ErrorCode.SERVERS_CANNOT_RUN, e);
+        }
+    }
+
+    private void checkVersion() {
+        String version;
+        try {
+            version = client.versionCmd().exec().getApiVersion();
+        } catch (DockerException e) {
+            // Docker Desktop answers like this while Docker itself is not running.
+            throw new ChunkyardException(ErrorCode.SERVERS_CANNOT_RUN, e);
+        }
+        if (!RemoteApiVersion.parseConfig(version).isGreaterOrEqual(OLDEST_API)) {
+            throw new IllegalStateException("Chunkyard needs Docker Engine 26 or newer");
         }
     }
 

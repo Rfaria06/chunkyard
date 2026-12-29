@@ -61,6 +61,8 @@ public enum ErrorCode {
 
     /** There is nothing here that could run a server, or it does not answer. */
     SERVERS_CANNOT_RUN,
+    /** What runs the servers is there, but did not do what it was asked. */
+    RUNTIME_REFUSED,
     MINECRAFT_UNREACHABLE,
     /** The makers of what takes plugins or mods do not answer. */
     SOFTWARE_UNREACHABLE,

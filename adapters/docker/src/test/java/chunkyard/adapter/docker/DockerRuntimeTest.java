@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -168,6 +169,35 @@ class DockerRuntimeTest {
         assertThat(output).isEmpty();
     }
 
+    /** Docker Desktop goes on saying that such a folder does not exist. */
+    @Test
+    void startsAServerAfterAllFoldersWereDeletedAndMadeAnew() throws Exception {
+        var elsewhere = new DockerSettings(settings.dataFolder().resolve("anew-" + server), false);
+        var runtime = new DockerRuntime(elsewhere, Optional.empty());
+        for (int time = 0; time < 2; time++) {
+            deleteAll(elsewhere.dataFolder());
+            Files.createDirectories(elsewhere.folderOf(server));
+            Files.copy(Path.of(System.getProperty("stand-in-server")), elsewhere.folderOf(server).resolve("server.jar"));
+
+            output.clear();
+            runtime.start(launch(256), percent -> {
+            });
+            var end = follow(runtime, output);
+            waitForOutput("Done (");
+            runtime.type(server, "stop");
+            assertThat(end.get(10, TimeUnit.SECONDS)).isEqualTo(RunEnd.FINISHED);
+            assertThat(elsewhere.folderOf(server).resolve("saved")).exists();
+        }
+    }
+
+    @Test
+    void saysSoWhenDockerRefuses() {
+        int tooLittleForDocker = 1;
+
+        assertProblem(ErrorCode.RUNTIME_REFUSED, () -> runtime.start(launch(tooLittleForDocker), percent -> {
+        }));
+    }
+
     @Test
     void saysSoWhenThereIsNoDocker() {
         var nowhere = new DockerRuntime(settings, Optional.of(URI.create("unix:///nowhere/docker.sock")));
@@ -178,6 +208,16 @@ class DockerRuntimeTest {
     @Test
     void knowsTheMemory() {
         assertThat(runtime.memory()).isGreaterThan(1000);
+    }
+
+    private static void deleteAll(Path folder) throws IOException {
+        if (Files.exists(folder)) {
+            try (var files = Files.walk(folder)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(file);
+                }
+            }
+        }
     }
 
     private Launch launch(int memory, String... extraArguments) {
