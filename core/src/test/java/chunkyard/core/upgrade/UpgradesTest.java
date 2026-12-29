@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -203,7 +204,7 @@ class UpgradesTest {
             assertThat(backup.then().version()).isEqualTo(OLD);
         });
         assertThat(list(server).newer()).isEmpty();
-        assertThat(changes.isTrying(server)).isFalse();
+        await(() -> !changes.isTrying(server));
     }
 
     @Test
@@ -236,7 +237,7 @@ class UpgradesTest {
         upgrade(server, false);
         ground.getOnline(server);
         assertThat(server(server).version()).isEqualTo(NEW);
-        assertThat(list(server).setback()).isEmpty();
+        await(() -> list(server).setback().isEmpty());
     }
 
     @Test
@@ -408,9 +409,9 @@ class UpgradesTest {
         upgrade(server, false);
         ground.getOnline(server);
 
-        await(() -> ground.typed(server).contains("gamerule pvp false"));
-        assertThat(ground.typed(server)).contains("gamerule command_blocks_work true", "gamerule spawn_monsters true")
-                .doesNotContain("gamerule keep_inventory false");
+        await(() -> ground.typed(server).containsAll(List.of("gamerule pvp false", "gamerule command_blocks_work true",
+                "gamerule spawn_monsters true")));
+        assertThat(ground.typed(server)).doesNotContain("gamerule keep_inventory false");
         assertThat(worlds.note(server, "world-north", WorldShelf.WAITING_RULE + Setting.PVP)).contains("false");
     }
 
@@ -491,10 +492,21 @@ class UpgradesTest {
     @Test
     void onlyOneUpgradeAtATime() {
         ServerId server = playedServer(ServerKind.VANILLA);
+        // The backup before the upgrade takes as long as this test likes.
+        var goOn = new CountDownLatch(1);
+        ground.folders.beforeOpening = path -> {
+            try {
+                goOn.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
         upgrades.upgrade(ground.alex, server, NEW, false);
-        assertThat(ground.state(server)).isNotEqualTo(ServerState.ONLINE);
 
         assertRefused(ErrorCode.SERVER_BUSY, () -> upgrades.upgrade(ground.alex, server, "26.4", false));
+        await(() -> ground.state(server) == ServerState.PREPARING);
+        assertRefused(ErrorCode.SERVER_BUSY, () -> upgrades.upgrade(ground.alex, server, "26.4", false));
+        goOn.countDown();
         await(() -> server(server).version().equals(NEW));
     }
 
