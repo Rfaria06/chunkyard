@@ -26,6 +26,7 @@
 			<Status {server} />
 			<h2><a href={pageOf(server)}>{server.name}</a> <span>{server.version}</span></h2>
 			<p class="muted">{status.problem?.message ?? about}</p>
+			<p class="port">{t.server.portShort(server.port)}</p>
 		</div>
 		{#if status.state === 'ONLINE'}
 			<div class="players">
@@ -79,6 +80,12 @@
 
 	h2 span {
 		color: var(--text-dim);
+	}
+
+	.port {
+		margin-top: 4px;
+		color: var(--text-dim);
+		font: 13px var(--mono);
 	}
 
 	.players {

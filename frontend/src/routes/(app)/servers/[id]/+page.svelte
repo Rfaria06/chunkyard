@@ -52,6 +52,9 @@
 		<p class="muted">{t.server.joinPageText}</p>
 		<Copy text={page.url.origin + server.joinPage} label={t.server.copyLink} />
 	</Tile>
+	<Tile name={t.server.port} value={String(server.port)}>
+		<p class="muted">{t.server.portText}</p>
+	</Tile>
 	<Tile name={t.server.memory} value={t.server.gigabytes(server.memory)}>
 		<p class="mono">{t.server.memoryText(server.java)}</p>
 	</Tile>

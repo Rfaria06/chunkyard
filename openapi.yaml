@@ -860,6 +860,7 @@ components:
       - java
       - memory
       - address
+      - port
       - joinPage
       - status
       type: object
@@ -884,6 +885,11 @@ components:
         address:
           type: string
           description: What friends type into Minecraft
+        port:
+          type: integer
+          format: int32
+          description: The TCP port of this server. The address leaves it out if it
+            is the usual one
         joinPage:
           type: string
           description: "Path of the page for friends, which needs no sign-in"

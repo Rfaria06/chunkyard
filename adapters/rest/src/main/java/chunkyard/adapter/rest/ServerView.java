@@ -14,11 +14,12 @@ import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ServerStatus;
 import chunkyard.core.server.ServerStatus.Step;
 
-@Schema(name = "Server", requiredProperties = {"id", "name", "picture", "kind", "version", "java", "memory", "address", "joinPage",
-        "status"})
+@Schema(name = "Server", requiredProperties = {"id", "name", "picture", "kind", "version", "java", "memory", "address", "port",
+        "joinPage", "status"})
 record ServerView(UUID id, String name, Picture picture, ServerKind kind, String version, int java,
         @Schema(description = "In megabytes") int memory,
         @Schema(description = "What friends type into Minecraft") String address,
+        @Schema(description = "The TCP port of this server. The address leaves it out if it is the usual one") int port,
         @Schema(description = "Path of the page for friends, which needs no sign-in") String joinPage,
         @Schema(description = "When somebody joined or left for the last time") Instant lastPlayed,
         Status status) {
@@ -26,8 +27,8 @@ record ServerView(UUID id, String name, Picture picture, ServerKind kind, String
     static ServerView of(ServerNow now, Addresses addresses) {
         Server server = now.server();
         return new ServerView(server.id().value(), server.name(), server.picture(), server.kind(), server.version(),
-                server.java(), server.memory(), addresses.forPort(server.port()), "/join/" + server.joinKey().value(),
-                server.lastPlayed().orElse(null), Status.of(now.status()));
+                server.java(), server.memory(), addresses.forPort(server.port()), server.port(),
+                "/join/" + server.joinKey().value(), server.lastPlayed().orElse(null), Status.of(now.status()));
     }
 
     @Schema(name = "ServerStatus", requiredProperties = {"state", "players", "maxPlayers"})

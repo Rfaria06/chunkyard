@@ -21,7 +21,8 @@ Keycloak, Authelia or authentik.
 2. Rename `.env.example` to `.env` and fill it in.
 3. Write the client secret from your provider into `secrets/oidc-client-secret`.
 4. Start it with `docker compose up -d`, and open http://localhost:8080.
-5. For friends outside your home, let port 25565 through your router. Every further server uses the next port.
+5. For friends outside your home, let port 25565 through your router. Every further server uses the next port, and
+   the app shows which one.
 
 To update, run `docker compose pull` and `docker compose up -d`. Your Minecraft servers go on while Chunkyard is updated
 or stopped. [Every release](https://github.com/Rfaria06/chunkyard/releases) says what is new, and only the first number of

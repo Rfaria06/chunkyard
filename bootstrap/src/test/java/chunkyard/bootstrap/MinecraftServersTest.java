@@ -139,7 +139,9 @@ class MinecraftServersTest {
         waitForState(page, "Online");
         String[] address = page.locator(".address > span").first().textContent().split(":");
         assertThat(address[0]).isEqualTo("localhost");
-        new Socket("localhost", address.length > 1 ? Integer.parseInt(address[1]) : 25565).close();
+        String port = address.length > 1 ? address[1] : "25565";
+        new Socket("localhost", Integer.parseInt(port)).close();
+        assertThat(page.getByRole(AriaRole.MAIN)).containsText("Port " + port);
 
         link(page, "Console and files").click();
         Locator log = page.getByRole(AriaRole.LOG);
@@ -188,7 +190,7 @@ class MinecraftServersTest {
 
         link(page, "Servers").first().click();
         assertThat(page.getByRole(AriaRole.ARTICLE).filter(new Locator.FilterOptions().setHasText("Frostbite")))
-                .containsText("Nobody is playing");
+                .containsText(Pattern.compile("Port " + port + "\\s+Nobody is playing"));
     }
 
     @Test
