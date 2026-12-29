@@ -111,10 +111,10 @@ public final class ManageUpgrades {
         if (!changes.want(upgrade)) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
+        // Before the server does anything, because it could already have the next one to tell about.
+        shelf.forgetUpgradeSetback(id);
         try {
-            ServerNow now = fleet.restartForVersion(id, version);
-            shelf.forgetUpgradeSetback(id);
-            return now;
+            return fleet.restartForVersion(id, version);
         } catch (ChunkyardException e) {
             changes.leave(upgrade);
             throw e;

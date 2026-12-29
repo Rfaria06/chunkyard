@@ -235,10 +235,10 @@ public final class ManageModpacks {
         if (!changes.want(upgrade)) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
+        // Before the server does anything, because it could already have the next one to tell about.
+        shelf.forgetModpackSetback(id);
         try {
-            ServerNow now = fleet.restartForModpack(id, check.content().number());
-            shelf.forgetModpackSetback(id);
-            return now;
+            return fleet.restartForModpack(id, check.content().number());
         } catch (ChunkyardException e) {
             changes.leave(upgrade);
             throw e;
