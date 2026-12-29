@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -32,6 +33,7 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.FilePayload;
@@ -42,6 +44,7 @@ import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ViewServers;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -72,8 +75,14 @@ class MinecraftServersTest {
     /** The servers are stopped first, because Chunkyard would start one again that just disappears. */
     @AfterEach
     void cleanUp() throws IOException, InterruptedException {
-        List<String> problems = List.copyOf(visitor.problems());
-        visitor.close();
+        try {
+            visitor.close();
+        } finally {
+            removeServers();
+        }
+    }
+
+    private void removeServers() throws IOException, InterruptedException {
         Actor cleaner = new Actor(new AccountId(new UUID(0, 0)), "clean-up", true);
         var config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
         try (var docker = DockerClientImpl.getInstance(config,
@@ -89,7 +98,15 @@ class MinecraftServersTest {
                 }
             }
         }
-        assertThat(problems).as("What the browser complained about").isEmpty();
+    }
+
+    private void waitUntilOneIsOnline() {
+        Actor admin = new Actor(new AccountId(new UUID(0, 0)), "test", true);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos((long) PATIENCE);
+        while (System.nanoTime() < deadline
+                && viewServers.all(admin).stream().noneMatch(now -> now.status().state() == ServerState.ONLINE)) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+        }
     }
 
     private void stop(Actor cleaner, ServerId server) throws InterruptedException {
@@ -305,7 +322,16 @@ class MinecraftServersTest {
 
         page.getByLabel("Memory", new Page.GetByLabelOptions().setExact(true)).selectOption("3 GB");
         assertThat(page.getByText("“Memory” counts after a restart.")).isVisible();
-        button(page, "Restart now").click();
+        // Over a slow connection, the answer arrives after the news that the server is back, and is no longer true.
+        page.route("**/restart", route -> {
+            APIResponse answer = route.fetch();
+            waitUntilOneIsOnline();
+            route.fulfill(new Route.FulfillOptions().setResponse(answer));
+        });
+        page.waitForResponse("**/restart", () -> button(page, "Restart now").click());
+        // By the time that another request is over, the page has dealt with that answer.
+        page.evaluate("async () => (await fetch('/api/v1/me')).text()");
+        waitForState(page, "Online");
         assertThat(page.getByText("“Memory” counts after a restart."))
                 .isHidden(new LocatorAssertions.IsHiddenOptions().setTimeout(PATIENCE));
         link(page, "Console and files").click();

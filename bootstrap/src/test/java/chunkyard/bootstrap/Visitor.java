@@ -1,5 +1,7 @@
 package chunkyard.bootstrap;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,8 +28,8 @@ final class Visitor implements AutoCloseable {
         page = context.newPage();
         page.onPageError(problems::add);
         page.onConsoleMessage(message -> {
-            // An answer such as "not signed in" is a normal part of using the app.
-            if (message.type().equals("error") && !message.text().startsWith("Failed to load resource")) {
+            // Being refused something is a normal part of using the app.
+            if (message.type().equals("error") && !message.text().contains("the server responded with a status of 4")) {
                 problems.add(message.text() + " (" + message.location() + ")");
             }
         });
@@ -35,11 +37,6 @@ final class Visitor implements AutoCloseable {
 
     Page page() {
         return page;
-    }
-
-    /** What the browser complained about, which nobody sees who only looks at the page. */
-    List<String> problems() {
-        return problems;
     }
 
     Page signIn(String name, String path) {
@@ -57,8 +54,10 @@ final class Visitor implements AutoCloseable {
         return cookies.getFirst();
     }
 
+    /** Fails if the browser complained about something, which nobody sees who only looks at the page. */
     @Override
     public void close() {
         playwright.close();
+        assertThat(problems).as("What the browser complained about").isEmpty();
     }
 }
