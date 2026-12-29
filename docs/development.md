@@ -5,7 +5,7 @@ mise installs Java, Gradle and bun in the right versions. Docker has to be runni
 | Command | What it does |
 | --- | --- |
 | `mise run dev` | Starts everything for development. Open http://localhost:5173 |
-| `mise run check` | Builds everything and runs all tests, as the Forgejo build does |
+| `mise run check` | Builds everything and runs all tests, as the build on GitHub does |
 | `mise run format` | Formats the web app |
 | `mise run api` | Updates `openapi.yaml` after a change to the REST API. The web app's client is generated from it |
 | `mise run image` | Builds the Docker image `chunkyard:dev`, which `docker compose up` then uses |
@@ -46,16 +46,14 @@ Database changes are Flyway scripts in the adapter that owns the table. Their nu
 Texts live in `frontend/src/lib/i18n`, one file per language, and the sentences for failed requests in
 `errors.properties` in `adapters/rest`.
 
-## The Forgejo build
+## The build on GitHub
 
-`.forgejo/workflows/build.yaml` tests every pull request and every change on `main`, and builds the image. It needs:
+`.github/workflows/build.yaml` tests every pull request and every change on `main`, and builds the image for amd64 and
+arm64. It needs no secrets.
 
-- a runner with the label `docker` whose jobs can use Docker, see
-  [Utilizing Docker within Actions](https://forgejo.org/docs/latest/admin/actions/docker-access/),
-- for publishing, the secrets `REGISTRY_USERNAME` and `REGISTRY_TOKEN`, the second one an access token of that user
-  that may write packages. Without them, the image is built and not published.
-
-Changes on `main` are published as `edge`, and a tag such as `v1.0.0` as `1.0.0` and `latest`.
+Changes on `main` are published to `ghcr.io/rfaria06/chunkyard` as `edge`, and a tag such as `v1.0.0` as `1.0.0` and
+`latest`. The image is private as long as its package on GitHub is, so a computer that runs it has to sign in first
+with `docker login ghcr.io` and a token that may read packages.
 
 ## On an exFAT disk
 
