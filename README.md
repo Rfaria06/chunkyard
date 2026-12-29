@@ -23,7 +23,7 @@ back on its own, and you can also undo it later.
 ## Run it
 
 You need Docker Engine 26 or newer, or Docker Desktop, and a sign-in provider that speaks OpenID Connect, such as
-Keycloak, Authelia or authentik.
+Keycloak, Authelia, authentik or Pocket ID.
 
 1. Copy `compose.yaml` and `.env.example` to a folder of their own.
 2. Rename `.env.example` to `.env` and fill it in.

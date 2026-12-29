@@ -21,6 +21,7 @@ them, it asks the provider again whenever the session runs out, which usually ha
 | Keycloak | Add a mapper of the type "Group Membership" to the client, with the claim name `groups` and "Full group path" turned off. |
 | Authelia | Allow the scopes `openid`, `profile`, `email`, `groups` and `offline_access` for the client, and set `CHUNKYARD_OIDC_SCOPES=profile,email,groups,offline_access`. |
 | authentik | Select the `offline_access` scope in the provider's settings, and set `CHUNKYARD_OIDC_SCOPES=profile,email,offline_access`. |
+| Pocket ID | Set `CHUNKYARD_OIDC_SCOPES=profile,email,groups`. The "Name" of the group has to be `chunkyard-admins`, the "Friendly name" can be anything. |
 
 If you signed in and are not an admin, look at Chunkyard's log. It says after every sign-in whether the person was
 in the admin group.
@@ -215,6 +216,8 @@ Chunkyard listens on port 8080 and speaks plain HTTP. A reverse proxy in front o
 `X-Forwarded-Proto` and `X-Forwarded-Host`, or the redirect address will not match the one at your provider. It must
 not buffer the answers of `/api/v1/events`, because news from the servers arrives there live. nginx, Caddy and Traefik
 need no setting for that.
+
+nginx refuses uploads above 1 MB, such as worlds and mods, until you set `client_max_body_size 0;`.
 
 Minecraft itself does not go through the reverse proxy. Friends reach port 25565 and the ones after it directly.
 
