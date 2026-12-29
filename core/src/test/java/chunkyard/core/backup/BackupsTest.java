@@ -79,6 +79,8 @@ class BackupsTest {
     private ManageBackups backups;
     private ManageTasks tasks;
     private Timetable timetable;
+    /** Otherwise it stands still, so that a test can say when something is due. */
+    private volatile boolean timeMoves;
 
     BackupsTest() {
         runtime.now = START;
@@ -86,7 +88,7 @@ class BackupsTest {
     }
 
     private void startChunkyard() {
-        InstantSource clock = () -> runtime.now;
+        InstantSource clock = () -> timeMoves ? runtime.now = runtime.now.plusMillis(1) : runtime.now;
         var releases = new FakeReleases();
         threads = Executors.newVirtualThreadPerTaskExecutor();
         var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, clock);
@@ -464,6 +466,19 @@ class BackupsTest {
 
         assertThat(backups.backUpEvery(alex, 6).hours()).isEqualTo(6);
         assertRefused(ErrorCode.INTERVAL_INVALID, () -> backups.backUpEvery(alex, 0));
+    }
+
+    @Test
+    void theFirstBackupIsMadeAsSoonAsSomebodyPlays() {
+        ServerId server = onlineServer();
+        timeMoves = true;
+        prints(server, "mika joined the game");
+        await(() -> !view.one(alex, server).status().players().isEmpty());
+
+        timetable.startDue();
+
+        assertThat(waitForJob().outcome()).isEqualTo(Outcome.DONE);
+        assertThat(backups.list(alex, server)).hasSize(1);
     }
 
     @Test

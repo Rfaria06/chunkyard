@@ -133,7 +133,9 @@ public final class Timetable {
         if (!played) {
             return Optional.empty();
         }
-        Instant next = newest.map(at -> at.plus(Duration.ofHours(hours()))).orElseGet(clock::instant);
+        Instant next = newest.map(at -> at.plus(Duration.ofHours(hours())))
+                .or(server::lastPlayed)
+                .orElseGet(clock::instant);
         // One that somebody stopped is not started again right away, and neither is one that failed.
         Optional<Instant> notBefore = last.filter(job -> newest.isEmpty() || job.startedAt().isAfter(newest.get()))
                 .flatMap(job -> job.end().map(JobEnd::outcome).map(outcome -> job.startedAt().plus(
