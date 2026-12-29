@@ -32,7 +32,13 @@
 			<div class="players">
 				{#if status.players.length}<Players names={status.players} size={28} />{/if}
 				<span class="mono">
-					{status.players.length ? t.server.playingCount(status.players.length) : t.server.nobody}
+					{#if status.paused}
+						{t.server.pausedShort}
+					{:else if status.players.length}
+						{t.server.playingCount(status.players.length)}
+					{:else}
+						{t.server.nobody}
+					{/if}
 				</span>
 			</div>
 		{:else if ['PREPARING', 'STARTING', 'GOING_BACK'].includes(status.state)}

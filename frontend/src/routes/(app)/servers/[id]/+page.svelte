@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import Day from '#lib/servers/Day.svelte';
 	import Players from '#lib/servers/Players.svelte';
 	import { ago } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -15,6 +16,14 @@
 
 	const server = $derived(live.servers.find(({ id }) => id === data.server.id) ?? data.server);
 	const status = $derived(server.status);
+	const health = $derived(server.health);
+	/** From 75% on, Chunkyard also asks the server whether it keeps up. */
+	const processor = $derived.by(() => {
+		if (!health) return undefined;
+		if (health.processor >= 95) return { color: 'var(--bad)', words: t.server.processorFull };
+		if (health.processor >= 75) return { color: 'var(--warning)', words: t.server.processorNearly };
+		return { color: 'var(--good)', words: t.server.processorFine };
+	});
 	const upgrades = $derived(data.upgrades);
 	const nextVersion = $derived(upgrades?.next?.version ?? upgrades?.newer[0]);
 	const lastBackup = $derived(data.backups?.[0] && ago(data.backups[0].at));
@@ -90,6 +99,36 @@
 			{/if}
 		</Tile>
 	{/if}
+	{#if status.state === 'ONLINE'}
+		<Tile
+			name={t.server.processor}
+			value={health ? t.server.percent(health.processor) : '…'}
+			rest={health && t.server.processorOf}
+		>
+			{#if health && processor}
+				<p class="verdict" style:color={processor.color}>{processor.words}</p>
+				<p class="muted">
+					{status.paused
+						? t.server.processorPaused
+						: t.server.processorText(health.speed, health.ofComputer)}
+				</p>
+			{:else}
+				<p class="muted">{t.server.measuring}</p>
+			{/if}
+		</Tile>
+	{/if}
+	<Tile
+		name={t.server.memory}
+		value={health ? t.server.memoryUsed(health.memory) : t.server.gigabytes(server.memory)}
+		rest={health && t.server.memoryOf(health.mostMemory)}
+	>
+		{#if health}
+			<p class="verdict" style:color={health.memoryShort ? 'var(--warning)' : 'var(--good)'}>
+				{health.memoryShort ? t.server.memoryShort : t.server.memoryFine}
+			</p>
+		{/if}
+		<p class="muted">{t.server.memoryText(server.java)}</p>
+	</Tile>
 	<Tile name={t.server.joinPage} value={t.server.joinPageValue}>
 		<p class="muted">
 			{#if upgrades}{t.server.friendsNeed(upgrades.friends)}{/if}
@@ -100,19 +139,30 @@
 	<Tile name={t.server.port} value={String(server.port)}>
 		<p class="muted">{t.server.portText}</p>
 	</Tile>
-	<Tile name={t.server.memory} value={t.server.gigabytes(server.memory)}>
-		<p class="mono">{t.server.memoryText(server.java)}</p>
-	</Tile>
+</div>
+<div class="more">
+	<Day {server} />
 </div>
 
 <style>
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 		gap: 16px;
+	}
+
+	.more {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+		gap: 16px;
+		margin-top: 16px;
 	}
 
 	p {
 		font-size: 13px;
+	}
+
+	.verdict {
+		font-family: var(--mono);
 	}
 </style>

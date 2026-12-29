@@ -47,6 +47,7 @@ import com.microsoft.playwright.options.SelectOption;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
 import chunkyard.core.server.ControlServer;
+import chunkyard.core.server.HealthWatch;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ViewServers;
@@ -68,6 +69,9 @@ class MinecraftServersTest {
 
     @Inject
     ControlServer controlServer;
+
+    @Inject
+    HealthWatch healthWatch;
 
     @Inject
     StandInModpacks modpacks;
@@ -203,6 +207,53 @@ class MinecraftServersTest {
         link(page, "Servers").first().click();
         assertThat(page.getByRole(AriaRole.ARTICLE).filter(new Locator.FilterOptions().setHasText("Frostbite")))
                 .containsText(Pattern.compile("Port " + port + "\\s+Nobody is playing"));
+    }
+
+    @Test
+    void aServerSaysHowItIsDoing() {
+        Page page = visitor.signIn("alex", "/servers/new");
+        createServer(page, "Cloudberry");
+        String joinPage = link(page, "Open join page").getAttribute("href");
+
+        link(page, "Console and files").click();
+        type(page, "pause");
+        waitForState(page, "Paused");
+        assertThat(link(page, "Cloudberry")).containsText("paused");
+        link(page, "Overview").click();
+        assertThat(page.getByText("It goes on as soon as someone joins.")).isVisible();
+        try (Visitor friend = new Visitor(app)) {
+            friend.page().navigate(joinPage);
+            assertThat(friend.page().getByText("Paused")).isVisible();
+            assertThat(friend.page().getByText("Just join, and it goes on.")).isVisible();
+        }
+
+        link(page, "Console and files").click();
+        type(page, "join mika");
+        waitForState(page, "Online, 1 playing");
+        link(page, "Overview").click();
+        lookUntil(page, "Online, running well");
+        assertThat(page.getByRole(AriaRole.MAIN)).containsText(Pattern.compile("Processor\\s+\\d+% of its limit\\s+Enough"));
+        assertThat(page.getByRole(AriaRole.MAIN)).containsText(Pattern.compile("Memory\\s+0(?:\\.\\d)? of \\d+ GB\\s+Enough"));
+        assertThat(page.getByText("1 player at most")).isVisible();
+
+        link(page, "Console and files").click();
+        type(page, "struggle");
+        link(page, "Overview").click();
+        lookUntil(page, "Online, struggling");
+        assertThat(page.getByText(Pattern.compile("The game only runs at \\d\\d% of its speed, because it has more to do")))
+                .isVisible();
+        assertThat(link(page, "Open the settings")).isVisible();
+    }
+
+    /** Chunkyard does the same by itself, but takes its time. */
+    private void lookUntil(Page page, String state) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos((long) PATIENCE);
+        Locator there = page.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions().setHasText(state));
+        while (System.nanoTime() < deadline && !there.isVisible()) {
+            healthWatch.look();
+            page.waitForTimeout(500);
+        }
+        waitForState(page, state);
     }
 
     @Test

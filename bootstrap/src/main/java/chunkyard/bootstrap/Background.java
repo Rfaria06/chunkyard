@@ -16,6 +16,7 @@ import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.FriendVersions;
+import chunkyard.core.server.HealthWatch;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.setting.GameRules;
 import io.quarkus.runtime.StartupEvent;
@@ -26,6 +27,7 @@ class Background {
 
     private static final Logger LOG = Logger.getLogger(Background.class);
     private static final Duration BETWEEN_LOOKS = Duration.ofMinutes(1);
+    private static final Duration BETWEEN_MEASUREMENTS = Duration.ofSeconds(15);
     /** Long enough to tell a server that it can save its world again. */
     private static final Duration LAST_WORDS = Duration.ofSeconds(8);
 
@@ -36,7 +38,7 @@ class Background {
     }
 
     void start(@Observes StartupEvent started, ServerFleet fleet, PlayerBook players, GameRules rules, JobRunner runner,
-            Timetable timetable, FriendVersions versions) {
+            Timetable timetable, FriendVersions versions, HealthWatch health) {
         fleet.listen(players);
         fleet.listen(rules);
         fleet.listen(versions);
@@ -44,6 +46,7 @@ class Background {
         runner.resume();
         goOn(() -> timetable.run(BETWEEN_LOOKS));
         goOn(() -> players.run(BETWEEN_LOOKS));
+        goOn(() -> health.run(BETWEEN_MEASUREMENTS));
     }
 
     private void goOn(Work work) {

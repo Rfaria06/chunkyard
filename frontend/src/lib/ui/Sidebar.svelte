@@ -89,7 +89,13 @@
 						<span class="dot"><Dot color={worlds[server.picture].dot} size={8} /></span>
 						<span class="word">{server.name}</span>
 						<span class="mono word count">
-							{server.status.state === 'ONLINE' ? server.status.players.length : t.servers.off}
+							{#if server.status.paused}
+								{t.servers.paused}
+							{:else if server.status.state === 'ONLINE'}
+								{server.status.players.length}
+							{:else}
+								{t.servers.off}
+							{/if}
 						</span>
 					</a>
 				{/each}

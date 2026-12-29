@@ -5,7 +5,17 @@
 
 	let { server, counting = false }: { server: Server; counting?: boolean } = $props();
 
-	const playing = $derived(counting ? server.status.players.length : 0);
+	const status = $derived(server.status);
+	const playing = $derived(counting ? status.players.length : 0);
+	const health = $derived(status.paused ? undefined : server.health);
+	const words = $derived(
+		[
+			status.paused ? t.server.paused : t.server.state[status.state],
+			playing && t.server.playingShort(playing),
+			health?.trouble && t.server.struggling,
+			health && !health.trouble && !counting && t.server.runningWell
+		].filter(Boolean)
+	);
 
 	const colors: Record<Server['status']['state'], string> = {
 		OFF: '#6e6e6e',
@@ -19,9 +29,7 @@
 </script>
 
 <p class="mono" role="status">
-	<Dot color={colors[server.status.state]} />{t.server.state[server.status.state]}{playing
-		? `, ${t.server.playingShort(playing)}`
-		: ''}
+	<Dot color={status.paused ? 'var(--warning)' : colors[status.state]} />{words.join(', ')}
 </p>
 
 <style>

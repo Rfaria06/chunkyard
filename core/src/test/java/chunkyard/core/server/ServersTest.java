@@ -455,6 +455,33 @@ class ServersTest {
     }
 
     @Test
+    void aServerPausesWhileNobodyIsThere() {
+        Server server = onlineServer();
+        assertThat(isPaused(server)).isFalse();
+
+        run(server).prints(info("Server empty for 60 seconds, pausing"));
+        await(() -> isPaused(server));
+        assertThat(joinPage.open(server.joinKey())).matches(page -> page.online() && page.paused());
+        run(server).prints(info("Automatic saving is now enabled"));
+        run(server).prints(info("mika joined the game"));
+        await(() -> !isPaused(server));
+        assertThat(joinPage.open(server.joinKey())).matches(page -> page.online() && !page.paused());
+
+        run(server).prints(info("mika left the game"), info("Server empty for 60 seconds, pausing"));
+        await(() -> isPaused(server));
+        stopChunkyard();
+        startChunkyard();
+        await(() -> isPaused(server));
+        assertThat(view.one(alex, server.id()).status().state()).isEqualTo(ServerState.ONLINE);
+
+        control.restart(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+        assertThat(isPaused(server)).isFalse();
+    }
+
+    @Test
     void theAnswerToListIsEnoughToKnowAServer() {
         Server server = createServer("One");
         waitFor(server, ServerState.STARTING);
@@ -506,7 +533,8 @@ class ServersTest {
         await(() -> players(server).contains("mika"));
 
         assertThat(joinPage.open(server.joinKey()))
-                .isEqualTo(new JoinPage("One", server.picture(), "26.4.1", List.of("26.4.1"), "alex", 25565, true, 1, false));
+                .isEqualTo(new JoinPage("One", server.picture(), "26.4.1", List.of("26.4.1"), "alex", 25565, true, false, 1,
+                        false));
         assertRefused(ErrorCode.JOIN_LINK_UNKNOWN, () -> joinPage.open(new JoinKey("guessed")));
     }
 
@@ -525,6 +553,10 @@ class ServersTest {
 
     private FakeRuntime.Run run(Server server) {
         return runtime.runs.get(server.id());
+    }
+
+    private boolean isPaused(Server server) {
+        return view.one(alex, server.id()).status().paused();
     }
 
     private List<String> players(Server server) {

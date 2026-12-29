@@ -10,29 +10,30 @@ import chunkyard.core.ErrorCode;
  *
  * @param step     what is being done, only while preparing
  * @param players  the names of everyone playing, in the order they joined
+ * @param paused   whether time stands still because nobody is there, only while online. Whoever joins ends that
  * @param problem  why the server is not running, only after a failure
  */
 public record ServerStatus(ServerState state, Optional<Step> step, List<String> players, int maxPlayers,
-        Optional<ErrorCode> problem) {
+        boolean paused, Optional<ErrorCode> problem) {
 
     public ServerStatus {
         players = List.copyOf(players);
     }
 
     static ServerStatus of(ServerState state) {
-        return new ServerStatus(state, Optional.empty(), List.of(), 0, Optional.empty());
+        return new ServerStatus(state, Optional.empty(), List.of(), 0, false, Optional.empty());
     }
 
     static ServerStatus preparing(Step step) {
-        return new ServerStatus(ServerState.PREPARING, Optional.of(step), List.of(), 0, Optional.empty());
+        return new ServerStatus(ServerState.PREPARING, Optional.of(step), List.of(), 0, false, Optional.empty());
     }
 
-    static ServerStatus online(List<String> players, int maxPlayers) {
-        return new ServerStatus(ServerState.ONLINE, Optional.empty(), players, maxPlayers, Optional.empty());
+    static ServerStatus online(List<String> players, int maxPlayers, boolean paused) {
+        return new ServerStatus(ServerState.ONLINE, Optional.empty(), players, maxPlayers, paused, Optional.empty());
     }
 
     static ServerStatus failed(ErrorCode problem) {
-        return new ServerStatus(ServerState.FAILED, Optional.empty(), List.of(), 0, Optional.of(problem));
+        return new ServerStatus(ServerState.FAILED, Optional.empty(), List.of(), 0, false, Optional.of(problem));
     }
 
     /** @param version the other version of Minecraft that all of this is for. Empty if the server keeps the one it has */

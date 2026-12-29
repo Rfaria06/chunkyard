@@ -4,6 +4,7 @@ type Words = readonly [one: string, many: string];
 const people = (count: number) => (count === 1 ? '1 person' : `${count} people`);
 const backups = (count: number) => (count === 1 ? '1 backup' : `${count} backups`);
 const things = (count: number, [one, many]: Words) => `${count} ${count === 1 ? one : many}`;
+const tenths = (number: number) => String(Math.round(number * 10) / 10);
 const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
 const oneOf = (names: string[]) =>
 	new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(names);
@@ -89,6 +90,7 @@ export const en = {
 		emptyAdmin: 'Name your first one and start it. Chunkyard takes care of the rest.',
 		emptyHelper: 'As soon as someone gives you access to a server, it shows up here.',
 		off: 'off',
+		paused: 'paused',
 		lastPlayed: (day: string) => `Last played ${day}`
 	},
 
@@ -268,6 +270,29 @@ export const en = {
 			GOING_BACK: 'Going back',
 			FAILED: 'Needs you'
 		},
+		paused: 'Paused',
+		pausedText: 'Nobody is there, so it takes a break. It goes on as soon as someone joins.',
+		pausedShort: 'Goes on when someone joins',
+		runningWell: 'running well',
+		struggling: 'struggling',
+		trouble: {
+			PROCESSOR: {
+				why: (speed: number) =>
+					`The game only runs at ${speed}% of its speed, because it has more to do than the processor can get done.`,
+				help: 'Let people see less far, or keep fewer things going far away from them.'
+			},
+			MEMORY: {
+				why: (speed: number) =>
+					`The game only runs at ${speed}% of its speed, because it is short of memory.`,
+				help: 'Give it more, and restart it.'
+			},
+			COMPUTER: {
+				why: (speed: number) =>
+					`The game only runs at ${speed}% of its speed, although it has little to do. It waits for the disk, or for other programs on this computer.`,
+				help: 'See what else is running there.'
+			}
+		},
+		openSettings: 'Open the settings',
 		joinAt: 'Friends join at',
 		start: 'Start',
 		stop: 'Stop',
@@ -308,7 +333,28 @@ export const en = {
 		portShort: (port: number) => `Port ${port}`,
 		portText: 'For friends outside your home, let it through your router or firewall, as TCP.',
 		memory: 'Memory',
-		gigabytes: (megabytes: number) => `${megabytes / 1024} GB`,
+		gigabytes: (megabytes: number) => `${tenths(megabytes / 1024)} GB`,
+		memoryUsed: (megabytes: number) => tenths(megabytes / 1024),
+		memoryOf: (megabytes: number) => `of ${tenths(megabytes / 1024)} GB`,
+		memoryFine: 'Enough',
+		memoryShort: 'Give it more',
+		processor: 'Processor',
+		processorOf: 'of its limit',
+		processorFine: 'Enough',
+		processorNearly: 'Close to its limit',
+		processorFull: 'At its limit',
+		processorText: (speed: number, ofComputer: number) =>
+			`The game runs at ${speed === 100 ? 'full' : `${speed}% of its`} speed. Most of it has to share one core. All in all, the server uses ${ofComputer}% of the computer.`,
+		processorPaused: 'While it is paused, it has next to nothing to do.',
+		percent: (percent: number) => `${percent}%`,
+		measuring: 'Chunkyard is still finding out.',
+		day: 'Last 24 hours',
+		dayMost: (count: number) => `${count === 1 ? 'player' : 'players'} at most`,
+		dayEmpty: 'This fills up while the server is online.',
+		dayTime: 'Time',
+		dayNow: 'Now',
+		dayAt: (time: string, players: number, load?: { processor: string; memory: string }) =>
+			`${time}: ${players} playing${load ? `, processor ${load.processor}, memory ${load.memory}` : ''}`,
 		memoryText: (java: number) => `Runs on Java ${java}`,
 		joinPage: 'Join page',
 		joinPageValue: 'For friends',
@@ -936,6 +982,8 @@ export const en = {
 		title: (server: string) => `Join ${server}`,
 		online: 'Online',
 		offline: 'Off right now',
+		paused: 'Paused',
+		pausedText: 'Just join, and it goes on.',
 		install: (version: string) => `Get Minecraft ${version}`,
 		installText: (version: string) =>
 			`You need Minecraft Java Edition. In the launcher, open Installations, make a new one with version ${version}, and play it.`,

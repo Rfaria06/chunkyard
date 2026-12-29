@@ -12,6 +12,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.FriendVersions;
+import chunkyard.core.server.HealthWatch;
 import chunkyard.core.server.OpenJoinPage;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
@@ -53,6 +54,12 @@ class ServerBeans {
             ServerPrograms programs, StartChanges changes, Background background) {
         return new ServerFleet(servers, runtime, folders, properties, programs, changes, background.threads(),
                 InstantSource.system());
+    }
+
+    @Produces
+    @Singleton
+    HealthWatch healthWatch(ServerFleet fleet, ServerRuntime runtime, Background background) {
+        return new HealthWatch(fleet, runtime, background.threads(), InstantSource.system());
     }
 
     @Produces

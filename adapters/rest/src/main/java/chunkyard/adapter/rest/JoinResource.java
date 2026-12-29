@@ -49,7 +49,8 @@ class JoinResource {
     public Invitation get(@PathParam("key") String key) {
         JoinPage page = openJoinPage.open(new JoinKey(key));
         return new Invitation(page.server(), page.picture(), page.version(), page.versions(), page.owner(),
-                addresses.forPort(page.port()), page.online(), page.playing(), page.open(),
+                addresses.forPort(page.port()), page.online(), page.paused(), page.playing(),
+                page.open(),
                 openPack.look(new JoinKey(key)).map(PackView::of).orElse(null));
     }
 
@@ -70,10 +71,13 @@ class JoinResource {
     }
 
     @Schema(name = "JoinPage", requiredProperties = {"server", "picture", "version", "versions", "owner", "address",
-            "online", "playing", "open"})
+            "online", "paused", "playing", "open"})
     record Invitation(String server, Picture picture, String version,
             @Schema(description = "The versions of the game that can join, newest first") List<String> versions,
-            String owner, String address, boolean online, int playing,
+            String owner, String address, boolean online,
+            @Schema(description = "Whether it takes a break because nobody is there. It goes on as soon as somebody joins")
+            boolean paused,
+            int playing,
             @Schema(description = "Whether everyone who has the address can join, and not only those somebody added")
             boolean open,
             @Schema(description = "Left out if the normal game is all that friends can use") PackView pack) {

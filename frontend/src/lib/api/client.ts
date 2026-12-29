@@ -5,6 +5,7 @@ import type { components, paths } from './schema.d.ts';
 
 export type Me = components['schemas']['Me'];
 export type Server = components['schemas']['Server'];
+export type ServerDay = components['schemas']['ServerDay'];
 export type ServerOptions = components['schemas']['ServerOptions'];
 export type ConsoleLine = components['schemas']['ConsoleLine'];
 export type Backup = components['schemas']['Backup'];

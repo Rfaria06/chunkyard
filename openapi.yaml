@@ -429,6 +429,7 @@ components:
       - owner
       - address
       - online
+      - paused
       - playing
       - open
       type: object
@@ -450,6 +451,10 @@ components:
           type: string
         online:
           type: boolean
+        paused:
+          type: boolean
+          description: Whether it takes a break because nobody is there. It goes on
+            as soon as somebody joins
         playing:
           type: integer
           format: int32
@@ -1312,6 +1317,82 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/ServerStatus"
+        health:
+          $ref: "#/components/schemas/ServerHealth"
+          description: "How well it has been running over the last minute. Only there\
+            \ while it is online, and not in its first moments"
+          type: object
+    ServerCrowd:
+      required:
+      - at
+      - players
+      type: object
+      properties:
+        at:
+          $ref: "#/components/schemas/Instant"
+        players:
+          type: integer
+          format: int32
+          description: How many people were there from then on
+    ServerDay:
+      required:
+      - crowds
+      - loads
+      type: object
+      properties:
+        crowds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerCrowd"
+          description: "One for every time that somebody came or went, oldest first.\
+            \ The first can be from before those 24 hours"
+        loads:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerLoad"
+          description: "One for every minute that it was online, oldest first"
+    ServerHealth:
+      type: object
+      required:
+      - processor
+      - ofComputer
+      - memory
+      - mostMemory
+      - memoryShort
+      - speed
+      properties:
+        processor:
+          type: integer
+          format: int32
+          description: "How busy the one part of the game is that everything else\
+            \ waits for, in percent of the most it can be. It can only use one core\
+            \ of the processor"
+        ofComputer:
+          type: integer
+          format: int32
+          description: "How much of the computer's whole processor the server uses,\
+            \ in percent"
+        memory:
+          type: integer
+          format: int32
+          description: "How much it uses, in megabytes. Java keeps what it once had,\
+            \ so this rarely goes down"
+        mostMemory:
+          type: integer
+          format: int32
+          description: "How much it can use, in megabytes. Another amount can wait\
+            \ for its next start"
+        memoryShort:
+          type: boolean
+          description: Whether it would run better or safer with more memory
+        speed:
+          type: integer
+          format: int32
+          description: "How fast time goes by in the game, in percent of what it should"
+        trouble:
+          $ref: "#/components/schemas/Trouble"
+          description: What slows the game down. Left out while it is running well
+          type: string
     ServerKind:
       type: string
       enum:
@@ -1334,6 +1415,23 @@ components:
             type: string
           description: Newest first. Empty if those who make this kind possible do
             not answer right now
+    ServerLoad:
+      type: object
+      required:
+      - at
+      - processor
+      - memory
+      properties:
+        at:
+          $ref: "#/components/schemas/Instant"
+        processor:
+          type: integer
+          format: int32
+          description: "In percent, as in the health of a server"
+        memory:
+          type: integer
+          format: int32
+          description: In megabytes
     ServerModpack:
       required:
       - source
@@ -1480,6 +1578,7 @@ components:
       - state
       - players
       - maxPlayers
+      - paused
       properties:
         state:
           $ref: "#/components/schemas/ServerState"
@@ -1494,6 +1593,10 @@ components:
         maxPlayers:
           type: integer
           format: int32
+        paused:
+          type: boolean
+          description: "Whether time stands still because nobody is there, only while\
+            \ it is online. It goes on as soon as somebody joins"
         problem:
           $ref: "#/components/schemas/ApiError"
           description: "Why the server is not running, only after a failure"
@@ -1594,6 +1697,12 @@ components:
       - BUILDING
       - MAGIC
       - MACHINES
+    Trouble:
+      type: string
+      enum:
+      - PROCESSOR
+      - MEMORY
+      - COMPUTER
     UUID:
       type: string
       format: uuid
@@ -2528,6 +2637,32 @@ paths:
           description: Typed
         "400":
           description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/day:
+    get:
+      summary: "How busy a server was in the last 24 hours, and who was there"
+      description: "As far as Chunkyard knows, as it does not write this down: how\
+        \ busy it was since Chunkyard was started, and how many people played at least\
+        \ since the server was."
+      operationId: getServerDay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDay"
         default:
           description: Any failure
           content:

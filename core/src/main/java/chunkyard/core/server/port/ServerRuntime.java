@@ -22,6 +22,9 @@ public interface ServerRuntime {
     /** The memory all servers share, in megabytes. */
     int memory();
 
+    /** How many cores the processor has that all servers share. */
+    int cores();
+
     boolean isRunning(ServerId server);
 
     /**
@@ -54,6 +57,9 @@ public interface ServerRuntime {
      */
     RunEnd follow(ServerId server, BiConsumer<Instant, String> output) throws InterruptedException;
 
+    /** What a running server has used until now. */
+    Usage usage(ServerId server);
+
     /** Connects to a port that the server only opens to itself. */
     Connection connect(ServerId server, int port);
 
@@ -67,6 +73,25 @@ public interface ServerRuntime {
 
         @Override
         void close();
+    }
+
+    /**
+     * @param clock      goes on evenly from some moment before the server was started
+     * @param processor  how long it has kept the processor busy. Several cores can work for it at once, so this can be
+     *                   longer than it has been running
+     * @param threads    whatever goes on side by side in it right now
+     * @param memory     in bytes
+     * @param mostMemory in bytes. The server is ended if it uses more
+     */
+    record Usage(Duration clock, Duration processor, List<Thread> threads, long memory, long mostMemory) {
+
+        public Usage {
+            threads = List.copyOf(threads);
+        }
+
+        /** @param name the start of it, as some systems leave out the rest. Several can have the same */
+        public record Thread(long id, String name, Duration processor) {
+        }
     }
 
     /**

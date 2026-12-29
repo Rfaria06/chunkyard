@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import chunkyard.core.server.LogLine.Kind;
 
@@ -75,6 +76,33 @@ class LogReaderTest {
                 + "with entity id 12 at ([world]0.5, 64.0, 0.5)"))).contains("mika");
         assertThat(LogReader.whoLeft(LogReader.read(Instant.EPOCH, "[12:00:00 INFO]: mika lost connection: Disconnected")))
                 .contains("mika");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[12:00:00] [Server thread/INFO]: Server empty for 60 seconds, pausing",
+            "[12:00:00] [Server thread/INFO] [minecraft/MinecraftServer]: Server empty for 10 seconds, pausing",
+            "[12:00:00 INFO]: Server empty for 60 seconds, pausing"})
+    void noticesThatAServerPauses(String printed) {
+        assertThat(LogReader.isPaused(LogReader.read(Instant.EPOCH, printed))).isTrue();
+    }
+
+    @Test
+    void doesNotBelieveWhatPeopleSayAboutTheServer() {
+        assertThat(LogReader.isPaused(LogReader.read(Instant.EPOCH,
+                "[12:00:00] [Server thread/INFO]: <mika> Server empty for 60 seconds, pausing"))).isFalse();
+        assertThat(LogReader.isBehind(LogReader.read(Instant.EPOCH,
+                "[12:00:00] [Server thread/INFO]: <mika> Can't keep up! Help"))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[12:00:00] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 2105ms or 42 ticks behind",
+            "[12:00:00] [Server thread/WARN]: Can't keep up! Did the system time change, or is the server overloaded? "
+                    + "Running 2356ms behind, skipping 47 tick(s)",
+            "[12:00:00 WARN]: Can't keep up! Is the server overloaded? Running 2005ms or 40 ticks behind"})
+    void noticesThatAServerCannotKeepUp(String printed) {
+        assertThat(LogReader.isBehind(LogReader.read(Instant.EPOCH, printed))).isTrue();
     }
 
     @Test

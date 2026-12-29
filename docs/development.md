@@ -23,7 +23,8 @@ docker rm --force $(docker ps --all --quiet --filter label=chunkyard.server)
 
 Tests use the Docker of this computer too, but run the small program in `stand-in-server` in place of Minecraft. It
 prints what Minecraft would print, keeps the same lists of people, and knows commands such as `join mika`,
-`build a castle` or `crash` for what players and bugs do. With a mod whose file starts with `broken`, it does not start. The tests for S3 start RustFS.
+`build a castle`, `pause`, `struggle` or `crash` for what players, time and bugs do. With a mod whose file starts with
+`broken`, it does not start. The tests for S3 start RustFS.
 
 ## How the code is organised
 
@@ -63,6 +64,24 @@ run servers some other way, such as with Kubernetes, add an adapter that impleme
 What a server is doing comes from what it prints: `LogReader` recognises that it is online, who joins and why it
 ended. That works the same for every Minecraft version since 1.12.2. The web app hears about every change through one
 stream of server-sent events, `/api/v1/events`.
+
+Since 1.21.2, a server that nobody plays on pauses after a minute and says so, except for Paper. That is no state of its
+own but part of being online, as everything still works and whoever joins wakes it. Minecraft says nothing about waking,
+so it lasts until somebody joins. After Chunkyard was away, it reads all of this again in the log.
+
+`HealthWatch` looks at every server that is online four times a minute. `HealthMeter` works out how well it runs:
+
+- The processor is measured for the one thread that runs the game, "Server thread", because Minecraft can only use one core
+  for most of its work. That is as good as the length of a tick, 100% being the 50 ms that a tick may take, and works for
+  every version and without asking the server. The runtime reads it from Linux.
+- Whether the game keeps up has to be asked with `time query gametime`, and every question ends up in the server's own log.
+  So only a server is asked that is busy or has complained in the last 90 seconds. "Can't keep up!" is not enough by itself:
+  if it goes on, it is repeated only after more than a minute, or not at all.
+- Java keeps the memory it once had, so a high number means little. A server is short of memory if the threads that make room
+  in it need as much as a whole core, or if it is about to be ended for using too much.
+
+A server struggles when time in its game goes by with less than 90% of its speed. None of this is written down, so what it
+did in the last 24 hours begins with the start of Chunkyard, and who played with the start of the server.
 
 A running server keeps its settings and lists in its memory, so changing its files is not enough. `ServerProperties`
 collects changes for the next start, and there are two ways to reach a server before that. The console works with every

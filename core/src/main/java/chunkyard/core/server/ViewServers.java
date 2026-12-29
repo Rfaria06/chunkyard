@@ -25,6 +25,12 @@ public final class ViewServers {
         return fleet.now(id);
     }
 
+    /** How busy the server was today, and how many people were there. */
+    public ServerDay day(Actor actor, ServerId id) {
+        actor.requireAdmin();
+        return fleet.day(id);
+    }
+
     /**
      * Tells the watcher about every server now and about every change from then on.
      *

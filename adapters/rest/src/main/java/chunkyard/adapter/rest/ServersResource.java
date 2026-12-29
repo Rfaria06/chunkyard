@@ -1,5 +1,6 @@
 package chunkyard.adapter.rest;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -20,6 +21,7 @@ import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.NewServer;
 import chunkyard.core.server.NewServerOptions;
+import chunkyard.core.server.ServerDay;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.ServerNow;
@@ -78,6 +80,16 @@ class ServersResource {
         return ServerView.of(viewServers.one(actor.get(), new ServerId(id)), addresses);
     }
 
+    @GET
+    @Path("{id}/day")
+    @Operation(operationId = "getServerDay", summary = "How busy a server was in the last 24 hours, and who was there",
+            description = """
+                    As far as Chunkyard knows, as it does not write this down: how busy it was since Chunkyard was started, and \
+                    how many people played at least since the server was.""")
+    public DayView day(@PathParam("id") UUID id) {
+        return DayView.of(viewServers.day(actor.get(), new ServerId(id)));
+    }
+
     @POST
     @Path("{id}/start")
     @Operation(operationId = "startServer", summary = "Start a server")
@@ -107,6 +119,28 @@ class ServersResource {
             description = "What the server answers shows up in its console, which is part of the live events.")
     public void type(@PathParam("id") UUID id, Command command) {
         controlServer.type(actor.get(), new ServerId(id), command.command());
+    }
+
+    @Schema(name = "ServerDay", requiredProperties = {"crowds", "loads"})
+    record DayView(
+            @Schema(description = """
+                    One for every time that somebody came or went, oldest first. The first can be from before those 24 hours""")
+            List<CrowdView> crowds,
+            @Schema(description = "One for every minute that it was online, oldest first") List<LoadView> loads) {
+
+        private static DayView of(ServerDay day) {
+            return new DayView(day.crowds().stream().map(crowd -> new CrowdView(crowd.at(), crowd.players())).toList(),
+                    day.loads().stream().map(load -> new LoadView(load.at(), load.processor(), load.memory())).toList());
+        }
+    }
+
+    @Schema(name = "ServerCrowd", requiredProperties = {"at", "players"})
+    record CrowdView(Instant at, @Schema(description = "How many people were there from then on") int players) {
+    }
+
+    @Schema(name = "ServerLoad", requiredProperties = {"at", "processor", "memory"})
+    record LoadView(Instant at, @Schema(description = "In percent, as in the health of a server") int processor,
+            @Schema(description = "In megabytes") int memory) {
     }
 
     @Schema(name = "NewServer", requiredProperties = {"name", "licenceAccepted"})

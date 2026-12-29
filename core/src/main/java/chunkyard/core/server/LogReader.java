@@ -31,6 +31,11 @@ final class LogReader {
     private static final Pattern DISCONNECTED = Pattern.compile("(\\w{1,16}) lost connection: .*");
     /** The answer to the command "list", which Chunkyard asks after it was away. */
     private static final Pattern PLAYER_LIST = Pattern.compile("There are \\d+.* players online:(.*)");
+    /** Since 1.21.2, unless its settings say otherwise, as those of Paper do. Nothing is printed when it goes on. */
+    private static final Pattern PAUSED = Pattern.compile("Server empty for \\d+ seconds, pausing");
+    /** The only thing besides a player that wakes it. */
+    private static final Pattern SPRINTS = Pattern.compile("The game is sprinting");
+    private static final Pattern BEHIND = Pattern.compile("Can't keep up! .*");
     /** Minecraft 1.12 says "world". */
     private static final Pattern SAVED = Pattern.compile("Saved the (?:game|world)");
     private static final Pattern CHAT = Pattern.compile("(?:<\\w+>|\\[[^\\]]+\\]|\\*) .*");
@@ -119,6 +124,19 @@ final class LogReader {
         return line.kind() == Kind.NORMAL
                 ? firstGroup(LEFT, line).or(() -> firstGroup(DISCONNECTED, line))
                 : Optional.empty();
+    }
+
+    static boolean isPaused(LogLine line) {
+        return line.kind() == Kind.NORMAL && PAUSED.matcher(line.text()).matches();
+    }
+
+    static boolean isAwake(LogLine line) {
+        return line.kind() == Kind.NORMAL && SPRINTS.matcher(line.text()).matches();
+    }
+
+    /** It says so when it falls behind, and if that goes on, only once a minute or less. */
+    static boolean isBehind(LogLine line) {
+        return line.kind() == Kind.WARNING && BEHIND.matcher(line.text()).matches();
     }
 
     static boolean isAboutChunkyard(LogLine line) {

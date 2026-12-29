@@ -73,12 +73,22 @@
 				{:else if status.problem}
 					<p class="problem">{status.problem.message}</p>
 				{:else}
+					{#if status.paused}<p class="muted">{t.server.pausedText}</p>{/if}
 					<p class="muted">{about}. {t.server.joinAt}</p>
 					<div class="address">
 						<span>{server.address}</span><Copy
 							text={server.address}
 							main={status.state === 'ONLINE'}
 						/>
+					</div>
+				{/if}
+				{#if server.health?.trouble}
+					{const { why, help } = $derived(t.server.trouble[server.health.trouble])}
+					<div class="trouble">
+						<p>{why(server.health.speed)} {help}</p>
+						{#if server.health.trouble !== 'COMPUTER'}
+							<Button quiet href="{overview}/settings">{t.server.openSettings}</Button>
+						{/if}
 					</div>
 				{/if}
 				<Controls {server} main>
@@ -181,6 +191,14 @@
 
 	.problem {
 		max-width: 60ch;
+	}
+
+	.trouble {
+		max-width: 60ch;
+		padding: 10px 16px;
+		border-radius: 12px;
+		background: #141414;
+		box-shadow: inset 0 0 0 1px #2e2e2e;
 	}
 
 	.address {

@@ -42,6 +42,7 @@ import chunkyard.core.mod.ModpackCatalogs;
 import chunkyard.core.mod.ModpackInstaller;
 import chunkyard.core.mod.ModpackNews;
 import chunkyard.core.player.PlayerBook;
+import chunkyard.core.server.HealthWatch;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.setting.GameRules;
@@ -96,7 +97,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule adaptersOnlyReachTheirWorkThroughUseCases = noClasses()
             .that().resideInAPackage("chunkyard.adapter..")
-            .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
+            .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, HealthWatch.class, JobRunner.class, BackupVault.class,
                     Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
                     ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, ModCatalogs.class,
                     ModpackCatalogs.class,

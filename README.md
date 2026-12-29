@@ -6,7 +6,7 @@ server works.
 It is at the start of its way: you can create Minecraft servers, start and stop them, use their console and send
 your friends a page that explains how to join. You decide who can join and what they may do, change how it plays in plain
 words, and keep as many worlds as you like. Every server is backed up while people play, and can go back to any of these
-moments with one click.
+moments with one click. Chunkyard also tells you whether a server is running well, and what to do if it is not.
 
 A server can also have plugins or mods from [Modrinth](https://modrinth.com). Chunkyard only shows what fits, brings along
 what something needs, and looks for updates. It backs up the server before a change, and takes the change back if the server

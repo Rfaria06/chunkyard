@@ -316,6 +316,23 @@ public final class ServerFleet {
         return happened.getAsBoolean();
     }
 
+    /** Which time it runs, as everything that is measured starts anew with the next one. */
+    int run(ServerId id) {
+        return get(id).run();
+    }
+
+    Optional<Instant> lastComplaint(ServerId id) {
+        return get(id).lastComplaint();
+    }
+
+    void report(ServerId id, int run, Health health, Instant at) {
+        get(id).runs(run, health, at);
+    }
+
+    ServerDay day(ServerId id) {
+        return get(id).day(clock.instant());
+    }
+
     public void rename(ServerId id, String name) {
         servers.setName(id, name);
         get(id).update(server -> server.named(name));

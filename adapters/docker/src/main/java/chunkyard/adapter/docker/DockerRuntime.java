@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -56,6 +57,7 @@ class DockerRuntime implements ServerRuntime {
     private static final String FOLDER = "/server";
     private static final long MEGABYTE = 1024 * 1024;
     private static final int MANY_CONNECTIONS = 200;
+    private static final Duration PATIENCE = Duration.ofSeconds(10);
     /**
      * The system ends a program like this when it uses too much memory, and Docker does not always notice why. A
      * server that Chunkyard ended by force has the same code, but nobody asks why that one ended.
@@ -96,6 +98,11 @@ class DockerRuntime implements ServerRuntime {
     @Override
     public int memory() {
         return ask(docker -> (int) (docker.infoCmd().exec().getMemTotal() / MEGABYTE));
+    }
+
+    @Override
+    public int cores() {
+        return ask(docker -> docker.infoCmd().exec().getNCPU());
     }
 
     @Override
@@ -216,6 +223,23 @@ class DockerRuntime implements ServerRuntime {
                     .exec().getId();
             PrivateConnection connection = new PrivateConnection();
             return docker.execStartCmd(program).withStdIn(connection.typed()).exec(connection);
+        });
+    }
+
+    @Override
+    public Usage usage(ServerId server) {
+        return ask(docker -> {
+            long mostMemory = docker.inspectContainerCmd(nameOf(server)).exec().getHostConfig().getMemory();
+            String program = docker.execCreateCmd(nameOf(server))
+                    .withAttachStdout(true)
+                    .withCmd(ProgramStatistics.COMMAND)
+                    .exec().getId();
+            try (ProgramStatistics statistics = new ProgramStatistics()) {
+                if (!docker.execStartCmd(program).exec(statistics).awaitCompletion(PATIENCE.toSeconds(), TimeUnit.SECONDS)) {
+                    throw new IOException("Docker did not say in time what the server uses");
+                }
+                return statistics.usage(mostMemory);
+            }
         });
     }
 

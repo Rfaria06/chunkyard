@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,9 @@ public final class StandInServer {
             "fire_spread_radius_around_player", "128", "players_sleeping_percentage", "100"));
     private final Set<String> players = new TreeSet<>();
     private final List<ByteBuffer> leak = new ArrayList<>();
+    private final long started = System.nanoTime();
+    /** 0 as long as it keeps up. */
+    private long strugglingSince;
 
     private StandInServer(Path world) throws IOException {
         this.buildings = world.resolve("buildings.txt");
@@ -49,6 +53,17 @@ public final class StandInServer {
             install(Path.of(args[1]));
             return;
         }
+        // Minecraft runs its game in one thread as well, and Chunkyard looks how busy that is.
+        new Thread(() -> {
+            try {
+                run();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }, "Server thread").start();
+    }
+
+    private static void run() throws IOException {
         Properties settings = new Properties();
         try (Reader file = Files.newBufferedReader(Path.of("server.properties"))) {
             settings.load(file);
@@ -97,7 +112,7 @@ public final class StandInServer {
     }
 
     private void obey(BufferedReader console) throws IOException {
-        for (String line = console.readLine(); line != null; line = console.readLine()) {
+        for (String line = console.readLine(); line != null; line = next(console)) {
             // On a server for plugins, Chunkyard says whose command it means.
             String[] words = line.replaceFirst("^minecraft:", "").split(" ", 2);
             String rest = words.length > 1 ? words[1] : "";
@@ -121,6 +136,9 @@ public final class StandInServer {
                 case "gamerule" -> gamerule(rest.split(" "));
                 case "execute" -> gamerule(rest.replaceFirst(".* gamerule ", "").split(" "));
                 case "lag" -> print("WARN", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind");
+                case "pause" -> print("INFO", "Server empty for 60 seconds, pausing");
+                case "struggle" -> struggle();
+                case "time" -> chat("The game time is " + time() + " tick(s)");
                 case "look" -> look();
                 case "save-off" -> chat("Automatic saving is now disabled");
                 case "save-on" -> chat("Automatic saving is now enabled");
@@ -141,6 +159,25 @@ public final class StandInServer {
                 default -> chat("Unknown or incomplete command. See below for error");
             }
         }
+    }
+
+    /** While it struggles, it is busy all the time. */
+    private String next(BufferedReader console) throws IOException {
+        while (strugglingSince != 0 && !console.ready()) {
+            Thread.onSpinWait();
+        }
+        return console.readLine();
+    }
+
+    /** From now on, time in its world only goes by half as fast as it should. */
+    private void struggle() {
+        print("WARN", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind");
+        strugglingSince = System.nanoTime();
+    }
+
+    private long time() {
+        long now = System.nanoTime();
+        return (now - started - (strugglingSince == 0 ? 0 : (now - strugglingSince) / 2)) / 50_000_000;
     }
 
     private void join(String name) throws IOException {

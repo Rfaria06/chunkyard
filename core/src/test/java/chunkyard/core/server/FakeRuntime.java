@@ -46,6 +46,20 @@ public final class FakeRuntime implements ServerRuntime {
     }
 
     @Override
+    public int cores() {
+        return 8;
+    }
+
+    /** What every server has used until now. */
+    public volatile Usage usage = new Usage(Duration.ZERO, Duration.ZERO, List.of(), 0, 1);
+
+    @Override
+    public Usage usage(ServerId server) {
+        requireReachable();
+        return usage;
+    }
+
+    @Override
     public boolean isRunning(ServerId server) {
         requireReachable();
         return runs.containsKey(server) && runs.get(server).end() == null;

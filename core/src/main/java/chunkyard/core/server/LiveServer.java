@@ -42,6 +42,10 @@ final class LiveServer {
     private ServerState afterStop = ServerState.OFF;
     private int saves;
     private boolean wasOnline;
+    private boolean paused;
+    private Optional<Instant> lastComplaint = Optional.empty();
+    private Optional<Health> health = Optional.empty();
+    private final DayBook dayBook = new DayBook();
     private boolean crashed;
     private boolean outOfMemory;
     private boolean wrongMods;
@@ -69,7 +73,7 @@ final class LiveServer {
     }
 
     synchronized ServerNow now() {
-        return new ServerNow(server, status);
+        return new ServerNow(server, status, status.state() == ServerState.ONLINE ? health : Optional.empty());
     }
 
     synchronized Server server() {
@@ -189,6 +193,9 @@ final class LiveServer {
         linesOfRun = 0;
         players.clear();
         wasOnline = false;
+        paused = false;
+        lastComplaint = Optional.empty();
+        health = Optional.empty();
         crashed = false;
         outOfMemory = false;
         wrongMods = false;
@@ -210,7 +217,7 @@ final class LiveServer {
     synchronized void allowPlayers(int most) {
         maxPlayers = most;
         if (status.state() == ServerState.ONLINE) {
-            become(ServerStatus.online(List.copyOf(players), most));
+            become(ServerStatus.online(List.copyOf(players), most, paused));
         }
     }
 
@@ -232,6 +239,9 @@ final class LiveServer {
         lastNotLoaded.ifPresent(what -> LogReader.reason(line).ifPresent(reason -> notLoaded.put(what, reason)));
         lastNotLoaded = LogReader.whatDidNotLoad(line);
         lastNotLoaded.ifPresent(what -> notLoaded.putIfAbsent(what, ""));
+        if (LogReader.isBehind(line)) {
+            lastComplaint = Optional.of(at);
+        }
 
         if (LogReader.isSaved(line)) {
             saves++;
@@ -244,13 +254,35 @@ final class LiveServer {
                 | players.addAll(LogReader.whoIsListed(line));
         if (played) {
             server = server.playedAt(at, wasPlayed);
+            dayBook.playing(at, players.size());
         }
+        paused = LogReader.isPaused(line) || paused && players.isEmpty() && !LogReader.isAwake(line);
         boolean online = status.state() == ServerState.ONLINE
                 || status.state() == ServerState.STARTING && (LogReader.isOnline(line) || !players.isEmpty());
         if (online) {
             wasOnline = true;
-            become(ServerStatus.online(List.copyOf(players), maxPlayers));
+            become(ServerStatus.online(List.copyOf(players), maxPlayers, paused));
         }
+    }
+
+    /** When this run has last said that it cannot keep up. */
+    synchronized Optional<Instant> lastComplaint() {
+        return lastComplaint;
+    }
+
+    /** @param run what was measured. It can have ended since */
+    synchronized void runs(int run, Health measured, Instant at) {
+        if (this.run == run && status.state() == ServerState.ONLINE) {
+            dayBook.measured(at, measured);
+            if (!health.equals(Optional.of(measured))) {
+                health = Optional.of(measured);
+                publish();
+            }
+        }
+    }
+
+    synchronized ServerDay day(Instant now) {
+        return dayBook.until(now);
     }
 
     /** Whether it has said that it cannot start. It should end on its own then. */
@@ -306,6 +338,7 @@ final class LiveServer {
     synchronized ServerState ended(RunEnd end, Instant at, boolean tryAgain) {
         if (!players.isEmpty() && !log.isEmpty()) {
             server = server.playedAt(log.getLast().at(), true);
+            dayBook.playing(log.getLast().at(), 0);
         }
         players.clear();
         boolean expected = status.state() == ServerState.STOPPING

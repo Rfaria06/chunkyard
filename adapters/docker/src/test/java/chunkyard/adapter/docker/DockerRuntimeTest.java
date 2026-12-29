@@ -34,6 +34,7 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.port.ServerRuntime.Launch;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
+import chunkyard.core.server.port.ServerRuntime.Usage;
 
 /** Runs the stand-in server in the Docker of this computer. */
 class DockerRuntimeTest {
@@ -218,8 +219,36 @@ class DockerRuntimeTest {
     }
 
     @Test
-    void knowsTheMemory() {
+    void knowsTheComputer() {
         assertThat(runtime.memory()).isGreaterThan(1000);
+        assertThat(runtime.cores()).isPositive();
+    }
+
+    @Test
+    void saysHowBusyAServerIs() throws Exception {
+        runtime.start(launch(256), percent -> {
+        });
+        follow(runtime, output);
+        waitForOutput("Done (");
+        Usage before = runtime.usage(server);
+        runtime.type(server, "struggle");
+        waitForOutput("Can't keep up!");
+        Thread.sleep(500);
+        Usage after = runtime.usage(server);
+        runtime.stop(server, PATIENCE);
+
+        assertThat(after.mostMemory()).isEqualTo(256 << 20);
+        assertThat(after.memory()).isBetween(10L << 20, 256L << 20);
+        Duration elapsed = after.clock().minus(before.clock());
+        assertThat(elapsed).isBetween(Duration.ofMillis(500), PATIENCE);
+        assertThat(after.processor().minus(before.processor())).isGreaterThan(Duration.ofMillis(300));
+        assertThat(gameThread(after).processor().minus(gameThread(before).processor()))
+                .isBetween(Duration.ofMillis(300), elapsed.plusMillis(20));
+        assertProblem(ErrorCode.RUNTIME_REFUSED, () -> runtime.usage(server));
+    }
+
+    private static Usage.Thread gameThread(Usage usage) {
+        return usage.threads().stream().filter(thread -> thread.name().equals("Server thread")).findFirst().orElseThrow();
     }
 
     private static void deleteAll(Path folder) throws IOException {

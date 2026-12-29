@@ -77,9 +77,14 @@
 		<h1>{title}</h1>
 		<div class="status">
 			<span class="badge">
-				<Dot color={data.online ? 'var(--good)' : '#6e6e6e'} />
-				{data.online ? t.join.online : t.join.offline}
+				{#if data.paused}
+					<Dot color="var(--warning)" />{t.join.paused}
+				{:else}
+					<Dot color={data.online ? 'var(--good)' : '#6e6e6e'} />
+					{data.online ? t.join.online : t.join.offline}
+				{/if}
 			</span>
+			{#if data.paused}<b>{t.join.pausedText}</b>{/if}
 			{#if data.playing}<b>{t.server.playingCount(data.playing)}</b>{/if}
 		</div>
 	</header>
