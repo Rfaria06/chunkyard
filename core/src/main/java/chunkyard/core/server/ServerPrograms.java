@@ -18,6 +18,7 @@ import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
 import chunkyard.core.server.port.ServerSoftware;
 import chunkyard.core.server.port.ServerSoftware.Build;
+import chunkyard.core.server.port.ServerSoftware.Installer;
 import chunkyard.core.server.port.ServerSoftware.Part;
 
 /**
@@ -31,9 +32,18 @@ public final class ServerPrograms {
     private static final String BUILD = "build";
     private static final String FILES = "files";
     private static final String ARGUMENTS = "arguments";
+    private static final String PROGRAM = "program";
+    /** What Java has to be told to run an installer, as long as it has not done its work. */
+    private static final String INSTALLER = "installer";
+    private static final String SIGN = "installer-sign";
+    private static final String STEPS = "installer-steps";
+    private static final String LEFT_OVERS = "installer-left-overs";
     private static final String SEPARATOR = "\n";
+    private static final String MINECRAFT_PROGRAM = "server.jar";
     /** Where Minecraft unpacks itself, once for every version. */
     private static final String UNPACKED = "versions/";
+    /** Where installers put what they make. */
+    private static final String LIBRARIES = "libraries/";
 
     private final MinecraftReleases releases;
     private final Map<ServerKind, ServerSoftware> software = new EnumMap<>(ServerKind.class);
@@ -102,7 +112,7 @@ public final class ServerPrograms {
             return false;
         }
         if (server.kind() == ServerKind.VANILLA) {
-            return folders.contains(server.id(), server.kind().program());
+            return folders.contains(server.id(), MINECRAFT_PROGRAM);
         }
         List<String> needed = listed(server.id(), FILES);
         return !needed.isEmpty() && needed.stream().allMatch(path -> folders.contains(server.id(), path));
@@ -139,7 +149,7 @@ public final class ServerPrograms {
                 .filter(path -> path.startsWith(UNPACKED) && !path.startsWith(UNPACKED + server.version() + "/"))
                 .forEach(exchange::remove);
         if (server.kind() == ServerKind.VANILLA) {
-            exchange.put(server.kind().program(), minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
+            exchange.put(MINECRAFT_PROGRAM, minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
             return () -> note(server, Optional.empty());
         }
         ServerSoftware source = software.get(server.kind());
@@ -148,7 +158,7 @@ public final class ServerPrograms {
         if (!sameVersion || !folders.contains(server.id(), build.minecraft())) {
             exchange.put(build.minecraft(), minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
         }
-        build.parts().forEach(part ->
+        Stream.concat(build.parts().stream(), build.installer().map(Installer::part).stream()).forEach(part ->
                 exchange.put(part.path(), part.checksum(), part.size(), () -> source.download(part)));
         listed(server.id(), FILES).stream().filter(path -> !path.equals(build.minecraft())).forEach(exchange::remove);
         return () -> note(server, Optional.of(build));
@@ -160,16 +170,49 @@ public final class ServerPrograms {
         notes.setProperty(MINECRAFT, server.version());
         software.ifPresent(build -> {
             notes.setProperty(BUILD, build.name());
-            notes.setProperty(FILES, Stream.concat(Stream.of(build.minecraft()), build.parts().stream().map(Part::path))
-                    .collect(Collectors.joining(SEPARATOR)));
+            notes.setProperty(FILES, Stream.of(Stream.of(build.minecraft()), build.parts().stream().map(Part::path),
+                    build.installer().map(Installer::part).map(Part::path).stream())
+                    .flatMap(paths -> paths).collect(Collectors.joining(SEPARATOR)));
             notes.setProperty(ARGUMENTS, String.join(SEPARATOR, build.arguments()));
+            build.installer().ifPresent(installer -> {
+                notes.setProperty(PROGRAM, String.join(SEPARATOR, installer.program()));
+                notes.setProperty(INSTALLER, String.join(SEPARATOR, installer.arguments()));
+                notes.setProperty(SIGN, installer.sign());
+                notes.setProperty(STEPS, String.valueOf(installer.steps()));
+                notes.setProperty(LEFT_OVERS, String.join(SEPARATOR, installer.leftOvers()));
+            });
         });
+        files.write(server.id(), NOTES, notes);
+    }
+
+    /** What still has to run once before the server can. */
+    Optional<Installation> installation(Server server) {
+        return noted(server.id(), INSTALLER).map(arguments -> new Installation(arguments.lines().toList(),
+                noted(server.id(), SIGN).orElse(""), noted(server.id(), STEPS).map(Integer::parseInt).orElse(1)));
+    }
+
+    /** See {@link Installer}. */
+    record Installation(List<String> arguments, String sign, int steps) {
+    }
+
+    /** The installer has done its work. What it made belongs to this build and goes together with it. */
+    void installed(Server server) {
+        Properties notes = files.read(server.id(), NOTES);
+        listed(server.id(), LEFT_OVERS).forEach(path -> folders.delete(server.id(), path));
+        List<String> named = Stream.of(FILES, PROGRAM).flatMap(list -> listed(server.id(), list).stream()).toList();
+        notes.setProperty(FILES, folders.files(server.id()).stream()
+                .map(ServerFile::path)
+                .filter(path -> path.startsWith(LIBRARIES) || named.contains(path))
+                .collect(Collectors.joining(SEPARATOR)));
+        List.of(INSTALLER, SIGN, STEPS, LEFT_OVERS).forEach(notes::remove);
         files.write(server.id(), NOTES, notes);
     }
 
     /** What Java has to be told to run the server. */
     List<String> arguments(Server server) {
-        return JavaChoice.arguments(server, listed(server.id(), ARGUMENTS));
+        List<String> program = listed(server.id(), PROGRAM);
+        return JavaChoice.arguments(server, listed(server.id(), ARGUMENTS),
+                program.isEmpty() ? List.of("-jar", server.kind().program().orElse(MINECRAFT_PROGRAM)) : program);
     }
 
     private List<String> listed(ServerId server, String name) {

@@ -75,10 +75,15 @@ class FabricBuilds implements ServerSoftware {
                 .map(loader -> loader.required("version").asString())
                 .findFirst()
                 .orElseThrow(() -> new IOException("There is no stable Fabric")));
-        return ask(builds, version + " " + name, () -> build(version, name));
+        return build(version, name);
     }
 
-    private Build build(String version, String name) throws IOException {
+    @Override
+    public Build build(String version, String name) {
+        return ask(builds, version + " " + name, () -> look(version, name));
+    }
+
+    private Build look(String version, String name) throws IOException {
         JsonNode profile = web.read(service.resolve("loader/" + version + "/" + name + "/server/json"));
         List<Part> parts = new ArrayList<>();
         for (JsonNode library : profile.required("libraries")) {

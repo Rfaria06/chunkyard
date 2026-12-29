@@ -33,6 +33,7 @@ import chunkyard.core.server.CheckedDownload;
 import chunkyard.core.server.PropertyFiles;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
 
@@ -88,7 +89,7 @@ public final class ModShelf {
                 look(server, file, name, on, mod == null || mod.chosen()).ifPresent(strangers::add);
             }
         }
-        mods.addAll(recognise(strangers));
+        mods.addAll(recognise(server.kind(), strangers));
         mods.sort(Comparator.comparing(Mod::name, String.CASE_INSENSITIVE_ORDER));
         if (!Set.copyOf(mods).equals(Set.copyOf(known.values()))) {
             install(server.id(), mods);
@@ -100,7 +101,7 @@ public final class ModShelf {
     synchronized void recogniseAgain(Server server) {
         List<Mod> mods = installed(server);
         List<Mod> recognised = new ArrayList<>(mods.stream().filter(mod -> mod.release().isPresent()).toList());
-        recognised.addAll(recognise(mods.stream().filter(mod -> mod.release().isEmpty()).toList()));
+        recognised.addAll(recognise(server.kind(), mods.stream().filter(mod -> mod.release().isEmpty()).toList()));
         if (!Set.copyOf(recognised).equals(Set.copyOf(mods))) {
             install(server.id(), recognised);
         }
@@ -126,7 +127,7 @@ public final class ModShelf {
             return Optional.empty();
         }
         Label label = label(server, file.path())
-                .orElseGet(() -> new Label(name.substring(0, name.length() - JAR.length()), "", Friends.CAN_ADD_IT));
+                .orElseGet(() -> new Label("", name.substring(0, name.length() - JAR.length()), "", Friends.CAN_ADD_IT));
         return Optional.of(new Mod(name, label.name(), label.number(), label.friends(), on, false, chosen,
                 sha1.get(), file.size(), file.modified(), Optional.empty()));
     }
@@ -158,13 +159,13 @@ public final class ModShelf {
         }
     }
 
-    private List<Mod> recognise(List<Mod> strangers) {
+    private List<Mod> recognise(ServerKind kind, List<Mod> strangers) {
         if (strangers.isEmpty()) {
             return List.of();
         }
         Map<String, Release> found;
         try {
-            found = catalog.recognise(strangers.stream().map(Mod::sha1).toList());
+            found = catalog.recognise(kind, strangers.stream().map(Mod::sha1).toList());
         } catch (ChunkyardException e) {
             // They are still there, even if nobody knows yet what they are.
             LOG.log(Level.WARNING, "Could not find out which mods some files are", e);
@@ -352,7 +353,7 @@ public final class ModShelf {
                 .filter(there -> there.path().equals(path)).mapToLong(ServerFile::size).sum();
         Mod mod = new Mod(file, label.get().name(), label.get().number(), label.get().friends(), true, false, true,
                 sha1(server.id(), path).orElseThrow(), size, Instant.EPOCH, Optional.empty());
-        return recognise(List.of(mod)).getFirst();
+        return recognise(server.kind(), List.of(mod)).getFirst();
     }
 
     /** Empty if nobody has uploaded this file. */

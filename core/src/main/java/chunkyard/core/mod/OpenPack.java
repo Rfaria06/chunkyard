@@ -77,7 +77,7 @@ public final class OpenPack {
 
     /** Friends of a server with plugins play the normal game, so there is nothing to pack. */
     private List<Mod> modsForFriends(Server server) {
-        return server.kind() != ServerKind.FABRIC ? List.of() : shelf.installed(server).stream()
+        return !server.kind().changesTheGameOfFriends() ? List.of() : shelf.installed(server).stream()
                 .filter(Mod::on)
                 .filter(mod -> mod.friends() != Friends.NOTHING)
                 .toList();

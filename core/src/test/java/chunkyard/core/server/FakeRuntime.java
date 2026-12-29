@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import chunkyard.core.ChunkyardException;
@@ -58,6 +59,19 @@ public final class FakeRuntime implements ServerRuntime {
         }
         progress.accept(100);
         runs.put(launch.server(), new Run(launch, () -> now));
+    }
+
+    /** Every installer behaves like this one. */
+    public volatile Installer installer = (launch, output) -> RunEnd.FINISHED;
+
+    public interface Installer {
+        RunEnd run(Launch launch, Consumer<String> output);
+    }
+
+    @Override
+    public RunEnd install(Launch launch, IntConsumer progress, Consumer<String> output) {
+        requireReachable();
+        return installer.run(launch, output);
     }
 
     @Override

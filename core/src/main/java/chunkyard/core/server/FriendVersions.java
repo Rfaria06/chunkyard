@@ -32,7 +32,7 @@ public final class FriendVersions implements ServerEvents {
      */
     public List<String> of(Server server) {
         List<String> own = List.of(server.version());
-        return server.kind() == ServerKind.FABRIC ? own : known.getOrDefault(server.version(), own);
+        return server.kind().changesTheGameOfFriends() ? own : known.getOrDefault(server.version(), own);
     }
 
     @Override

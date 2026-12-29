@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
@@ -42,12 +40,6 @@ import chunkyard.core.world.WorldShelf;
 public final class ModChanges implements StartChanges {
 
     private static final Logger LOG = System.getLogger(ModChanges.class.getName());
-
-    /** Fabric explains what is wrong in sentences for people. Before them, it lists what it would try. */
-    private static final String EXPLANATION = "More details:";
-    private static final Pattern REASON = Pattern.compile("\\s+- (.+)");
-    private static final Pattern BROKEN = Pattern.compile(".*(Could not execute entrypoint stage .*, provided by '.+').*");
-    private static final int MOST_REASONS = 10;
 
     private final ModShelf shelf;
     private final ModCatalog catalog;
@@ -238,7 +230,7 @@ public final class ModChanges implements StartChanges {
         Optional<Trial> trial = shelf.trial(server.id());
         Optional<String> version = trial.flatMap(Trial::version);
         boolean canGoBack = trial.flatMap(Trial::backup).isPresent();
-        List<String> reasons = reasonsIn(log);
+        List<String> reasons = new StartFailure(log).reasons();
         if (canGoBack && version.isPresent()) {
             ErrorCode problem = reasons.isEmpty() ? ErrorCode.SERVER_CRASHED : ErrorCode.MODS_KEEP_IT_DOWN;
             shelf.setBack(server.id(), new UpgradeSetback(version.get(), new Setback(problem, true, reasons)));
@@ -250,26 +242,6 @@ public final class ModChanges implements StartChanges {
             shelf.endTrial(server.id(), false, false);
         }
         return canGoBack;
-    }
-
-    static List<String> reasonsIn(List<LogLine> log) {
-        List<String> lines = log.stream().map(LogLine::text).toList();
-        int start = lines.lastIndexOf(EXPLANATION);
-        if (start >= 0) {
-            return lines.stream().skip(start + 1L)
-                    .map(REASON::matcher)
-                    .takeWhile(Matcher::matches)
-                    .map(reason -> reason.group(1))
-                    .limit(MOST_REASONS)
-                    .toList();
-        }
-        return lines.stream()
-                .map(BROKEN::matcher)
-                .filter(Matcher::matches)
-                .map(broken -> broken.group(1))
-                .distinct()
-                .limit(MOST_REASONS)
-                .toList();
     }
 
     @Override

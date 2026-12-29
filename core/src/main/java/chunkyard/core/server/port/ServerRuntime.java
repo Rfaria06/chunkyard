@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import chunkyard.core.server.ServerId;
@@ -30,6 +31,16 @@ public interface ServerRuntime {
      * @throws chunkyard.core.ChunkyardException with {@code PORT_TAKEN} if another program uses the port
      */
     void start(Launch launch, IntConsumer progress);
+
+    /**
+     * Runs a program in the server's folder until it ends, because the server could not run without it. What an earlier try
+     * left behind is ended and cleared away first.
+     *
+     * @param launch   nobody can reach the program, whatever port this says
+     * @param progress hears how much of Java is downloaded, in percent, if it has to be
+     * @param output   hears everything that the program prints
+     */
+    RunEnd install(Launch launch, IntConsumer progress, Consumer<String> output) throws InterruptedException;
 
     /** For a server that does not listen to its console: tells the program to end, and ends it by force if it does not. */
     void stop(ServerId server, Duration patience);

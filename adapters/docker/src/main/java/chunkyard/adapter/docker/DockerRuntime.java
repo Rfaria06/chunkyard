@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
@@ -21,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.exception.NotFoundException;
@@ -98,15 +100,13 @@ class DockerRuntime implements ServerRuntime {
 
     @Override
     public boolean isRunning(ServerId server) {
-        return ask(docker -> inspect(docker, server).map(DockerRuntime::isRunning).orElse(false));
+        return ask(docker -> inspect(docker, nameOf(server)).map(DockerRuntime::isRunning).orElse(false));
     }
 
     @Override
     public void start(Launch launch, IntConsumer progress) {
         ask(docker -> {
-            String image = "eclipse-temurin:" + launch.java() + "-jre";
-            pullIfMissing(docker, image, progress);
-            createNetworkIfMissing(docker, nameOf(launch.server()));
+            String image = getReady(docker, launch, progress);
             removeIfThere(docker, nameOf(launch.server()));
             String container = create(docker, launch, image);
             try {
@@ -121,23 +121,35 @@ class DockerRuntime implements ServerRuntime {
         });
     }
 
+    /** Returns the image with the right Java. */
+    private static String getReady(DockerClient docker, Launch launch, IntConsumer progress) throws InterruptedException {
+        String image = "eclipse-temurin:" + launch.java() + "-jre";
+        pullIfMissing(docker, image, progress);
+        createNetworkIfMissing(docker, nameOf(launch.server()));
+        return image;
+    }
+
     private String create(DockerClient docker, Launch launch, String image) throws IOException {
-        Path folder = settings.folderOf(launch.server());
         ExposedPort minecraft = ExposedPort.tcp(Launch.MINECRAFT_PORT);
+        CreateContainerCmd server = program(docker, launch, image, nameOf(launch.server()));
+        server.getHostConfig().withPortBindings(new PortBinding(Ports.Binding.bindPort(launch.port()), minecraft));
+        return server.withStdinOpen(true).withExposedPorts(minecraft).exec().getId();
+    }
+
+    /** Java in the server's folder, which can do nothing outside of it. */
+    private CreateContainerCmd program(DockerClient docker, Launch launch, String image, String name) throws IOException {
+        Path folder = settings.folderOf(launch.server());
         long memory = launch.memory() * MEGABYTE;
         return docker.createContainerCmd(image)
-                .withName(nameOf(launch.server()))
+                .withName(name)
                 .withLabels(Map.of("chunkyard.server", launch.server().toString()))
                 .withEntrypoint("java")
                 .withCmd(launch.arguments())
                 .withWorkingDir(FOLDER)
                 // The owner of the folder is whoever Chunkyard runs as, so both can always read each other's files.
                 .withUser(Files.getAttribute(folder, "unix:uid") + ":" + Files.getAttribute(folder, "unix:gid"))
-                .withStdinOpen(true)
-                .withExposedPorts(minecraft)
                 .withHostConfig(HostConfig.newHostConfig()
                         .withMounts(List.of(mounts.mount(docker, folder, FOLDER)))
-                        .withPortBindings(new PortBinding(Ports.Binding.bindPort(launch.port()), minecraft))
                         .withNetworkMode(nameOf(launch.server()))
                         .withMemory(memory)
                         .withMemorySwap(memory)
@@ -145,8 +157,25 @@ class DockerRuntime implements ServerRuntime {
                         .withCapDrop(Capability.ALL)
                         .withSecurityOpts(List.of("no-new-privileges"))
                         .withLogConfig(new LogConfig(LogConfig.LoggingType.JSON_FILE,
-                                Map.of("max-size", "10m", "max-file", "3"))))
-                .exec().getId();
+                                Map.of("max-size", "10m", "max-file", "3"))));
+    }
+
+    /** It gets a container of its own, which is gone afterwards. */
+    @Override
+    public RunEnd install(Launch launch, IntConsumer progress, Consumer<String> output) throws InterruptedException {
+        String name = nameOf(launch.server()) + "-installer";
+        ask(docker -> {
+            String image = getReady(docker, launch, progress);
+            removeByForce(docker, name);
+            docker.startContainerCmd(program(docker, launch, image, name).exec().getId()).exec();
+            return name;
+        });
+        RunEnd end = follow(name, (_, line) -> output.accept(line));
+        ask(docker -> {
+            removeByForce(docker, name);
+            return name;
+        });
+        return end;
     }
 
     @Override
@@ -192,14 +221,18 @@ class DockerRuntime implements ServerRuntime {
 
     @Override
     public RunEnd follow(ServerId server, BiConsumer<Instant, String> output) throws InterruptedException {
+        return follow(nameOf(server), output);
+    }
+
+    private RunEnd follow(String container, BiConsumer<Instant, String> output) throws InterruptedException {
         Instant readUntil = Instant.EPOCH;
         while (true) {
-            Optional<InspectContainerResponse> run = ask(docker -> inspect(docker, server));
+            Optional<InspectContainerResponse> run = ask(docker -> inspect(docker, container));
             if (run.isEmpty()) {
                 return RunEnd.FINISHED;
             }
             Optional<RunEnd> end = endOf(run.get());
-            readUntil = readOutput(server, new Output(output, readUntil));
+            readUntil = readOutput(container, new Output(output, readUntil));
             if (end.isPresent()) {
                 return end.get();
             }
@@ -207,11 +240,11 @@ class DockerRuntime implements ServerRuntime {
         }
     }
 
-    private Instant readOutput(ServerId server, Output output) throws InterruptedException {
+    private Instant readOutput(String container, Output output) throws InterruptedException {
         try {
             return ask(docker -> {
                 try (output) {
-                    docker.logContainerCmd(nameOf(server))
+                    docker.logContainerCmd(container)
                             .withStdOut(true)
                             .withStdErr(true)
                             .withTimestamps(true)
@@ -230,9 +263,9 @@ class DockerRuntime implements ServerRuntime {
         }
     }
 
-    private static Optional<InspectContainerResponse> inspect(DockerClient docker, ServerId server) {
+    private static Optional<InspectContainerResponse> inspect(DockerClient docker, String container) {
         try {
-            return Optional.of(docker.inspectContainerCmd(nameOf(server)).exec());
+            return Optional.of(docker.inspectContainerCmd(container).exec());
         } catch (NotFoundException e) {
             return Optional.empty();
         }
@@ -284,6 +317,15 @@ class DockerRuntime implements ServerRuntime {
     private static void removeIfThere(DockerClient docker, String container) {
         try {
             docker.removeContainerCmd(container).exec();
+        } catch (NotFoundException e) {
+            // Nothing to remove.
+        }
+    }
+
+    /** Only for an installer, which has nothing to lose. */
+    private static void removeByForce(DockerClient docker, String container) {
+        try {
+            docker.removeContainerCmd(container).withForce(true).exec();
         } catch (NotFoundException e) {
             // Nothing to remove.
         }

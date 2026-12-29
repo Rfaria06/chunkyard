@@ -6,6 +6,12 @@
 
 	let { server }: { server: Server } = $props();
 
+	/** What only runs after an installer has put it together. */
+	const isInstalled = $derived(server.kind === 'NEOFORGE' || server.kind === 'FORGE');
+	const install = $derived(
+		isInstalled ? [t.server.steps.install(t.mods.software[server.kind])] : []
+	);
+
 	const goingBack = $derived(server.status.state === 'GOING_BACK');
 	const step = $derived(server.status.step);
 	/** Whether this start is about a change, which is still true when nothing but the start is left. */
@@ -16,7 +22,7 @@
 		if (step?.what === 'BACK_UP' || step?.what === 'CHANGE') {
 			changing = true;
 			version = step.version;
-		} else if (step && !(version && ['MINECRAFT', 'JAVA'].includes(step.what))) {
+		} else if (step && !(version && ['MINECRAFT', 'JAVA', 'INSTALL'].includes(step.what))) {
 			changing = false;
 			version = undefined;
 		}
@@ -29,6 +35,7 @@
 				t.server.steps.backUp,
 				t.server.steps.moveTo(version),
 				t.server.steps.javaForIt,
+				...install,
 				t.server.steps.start
 			];
 		}
@@ -36,6 +43,7 @@
 		return [
 			t.server.steps.minecraft(server.version),
 			t.server.steps.java(server.java),
+			...install,
 			t.server.steps.start
 		];
 	});
@@ -47,6 +55,7 @@
 	const current = $derived.by(() => {
 		if (goingBack) return restored < 50 ? 0 : 1;
 		if (server.status.state === 'STARTING') return names.length - 1;
+		if (step?.what === 'INSTALL') return names.length - 2;
 		if (version && (step?.what === 'MINECRAFT' || step?.what === 'JAVA')) return 2;
 		return step?.what === 'JAVA' || step?.what === 'CHANGE' ? 1 : 0;
 	});

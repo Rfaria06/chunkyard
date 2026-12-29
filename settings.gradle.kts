@@ -11,6 +11,7 @@ include(
     "adapters:docker",
     "adapters:fabric",
     "adapters:files",
+    "adapters:forge",
     "adapters:formats",
     "adapters:login",
     "adapters:minecraft",

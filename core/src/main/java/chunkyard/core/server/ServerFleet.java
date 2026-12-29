@@ -6,6 +6,8 @@ import java.text.MessageFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,8 +19,10 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -26,6 +30,7 @@ import java.util.stream.Stream;
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.account.AccountId;
+import chunkyard.core.server.ServerPrograms.Installation;
 import chunkyard.core.server.ServerStatus.Step;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime;
@@ -60,6 +65,10 @@ public final class ServerFleet {
     private static final int TRIES_TO_SAVE_AGAIN = 5;
     private static final int SECONDS_TO_START = 60;
     private static final int SECONDS_TO_ANSWER = 10;
+    /** After a server has said that it cannot start. */
+    private static final int SECONDS_TO_END = 15;
+    /** How much of what an installer says is worth reading if it fails. */
+    private static final int LAST_WORDS = 40;
     private static final int TRIES_A_SECOND = 10;
     private static final Duration LAST_CHANCE = Duration.ofSeconds(30);
 
@@ -525,7 +534,12 @@ public final class ServerFleet {
         Server before = live.server();
         Set<String> playing = live.players();
         boolean wasOnline = live.now().status().state() == ServerState.ONLINE;
+        boolean wasLost = live.isLost();
         live.print(at, printed);
+        if (!wasLost && live.isLost()) {
+            int run = live.run();
+            inBackground(live, () -> endIfItHangs(live, run));
+        }
         rememberWhoPlayed(live, before, playing, Optional.of(at));
         if (!wasOnline && live.now().status().state() == ServerState.ONLINE) {
             // Before anything else can happen, because it may end again at any moment.
@@ -536,6 +550,13 @@ public final class ServerFleet {
             }
             // Not on this thread, because it has to go on reading before anybody can ask the server something.
             listeners.forEach(listener -> threads.execute(() -> tell(listener, on -> on.online(live.server()))));
+        }
+    }
+
+    /** Servers with mods sometimes say that they cannot start, and then stay there without doing anything. */
+    private void endIfItHangs(LiveServer live, int run) throws InterruptedException {
+        if (!live.awaitEnd(run, second.multipliedBy(SECONDS_TO_END))) {
+            runtime.stop(live.server().id(), LAST_CHANCE);
         }
     }
 
@@ -569,7 +590,7 @@ public final class ServerFleet {
     }
 
     /** Waits for a backup that is still reading the files. */
-    private static void withFiles(LiveServer live, Runnable work) throws InterruptedException {
+    private static void withFiles(LiveServer live, Work work) throws InterruptedException {
         live.files().lockInterruptibly();
         try {
             work.run();
@@ -582,10 +603,14 @@ public final class ServerFleet {
         return step -> live.become(ServerStatus.preparing(step));
     }
 
-    private void launchNow(LiveServer live) {
+    private void launchNow(LiveServer live) throws InterruptedException {
         adopt(live, changes.make(live.server(), progressOf(live)));
         Server server = live.server();
         setup.prepare(server, progressOf(live).with(Step.What.MINECRAFT));
+        Optional<Installation> installation = setup.installation(server);
+        if (installation.isPresent()) {
+            install(live, server, installation.get());
+        }
         live.started(setup.maxPlayers(server));
         int otherPorts = setup.hasRunBefore(server) ? 0 : OTHER_PORTS_TO_TRY;
         while (true) {
@@ -602,6 +627,29 @@ public final class ServerFleet {
                 server = moveToNextPort(live);
             }
         }
+    }
+
+    private void install(LiveServer live, Server server, Installation installation) throws InterruptedException {
+        IntConsumer progress = progressOf(live).with(Step.What.INSTALL);
+        AtomicInteger step = new AtomicInteger();
+        Deque<String> lastWords = new ArrayDeque<>();
+        RunEnd end = runtime.install(
+                new Launch(server.id(), server.java(), server.memory(), server.port(), installation.arguments()),
+                progressOf(live).with(Step.What.JAVA), line -> {
+                    // Before the first step, it downloads what it needs.
+                    int now = line.contains(installation.sign()) ? step.incrementAndGet() : step.get();
+                    progress.accept(Math.min(99, now * 100 / installation.steps()));
+                    lastWords.addLast(line);
+                    if (lastWords.size() > LAST_WORDS) {
+                        lastWords.removeFirst();
+                    }
+                });
+        if (end != RunEnd.FINISHED) {
+            lastWords.forEach(line -> live.remember(LogReader.read(clock.instant(), line)));
+            throw new ChunkyardException(end == RunEnd.OUT_OF_MEMORY
+                    ? ErrorCode.SERVER_OUT_OF_MEMORY : ErrorCode.SOFTWARE_NOT_INSTALLED);
+        }
+        setup.installed(server);
     }
 
     private synchronized Server moveToNextPort(LiveServer live) {

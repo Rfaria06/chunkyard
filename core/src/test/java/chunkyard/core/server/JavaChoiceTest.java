@@ -22,16 +22,16 @@ class JavaChoiceTest {
     @ParameterizedTest
     @CsvSource({"2048, 1536", "4096, 3072", "12288, 10752"})
     void leavesRoomForJavaItself(int memory, int heap) {
-        assertThat(JavaChoice.arguments(server("26.4.1", 25, memory), List.of())).contains("-Xmx" + heap + "M");
+        assertThat(JavaChoice.arguments(server("26.4.1", 25, memory), List.of(), List.of("-jar", "server.jar"))).contains("-Xmx" + heap + "M");
     }
 
     @Test
     void chatCannotRunCodeOnOldServers() {
-        assertThat(JavaChoice.arguments(server("1.12.2", 8, 2048), List.of()))
+        assertThat(JavaChoice.arguments(server("1.12.2", 8, 2048), List.of(), List.of("-jar", "server.jar")))
                 .contains("-Dlog4j.configurationFile=log4j2-before-1.17.xml");
-        assertThat(JavaChoice.arguments(server("1.17.1", 17, 2048), List.of())).contains("-Dlog4j2.formatMsgNoLookups=true");
-        assertThat(JavaChoice.arguments(server("1.18", 17, 2048), List.of())).contains("-Dlog4j2.formatMsgNoLookups=true");
-        assertThat(JavaChoice.arguments(server("1.18.1", 17, 2048), List.of())).noneMatch(argument -> argument.contains("log4j"));
+        assertThat(JavaChoice.arguments(server("1.17.1", 17, 2048), List.of(), List.of("-jar", "server.jar"))).contains("-Dlog4j2.formatMsgNoLookups=true");
+        assertThat(JavaChoice.arguments(server("1.18", 17, 2048), List.of(), List.of("-jar", "server.jar"))).contains("-Dlog4j2.formatMsgNoLookups=true");
+        assertThat(JavaChoice.arguments(server("1.18.1", 17, 2048), List.of(), List.of("-jar", "server.jar"))).noneMatch(argument -> argument.contains("log4j"));
     }
 
     private static Server server(String version, int java, int memory) {

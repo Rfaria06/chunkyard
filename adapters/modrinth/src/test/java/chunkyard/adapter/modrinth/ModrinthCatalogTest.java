@@ -156,12 +156,15 @@ class ModrinthCatalogTest {
                 + ", \"sha1-of-9\": " + version("voice", "9", "beta", "05", "paper", "unknown", "") + "}");
         answers.put("/projects", "[" + project("maps", "Maps", "required") + "]");
 
-        Map<String, Release> known = catalog.recognise(List.of("sha1-of-1", "sha1-of-9", "own work"));
+        Map<String, Release> known = catalog.recognise(ServerKind.FABRIC,
+                List.of("sha1-of-1", "sha1-of-9", "own work"));
 
         assertThat(known).containsOnlyKeys("sha1-of-1", "sha1-of-9");
         assertThat(known.get("sha1-of-1").name()).isEqualTo("Maps");
         assertThat(known.get("sha1-of-1").friends()).isEqualTo(Friends.NEED_IT);
-        assertThat(known.get("sha1-of-9").friends()).isEqualTo(Friends.NOTHING);
+        assertThat(known.get("sha1-of-9").friends()).isEqualTo(Friends.CAN_ADD_IT);
+        assertThat(catalog.recognise(ServerKind.PAPER, List.of("sha1-of-9")).get("sha1-of-9").friends())
+                .isEqualTo(Friends.NOTHING);
 
         answers.put("/version_files/update \"release\"]", "{\"sha1-of-1\": "
                 + version("maps", "2", "release", "10", "fabric", "unknown", "") + "}");
@@ -174,7 +177,7 @@ class ModrinthCatalogTest {
     @Test
     void looksForPluginsLoaderByLoader() {
         answers.put("/version_files", "{\"sha1-of-9\": " + version("voice", "9", "beta", "05", "spigot", "unknown", "") + "}");
-        Release known = catalog.recognise(List.of("sha1-of-9")).get("sha1-of-9");
+        Release known = catalog.recognise(ServerKind.PAPER, List.of("sha1-of-9")).get("sha1-of-9");
         answers.put("/version_files/update [\"paper\"]", "{}");
         answers.put("/version_files/update [\"spigot\"]", "{\"sha1-of-9\": "
                 + version("voice", "10", "beta", "10", "spigot", "unknown", "") + "}");

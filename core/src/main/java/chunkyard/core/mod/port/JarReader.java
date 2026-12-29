@@ -17,6 +17,7 @@ public interface JarReader {
      */
     Optional<Label> read(ServerKind kind, InputStream jar) throws IOException;
 
-    record Label(String name, String number, Friends friends) {
+    /** @param id what the server calls it when it has something to say about it */
+    record Label(String id, String name, String number, Friends friends) {
     }
 }

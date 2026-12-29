@@ -1010,6 +1010,8 @@ components:
       - VANILLA
       - PAPER
       - FABRIC
+      - NEOFORGE
+      - FORGE
     ServerKindOptions:
       required:
       - kind
@@ -1328,6 +1330,7 @@ components:
       - TAKE_BACK
       - MINECRAFT
       - JAVA
+      - INSTALL
     World:
       required:
       - id

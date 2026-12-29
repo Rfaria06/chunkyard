@@ -4,13 +4,14 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.server.port.ServerSoftware;
 
-/** Consists of the program and one library, whose name says which build it is. */
+/** Consists of the program and one library, whose name says which build it is. For NeoForge, an installer makes them. */
 public final class FakeSoftware implements ServerSoftware {
 
     private final ServerKind kind;
@@ -39,9 +40,18 @@ public final class FakeSoftware implements ServerSoftware {
 
     @Override
     public Build newest(String version) {
+        return build(version, build);
+    }
+
+    @Override
+    public Build build(String version, String name) {
         requireOnline();
-        return new Build(build, "original.jar",
-                List.of(part(kind.program()), part("libraries/library-" + build + ".jar")), List.of("-Dbuild=" + build));
+        Part library = part("libraries/library-" + name + ".jar");
+        return kind.program().map(program -> new Build(name, "original.jar", List.of(part(program), library),
+                List.of("-Dbuild=" + name)))
+                .orElseGet(() -> new Build(name, "original.jar", List.of(library), List.of(),
+                        Optional.of(new Installer(part("installer.jar"), List.of("-jar", "installer.jar"), "Step: ", 4,
+                                List.of("@libraries/arguments-" + name + ".txt"), List.of("installer.jar", "run.sh")))));
     }
 
     private Part part(String path) {

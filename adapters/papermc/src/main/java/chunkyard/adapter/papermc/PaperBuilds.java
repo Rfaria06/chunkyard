@@ -88,18 +88,27 @@ class PaperBuilds implements ServerSoftware {
     @Override
     public Build newest(String version) {
         return ask(builds, version, () -> {
-            JsonNode newest = web.read(service.resolve("v3/projects/paper/versions/" + version + "/builds")).valueStream()
+            return describe(version, web.read(service.resolve("v3/projects/paper/versions/" + version + "/builds")).valueStream()
                     .filter(build -> build.required("channel").asString().equals(STABLE))
                     .findFirst()
-                    .orElseThrow(() -> new IOException("Paper has no stable build for " + version));
-            JsonNode program = newest.required("downloads").required("server:default");
-            // Paper looks for Minecraft there, and would otherwise download it again itself.
-            return new Build(newest.required("id").asString(), "cache/mojang_" + version + ".jar",
-                    List.of(new Part("server.jar", program.required("url").asString(),
-                            program.required("checksums").required("sha256").asString(),
-                            program.required("size").asLong())),
-                    List.of());
+                    .orElseThrow(() -> new IOException("Paper has no stable build for " + version)));
         });
+    }
+
+    @Override
+    public Build build(String version, String name) {
+        return ask(builds, version + " " + name, () -> describe(version,
+                web.read(service.resolve("v3/projects/paper/versions/" + version + "/builds/" + name))));
+    }
+
+    private static Build describe(String version, JsonNode build) {
+        JsonNode program = build.required("downloads").required("server:default");
+        // Paper looks for Minecraft there, and would otherwise download it again itself.
+        return new Build(build.required("id").asString(), "cache/mojang_" + version + ".jar",
+                List.of(new Part("server.jar", program.required("url").asString(),
+                        program.required("checksums").required("sha256").asString(),
+                        program.required("size").asLong())),
+                List.of());
     }
 
     @Override

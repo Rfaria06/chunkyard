@@ -45,6 +45,8 @@ final class LiveServer {
     private boolean crashed;
     private boolean outOfMemory;
     private boolean wrongMods;
+    /** How often it was started, to tell one run from the next. */
+    private int run;
     /** By file or name, with the reason if the server said one. */
     private final Map<String, String> notLoaded = new LinkedHashMap<>();
     /** What the reason in the next line would be about. */
@@ -181,6 +183,7 @@ final class LiveServer {
     /** A new run begins, with an empty log. After a crash the old one stays, because it says what happened. */
     synchronized void started(int maxPlayers) {
         this.maxPlayers = maxPlayers;
+        run++;
         players.clear();
         wasOnline = false;
         crashed = false;
@@ -247,6 +250,20 @@ final class LiveServer {
         }
     }
 
+    /** Whether it has said that it cannot start. It should end on its own then. */
+    synchronized boolean isLost() {
+        return crashed && !wasOnline;
+    }
+
+    synchronized int run() {
+        return run;
+    }
+
+    /** Returns whether this run has ended before the patience ran out. */
+    synchronized boolean awaitEnd(int run, Duration patience) throws InterruptedException {
+        return await(() -> this.run != run || status.state() != ServerState.STARTING, patience);
+    }
+
     /** Whether anybody could join since it was started. */
     synchronized boolean wasOnline() {
         return wasOnline;
@@ -298,7 +315,7 @@ final class LiveServer {
         } else if (wasOnline ? !isCrashingAgainAndAgain(at) : tryAgain) {
             keepLog = true;
             become(ServerStatus.of(ServerState.PREPARING));
-        } else if (end == RunEnd.OUT_OF_MEMORY || outOfMemory) {
+        } else if (end == RunEnd.OUT_OF_MEMORY && !crashed || outOfMemory) {
             become(ServerStatus.failed(ErrorCode.SERVER_OUT_OF_MEMORY));
         } else if (wrongMods) {
             become(ServerStatus.failed(ErrorCode.MODS_KEEP_IT_DOWN));

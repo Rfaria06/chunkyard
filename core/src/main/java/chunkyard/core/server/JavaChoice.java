@@ -26,13 +26,17 @@ final class JavaChoice {
         return LOGGING;
     }
 
-    /** @param more what the software of the server asks for */
-    static List<String> arguments(Server server, List<String> more) {
+    /**
+     * @param more    what the software of the server asks for
+     * @param program what has to run
+     */
+    static List<String> arguments(Server server, List<String> more, List<String> program) {
         return Stream.of(
                 Stream.of("-Xmx" + heap(server.memory()) + "M"),
                 chatCannotRunCode(server),
                 more.stream(),
-                Stream.of("-jar", server.kind().program(), "nogui")).flatMap(part -> part).toList();
+                program.stream(),
+                Stream.of("nogui")).flatMap(part -> part).toList();
     }
 
     /** Java needs memory besides the game's own, and the server is ended if both together use too much. */

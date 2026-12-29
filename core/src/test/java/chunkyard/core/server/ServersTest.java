@@ -25,6 +25,7 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
 import chunkyard.core.server.LogLine.Kind;
+import chunkyard.core.server.ServerStatus.Step;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
 
 class ServersTest {
@@ -52,7 +53,8 @@ class ServersTest {
     private void startChunkyard() {
         threads = Executors.newVirtualThreadPerTaskExecutor();
         var programs = new ServerPrograms(releases,
-                List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, CLOCK);
+                List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC),
+                        new FakeSoftware(ServerKind.NEOFORGE), new FakeSoftware(ServerKind.FORGE)), folders, CLOCK);
         var fleet = QuickFleet.of(servers, runtime, folders, programs, StartChanges.NONE, threads, CLOCK);
         create = new CreateServer(fleet, runtime, programs, CLOCK);
         control = new ControlServer(fleet);
@@ -88,6 +90,88 @@ class ServersTest {
         waitFor(server, ServerState.STARTING);
         assertThat(folders.read(server.id(), "server.jar")).contains("server.jar of PAPER 2");
         assertThat(folders.contains(server.id(), "libraries/library-2.jar")).isTrue();
+    }
+
+    @Test
+    void anInstallerRunsOnceBeforeTheServer() {
+        List<Integer> percents = new CopyOnWriteArrayList<>();
+        view.watch(alex, Optional.empty(), new ServerWatcher() {
+            @Override
+            public void changed(ServerNow now) {
+                now.status().step().filter(step -> step.what() == Step.What.INSTALL)
+                        .ifPresent(step -> percents.add(step.percent()));
+            }
+
+            @Override
+            public void console(List<LogLine> lines) {
+                // Only the steps matter here.
+            }
+
+            @Override
+            public void line(LogLine line) {
+                // Only the steps matter here.
+            }
+        });
+        runtime.installer = (launch, output) -> {
+            output.accept("[12:00:00] [main/ERROR]: The connection broke");
+            return RunEnd.FAILED;
+        };
+        Server server = create.create(alex, new NewServer("Two", ServerKind.NEOFORGE, Optional.empty(), OptionalInt.empty(),
+                true, true)).server();
+        waitFor(server, ServerState.FAILED);
+        assertThat(view.one(alex, server.id()).status().problem()).contains(ErrorCode.SOFTWARE_NOT_INSTALLED);
+        assertThat(folders.contains(server.id(), "installer.jar")).isTrue();
+
+        runtime.installer = (launch, output) -> {
+            assertThat(launch.arguments()).containsExactly("-jar", "installer.jar");
+            assertThat(folders.contains(server.id(), "installer.jar")).isTrue();
+            List.of("Hello", "Step: one", "Step: two").forEach(output);
+            folders.write(server.id(), "libraries/arguments-1.txt", "made here");
+            folders.write(server.id(), "run.sh", "nobody needs this");
+            return RunEnd.FINISHED;
+        };
+        control.start(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+
+        assertThat(run(server).launch.arguments())
+                .containsExactly("-Xmx3072M", "@libraries/arguments-1.txt", "nogui");
+        assertThat(percents).containsExactly(0, 0, 25, 50);
+        assertThat(folders.contains(server.id(), "installer.jar")).isFalse();
+        assertThat(folders.contains(server.id(), "run.sh")).isFalse();
+        runtime.installer = (launch, output) -> {
+            throw new AssertionError("Once is enough");
+        };
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+        control.restart(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+
+        // Without a part of what the installer made, everything is done anew.
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+        control.stop(alex, server.id());
+        waitFor(server, ServerState.OFF);
+        FakeSoftware.build = "2";
+        folders.delete(server.id(), "libraries/arguments-1.txt");
+        runtime.installer = (launch, output) -> RunEnd.FINISHED;
+        control.start(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+        assertThat(run(server).launch.arguments()).contains("@libraries/arguments-2.txt");
+        assertThat(folders.contains(server.id(), "libraries/library-1.jar")).isFalse();
+    }
+
+    @Test
+    void aServerThatSaysItCannotStartAndStaysThereIsEnded() {
+        Server server = create.create(alex, new NewServer("Two", ServerKind.FORGE, Optional.empty(), OptionalInt.empty(),
+                true, true)).server();
+        waitFor(server, ServerState.STARTING);
+
+        run(server).prints("[12:00:00] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server",
+                "Loading errors encountered: [", "\tMaps (maps) has failed to load correctly");
+        waitFor(server, ServerState.FAILED);
+
+        assertThat(run(server).end()).isEqualTo(RunEnd.FINISHED);
+        assertThat(view.one(alex, server.id()).status().problem()).contains(ErrorCode.MODS_KEEP_IT_DOWN);
     }
 
     @Test

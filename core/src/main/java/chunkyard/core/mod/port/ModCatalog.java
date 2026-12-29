@@ -25,8 +25,12 @@ public interface ModCatalog {
     /** The newest release of a project for this kind of server. Unfinished ones only count if there is nothing else. */
     Optional<Release> newest(Target target, String project);
 
-    /** Finds out what files are, by their SHA-1. What the catalog does not know is missing in the answer. */
-    Map<String, Release> recognise(Collection<String> sha1s);
+    /**
+     * Finds out what files are, by their SHA-1. What the catalog does not know is missing in the answer.
+     *
+     * @param kind of the server that has them
+     */
+    Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s);
 
     /**
      * The newest release for the target of everything that these are releases of, by project. It is at least as finished,

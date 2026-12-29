@@ -26,6 +26,9 @@ class LogReaderTest {
             WARNING     | [12:00:00] [Server thread/WARN]: Can't keep up! Is the server overloaded?
             ERROR       | [12:00:00] [main/ERROR]: Failed to start the minecraft server
             NORMAL      | Starting net.minecraft.server.Main
+            JOINED      | [12:00:00] [Server thread/INFO] [minecraft/MinecraftServer]: sofie joined the game
+            CHAT        | [12:00:00] [Server thread/INFO] [minecraft/MinecraftServer]: [Not Secure] <mika> who took my iron
+            ERROR       | \u001B[m\u001B[1;31m[12:00:00.749] [main/ERROR] [loading.ModSorter/LOADING]: Missing dependencies
             NORMAL      | [12:00:00 INFO]: Preparing level "world"
             NORMAL      | [12:00:00 INFO]: [LuckPerms] Enabling LuckPerms v5.5.95
             CHAT        | [12:00:00 INFO]: [Not Secure] [mika] who took my iron

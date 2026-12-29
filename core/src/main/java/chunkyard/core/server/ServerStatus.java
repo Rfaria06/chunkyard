@@ -47,7 +47,9 @@ public record ServerStatus(ServerState state, Optional<Step> step, List<String> 
             TAKE_BACK,
             /** Minecraft and what makes it take plugins or mods is downloaded. */
             MINECRAFT,
-            JAVA
+            JAVA,
+            /** The installer of what loads the mods does its work. */
+            INSTALL
         }
     }
 }

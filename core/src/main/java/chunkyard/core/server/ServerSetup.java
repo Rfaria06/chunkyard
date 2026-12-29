@@ -9,9 +9,11 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
+import chunkyard.core.server.ServerPrograms.Installation;
 import chunkyard.core.server.port.ServerControl;
 import chunkyard.core.server.port.ServerFolders;
 
@@ -48,6 +50,15 @@ final class ServerSetup {
         properties.prepareStart(server.id(), needed);
         // Nobody can create a server without accepting the licence terms, see CreateServer.
         folders.write(server.id(), "eula.txt", "eula=true\n");
+    }
+
+    /** What still has to run once before the server can, after {@link #prepare}. */
+    Optional<Installation> installation(Server server) {
+        return programs.installation(server);
+    }
+
+    void installed(Server server) {
+        programs.installed(server);
     }
 
     /** What Java has to be told to run the server. */

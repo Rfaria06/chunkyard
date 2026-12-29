@@ -71,7 +71,7 @@ class ModsTest {
         public Optional<Label> read(ServerKind kind, InputStream jar) throws IOException {
             String content = new String(jar.readAllBytes(), StandardCharsets.UTF_8);
             return content.startsWith("no mod") ? Optional.empty()
-                    : Optional.of(new Label("Label of " + content, "?", Friends.NEED_IT));
+                    : Optional.of(new Label("", "Label of " + content, "?", Friends.NEED_IT));
         }
     }
 

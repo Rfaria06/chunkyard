@@ -29,6 +29,7 @@ import chunkyard.core.mod.Offer;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Release.Jar;
 import chunkyard.core.mod.port.ModCatalog;
+import chunkyard.core.server.ServerKind;
 import io.quarkus.test.Mock;
 
 /**
@@ -110,7 +111,7 @@ class StandInCatalog implements ModCatalog {
 
     /** Also knows the first version of the backpacks. */
     @Override
-    public Map<String, Release> recognise(Collection<String> sha1s) {
+    public Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s) {
         Map<String, Release> found = new HashMap<>();
         Stream.concat(NEWEST.stream(), Stream.of(release("backpacks", 1, Friends.NEED_IT, List.of("library"))))
                 .filter(release -> sha1s.contains(release.jar().sha1()))

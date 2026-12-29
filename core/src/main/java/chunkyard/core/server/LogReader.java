@@ -13,9 +13,12 @@ import chunkyard.core.server.LogLine.Kind;
 /** Understands what a Minecraft server prints. Apart from what stands in front, it is the same since Minecraft 1.12. */
 final class LogReader {
 
-    /** Since 26.4, everything the game itself says in the chat is marked, and chat without a signature since 1.19. */
+    /**
+     * Since 26.4, everything the game itself says in the chat is marked, and chat without a signature since 1.19. Forge and
+     * NeoForge add which part of the server it comes from.
+     */
     private static final Pattern LINE = Pattern.compile(
-            "\\[[^\\]]*\\] \\[[^\\]]*/([A-Z]+)\\]: (?:System chat: |\\[Not Secure\\] )?(.*)");
+            "\\[[^\\]]*\\] \\[[^\\]]*/([A-Z]+)\\](?: \\[[^\\]]*\\])?: (?:System chat: |\\[Not Secure\\] )?(.*)");
     /** Paper leaves out the thread, and puts the name of a plugin where others have the name of who is talking. */
     private static final Pattern PAPER_LINE = Pattern.compile(
             "\\[\\d\\d:\\d\\d:\\d\\d ([A-Z]+)\\]: (?:System chat: |(\\[Not Secure\\]) )?(.*)");
@@ -43,11 +46,13 @@ final class LogReader {
     private static final Pattern NOT_LOADED = Pattern.compile("(?:.*Could not load (?:plugin )?'(?:plugins/)?([^']+)'.*"
             + "|.*Error loading plugin: .*'plugins/([^']+)'.*|.*Error occurred while enabling (.+?) \\(Is it up to date\\?\\))");
     private static final Pattern REASON = Pattern.compile("(?:[\\w$]+\\.)+[\\w$]*(?:Exception|Error): (.+)");
-    /** How servers before 1.13 write colours. */
-    private static final Pattern COLOR = Pattern.compile("§.");
+    /** How Minecraft and the mods write colours, and how NeoForge does it for a while. */
+    private static final Pattern COLOR = Pattern.compile("§.|\\u001B\\[[\\d;]*m");
 
-    /** What Fabric says before it lists what is wrong. */
-    private static final Pattern WRONG_MODS = Pattern.compile("Incompatible mods? found!.*");
+    /** What Fabric, Forge and NeoForge say before they list what is wrong. */
+    private static final Pattern WRONG_MODS = Pattern.compile("Incompatible mods? found!.*"
+            + "|Missing or unsupported mandatory dependencies:.*|.*\\.MissingModsException: .*"
+            + "|.* \\([\\w-]+\\) has failed to load correctly.*|.*LoaderExceptionModCrash: .*");
 
     private LogReader() {
     }
@@ -138,7 +143,7 @@ final class LogReader {
     }
 
     static boolean isAboutWrongMods(LogLine line) {
-        return line.kind() == Kind.ERROR && WRONG_MODS.matcher(line.text()).matches();
+        return line.kind() != Kind.CHAT && WRONG_MODS.matcher(line.text()).matches();
     }
 
     static boolean isOutOfMemory(LogLine line) {

@@ -17,6 +17,7 @@ import chunkyard.core.Playground;
 import chunkyard.core.mod.Release.Jar;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.FakeReleases;
+import chunkyard.core.server.ServerKind;
 
 /** The content of every file is the project and the number of the release. */
 public final class FakeCatalog implements ModCatalog {
@@ -69,7 +70,7 @@ public final class FakeCatalog implements ModCatalog {
     }
 
     @Override
-    public Map<String, Release> recognise(Collection<String> sha1s) {
+    public Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s) {
         requireOnline();
         return sha1s.stream().filter(bySha1::containsKey).collect(Collectors.toMap(sha1 -> sha1, bySha1::get));
     }

@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -49,7 +48,11 @@ class ModrinthCatalog implements ModCatalog {
     /** What a server of each kind can load, the best first. */
     private static final Map<ServerKind, List<String>> LOADERS = Map.of(
             ServerKind.PAPER, List.of("paper", "spigot", "bukkit"),
-            ServerKind.FABRIC, List.of("fabric"));
+            ServerKind.FABRIC, List.of("fabric"),
+            ServerKind.NEOFORGE, List.of("neoforge"),
+            ServerKind.FORGE, List.of("forge"));
+    /** Until this version, NeoForge was the same as Forge. */
+    private static final String STILL_THE_SAME = "1.20.1";
     /**
      * Fabric API, without which most mods for Fabric do not start. About one in six does not say so on Modrinth, and it
      * does no harm if a mod could do without.
@@ -81,7 +84,7 @@ class ModrinthCatalog implements ModCatalog {
     public List<Offer> search(Target target, String words, int skip) {
         List<List<String>> filters = new ArrayList<>();
         filters.add(List.of("versions:" + target.version()));
-        filters.add(LOADERS.get(target.kind()).stream().map(loader -> "categories:" + loader).toList());
+        filters.add(loaders(target).stream().map(loader -> "categories:" + loader).toList());
         filters.add(List.of("all_project_types:" + (target.kind() == ServerKind.PAPER ? "plugin" : "mod")));
         filters.add(List.of("server_side!=unsupported"));
         if (words.isEmpty()) {
@@ -102,13 +105,18 @@ class ModrinthCatalog implements ModCatalog {
                 .toList());
     }
 
+    private static List<String> loaders(Target target) {
+        return target.kind() == ServerKind.NEOFORGE && target.version().equals(STILL_THE_SAME)
+                ? List.of("neoforge", "forge") : LOADERS.get(target.kind());
+    }
+
     @Override
     public Optional<Release> newest(Target target, String project) {
         String question = "project/" + encode(project) + "/version?include_changelog=false&loaders="
-                + encode(texts(LOADERS.get(target.kind()))) + "&game_versions=" + encode(texts(List.of(target.version())));
+                + encode(texts(loaders(target))) + "&game_versions=" + encode(texts(List.of(target.version())));
         return ask(() -> {
             Optional<JsonNode> versions = web.findJson(service.resolve(question));
-            Optional<JsonNode> best = versions.flatMap(all -> LOADERS.get(target.kind()).stream()
+            Optional<JsonNode> best = versions.flatMap(all -> loaders(target).stream()
                     .map(loader -> all.valueStream()
                             .filter(version -> has(version.required("loaders"), loader))
                             .filter(version -> jarOf(version).isPresent())
@@ -122,18 +130,12 @@ class ModrinthCatalog implements ModCatalog {
     }
 
     @Override
-    public Map<String, Release> recognise(Collection<String> sha1s) {
+    public Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s) {
         return ask(() -> {
-            Map<ServerKind, Map<String, JsonNode>> found = new EnumMap<>(ServerKind.class);
+            Map<String, JsonNode> found = new HashMap<>();
             web.ask(service.resolve("version_files"), Map.of("hashes", sha1s, "algorithm", "sha1"))
-                    .forEachEntry((sha1, version) -> found.computeIfAbsent(
-                            has(version.required("loaders"), "fabric") ? ServerKind.FABRIC : ServerKind.PAPER,
-                            _ -> new HashMap<>()).put(sha1, version));
-            Map<String, Release> releases = new HashMap<>();
-            for (Map.Entry<ServerKind, Map<String, JsonNode>> some : found.entrySet()) {
-                releases.putAll(releases(some.getKey(), some.getValue()));
-            }
-            return releases;
+                    .forEachEntry(found::put);
+            return releases(kind, found);
         });
     }
 
@@ -149,7 +151,7 @@ class ModrinthCatalog implements ModCatalog {
                         .toList();
                 Map<String, Release> left = some.getValue().stream()
                         .collect(Collectors.toMap(release -> release.jar().sha1(), release -> release, (one, _) -> one));
-                for (String loader : LOADERS.get(target.kind())) {
+                for (String loader : loaders(target)) {
                     if (left.isEmpty()) {
                         break;
                     }

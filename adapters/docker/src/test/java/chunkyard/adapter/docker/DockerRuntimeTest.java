@@ -155,6 +155,18 @@ class DockerRuntimeTest {
     }
 
     @Test
+    void runsAnInstallerInTheFolderOfTheServerUntilItEnds() throws Exception {
+        for (int time = 0; time < 2; time++) {
+            assertThat(runtime.install(new Launch(server, 25, 256, port, List.of("-version")), percent -> {
+            }, output::add)).isEqualTo(RunEnd.FINISHED);
+        }
+        assertThat(output).anyMatch(line -> line.contains("25."));
+        assertThat(runtime.install(new Launch(server, 25, 256, port, List.of("-jar", "missing.jar")), percent -> {
+        }, output::add)).isEqualTo(RunEnd.FAILED);
+        assertThat(runtime.isRunning(server)).isFalse();
+    }
+
+    @Test
     void noticesThatAnotherProgramHasThePort() throws IOException {
         try (ServerSocket _ = new ServerSocket(port)) {
             assertProblem(ErrorCode.PORT_TAKEN, () -> runtime.start(launch(256), percent -> {

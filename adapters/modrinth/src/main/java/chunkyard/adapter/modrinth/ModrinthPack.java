@@ -19,6 +19,7 @@ import chunkyard.core.mod.Pack;
 import chunkyard.core.mod.Pack.Part;
 import chunkyard.core.mod.Release.Jar;
 import chunkyard.core.mod.port.PackFormat;
+import chunkyard.core.server.ServerKind;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -30,6 +31,9 @@ class ModrinthPack implements PackFormat {
 
     /** Goes over the files of the game as it is. */
     private static final String EXTRAS = "client-overrides/";
+    /** What the format calls the software that loads the mods. */
+    static final Map<ServerKind, String> LOADERS = Map.of(ServerKind.FABRIC, "fabric-loader",
+            ServerKind.NEOFORGE, "neoforge", ServerKind.FORGE, "forge");
 
     private final ObjectMapper json;
 
@@ -61,7 +65,7 @@ class ModrinthPack implements PackFormat {
                 .max(Comparator.naturalOrder()).map(changed -> changed.getEpochSecond()).orElse(0L));
         index.put("name", pack.name());
         index.put("files", files);
-        index.put("dependencies", Map.of("minecraft", pack.minecraft(), "fabric-loader", pack.software()));
+        index.put("dependencies", Map.of("minecraft", pack.minecraft(), LOADERS.get(pack.kind()), pack.software()));
         zip.write(json.writeValueAsBytes(index));
         zip.finish();
     }

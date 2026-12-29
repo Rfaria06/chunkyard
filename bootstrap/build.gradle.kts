@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":adapters:docker"))
     implementation(project(":adapters:fabric"))
     implementation(project(":adapters:files"))
+    implementation(project(":adapters:forge"))
     implementation(project(":adapters:formats"))
     implementation(project(":adapters:login"))
     implementation(project(":adapters:minecraft"))

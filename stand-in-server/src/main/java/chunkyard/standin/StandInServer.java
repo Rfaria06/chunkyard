@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -44,6 +45,10 @@ public final class StandInServer {
     }
 
     public static void main(String... args) throws IOException {
+        if (args.length == 2 && args[0].equals("install")) {
+            install(Path.of(args[1]));
+            return;
+        }
         Properties settings = new Properties();
         try (Reader file = Files.newBufferedReader(Path.of("server.properties"))) {
             settings.load(file);
@@ -62,6 +67,13 @@ public final class StandInServer {
             print("INFO", "Done (0.123s)! For help, type \"help\"");
             server.obey(new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)));
         }
+    }
+
+    /** Does what the installer of NeoForge does, only that nothing has to be changed. */
+    private static void install(Path target) throws IOException {
+        System.out.println("Step one");
+        Files.createDirectories(target.getParent());
+        Files.copy(Path.of("installer.jar"), target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /** Says what Fabric says if one of them cannot be loaded. */

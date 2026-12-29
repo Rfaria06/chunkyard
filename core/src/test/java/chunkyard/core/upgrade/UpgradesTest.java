@@ -108,7 +108,7 @@ class UpgradesTest {
     private static final class Labels implements JarReader {
         @Override
         public Optional<Label> read(ServerKind kind, InputStream jar) throws IOException {
-            return Optional.of(new Label(new String(jar.readAllBytes(), StandardCharsets.UTF_8), "?", Friends.NEED_IT));
+            return Optional.of(new Label("", new String(jar.readAllBytes(), StandardCharsets.UTF_8), "?", Friends.NEED_IT));
         }
     }
 

@@ -148,6 +148,9 @@ export const en = {
 		waitForMods: 'The world is made with the mods you choose, so they come first.',
 		chosen: 'Chosen for you',
 		change: 'Change',
+		modsFor: 'Takes mods made for',
+		modsForText:
+			'Many mods only exist for one of them. If you do not have a certain mod in mind, Fabric is a good start. Forge is mostly for older versions of Minecraft.',
 		version: 'Version',
 		newest: (version: string) => `${version}, the newest`,
 		newestReady: (version: string) => `${version}, the newest that is ready for this`,
@@ -164,7 +167,13 @@ export const en = {
 		world: 'World',
 		settings: 'Settings',
 		console: 'Console and files',
-		kinds: { VANILLA: 'Just Minecraft', PAPER: 'With plugins', FABRIC: 'With mods' },
+		kinds: {
+			VANILLA: 'Just Minecraft',
+			PAPER: 'With plugins',
+			FABRIC: 'With mods',
+			NEOFORGE: 'With mods',
+			FORGE: 'With mods'
+		},
 		state: {
 			OFF: 'Off',
 			PREPARING: 'Getting ready',
@@ -185,6 +194,7 @@ export const en = {
 			label: 'Progress',
 			minecraft: (version: string) => `Get Minecraft ${version}`,
 			java: (version: number) => `Get Java ${version}`,
+			install: (software: string) => `Set up ${software}`,
 			start: 'Start the server',
 			backUp: 'Back up the server',
 			change: 'Make the changes',
@@ -440,9 +450,17 @@ export const en = {
 		words: {
 			VANILLA: ['mod', 'mods'],
 			PAPER: ['plugin', 'plugins'],
-			FABRIC: ['mod', 'mods']
+			FABRIC: ['mod', 'mods'],
+			NEOFORGE: ['mod', 'mods'],
+			FORGE: ['mod', 'mods']
 		} satisfies Record<string, Words>,
-		software: { VANILLA: 'Minecraft', PAPER: 'Paper', FABRIC: 'Fabric' },
+		software: {
+			VANILLA: 'Minecraft',
+			PAPER: 'Paper',
+			FABRIC: 'Fabric',
+			NEOFORGE: 'NeoForge',
+			FORGE: 'Forge'
+		},
 		tab: ([, many]: Words) => many.charAt(0).toUpperCase() + many.slice(1),
 		count: (count: number, words: Words) => things(count, words),
 		none: ([, many]: Words) => `No ${many} yet`,
@@ -455,7 +473,9 @@ export const en = {
 		findExample: {
 			VANILLA: '',
 			PAPER: 'Try homes, land claims or maps',
-			FABRIC: 'Try maps, backpacks or furniture'
+			FABRIC: 'Try maps, backpacks or furniture',
+			NEOFORGE: 'Try machines, magic or backpacks',
+			FORGE: 'Try machines, magic or backpacks'
 		},
 		onlyFitting: (server: string) => `Shows only what works with ${server}.`,
 		popular: 'What many people use',

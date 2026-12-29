@@ -60,6 +60,22 @@ public final class Web {
         return send(HttpRequest.newBuilder(address), ALL);
     }
 
+    /** How large something is, in bytes, without downloading it. */
+    public long size(URI address) throws IOException {
+        HttpRequest question = HttpRequest.newBuilder(address).HEAD().header("User-Agent", name).timeout(PATIENCE).build();
+        try {
+            HttpResponse<Void> answer = http.send(question, BodyHandlers.discarding());
+            if (answer.statusCode() != ALL) {
+                throw new IOException(address + " answered with status " + answer.statusCode());
+            }
+            return answer.headers().firstValueAsLong("Content-Length")
+                    .orElseThrow(() -> new IOException("Nobody says how large " + address + " is"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        }
+    }
+
     public JsonNode read(URI address) throws IOException {
         return findJson(address).orElseThrow(() -> new IOException("There is nothing at " + address));
     }

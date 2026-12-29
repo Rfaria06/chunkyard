@@ -75,6 +75,8 @@ public enum ErrorCode {
     /** The place where mods and plugins come from does not answer. */
     MODS_UNREACHABLE,
     DOWNLOAD_FAILED,
+    /** The installer of what loads the mods did not get through. */
+    SOFTWARE_NOT_INSTALLED,
     PORT_TAKEN,
     SERVER_CRASHED,
     SERVER_OUT_OF_MEMORY,

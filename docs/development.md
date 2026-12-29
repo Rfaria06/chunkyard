@@ -34,7 +34,7 @@ prints what Minecraft would print, keeps the same lists of people, and knows com
 | `adapters/rest` | The REST API under `/api/v1` |
 | `adapters/persistence` | Postgres |
 | `adapters/docker` | Runs the Minecraft servers in Docker |
-| `adapters/papermc`, `adapters/fabric` | What makes Minecraft take plugins or mods |
+| `adapters/papermc`, `adapters/fabric`, `adapters/forge` | What makes Minecraft take plugins or mods. The last one is for NeoForge as well |
 | `adapters/modrinth` | Plugins, mods and their updates, and the pack for friends |
 | `adapters/formats` | Reads what a mod says about itself, and finds mistakes in config files |
 | `adapters/files` | The folder of each server, and the backups, on disk |
@@ -75,7 +75,9 @@ in `frontend/src/lib/i18n`. Game rules belong to a world, and only a running ser
 
 `ServerKind` says what a server is made of. For all but the normal game, an adapter implements the port `ServerSoftware`
 and says which files that takes. Everything is downloaded by Chunkyard and compared with its checksum before a server
-starts. To add another kind, add it to `ServerKind`, write such an adapter, and tell `ModrinthCatalog` what it can load.
+starts. Forge and NeoForge are the exception: they change Minecraft itself, and nobody may pass that on. So their installer
+runs once in the folder of the server, next to where the server runs later, and checks its downloads itself. To add another
+kind, add it to `ServerKind`, write such an adapter, and tell `ModrinthCatalog` what it can load.
 
 Plugins and mods are the same thing in the code, and called mods there. `ModPlan` works out what a change brings along and
 what speaks against it. The result waits in the folder `.chunkyard` of the server until its next start. There, the fleet

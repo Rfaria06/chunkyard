@@ -15,20 +15,26 @@
 	const kinds = [
 		{ kind: 'VANILLA', name: words.vanilla, text: words.vanillaText, picture: 'MEADOW' },
 		{ kind: 'PAPER', name: words.plugins, text: words.pluginsText, picture: 'DESERT' },
-		{ kind: 'FABRIC', name: words.mods, text: words.modsText, picture: 'SNOW' },
+		{ kind: 'MODS', name: words.mods, text: words.modsText, picture: 'SNOW' },
 		{ kind: undefined, name: words.modpack, text: words.modpackText, picture: 'CRYSTAL' }
 	] as const;
+	/** Most mods are only made for one of these. */
+	const loaders = ['FABRIC', 'NEOFORGE', 'FORGE'] as const;
 
-	let kind = $state<Server['kind']>('VANILLA');
+	let chosen = $state<'VANILLA' | 'PAPER' | 'MODS'>('VANILLA');
+	let loader = $state<(typeof loaders)[number]>('FABRIC');
+	const kind = $derived<Server['kind']>(chosen === 'MODS' ? loader : chosen);
 	const versionsOf = (kind: Server['kind']) =>
 		data.options.kinds.find((options) => options.kind === kind)?.versions ?? [];
+	const canRun = (card: 'VANILLA' | 'PAPER' | 'MODS') =>
+		(card === 'MODS' ? loaders : [card]).some((kind) => versionsOf(kind).length);
 	const versions = $derived(versionsOf(kind));
 	const newestName = $derived(
 		versions[0] === versionsOf('VANILLA')[0]
 			? t.newServer.newest(versions[0]!)
 			: t.newServer.newestReady(versions[0]!)
 	);
-	const start = $derived(kind !== 'FABRIC');
+	const start = $derived(chosen !== 'MODS');
 	const amounts = $derived(
 		[2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64]
 			.map((gigabytes) => gigabytes * 1024)
@@ -65,9 +71,7 @@
 		<fieldset>
 			<legend>{t.newServer.kind}</legend>
 			{#each kinds as { kind: value, name, text, picture } (picture)}
-				{const missing = $derived(
-					!value ? words.later : versionsOf(value).length ? '' : words.unreachable
-				)}
+				{const missing = $derived(!value ? words.later : canRun(value) ? '' : words.unreachable)}
 				<label class={['kind', { later: missing }]} style:--glow={worlds[picture].glow}>
 					<span class="picture">
 						<World {picture} width={130} />
@@ -75,7 +79,7 @@
 							type="radio"
 							name="kind"
 							{value}
-							bind:group={kind}
+							bind:group={chosen}
 							onchange={() => (version = undefined)}
 							disabled={missing !== ''}
 						/>
@@ -131,6 +135,25 @@
 					{/if}
 				</header>
 				<dl>
+					{#if chosen === 'MODS'}
+						<div>
+							<dt><label for="loader">{t.newServer.modsFor}</label></dt>
+							<dd>
+								{#if changing}
+									<select id="loader" bind:value={loader} onchange={() => (version = undefined)}>
+										{#each loaders as loader (loader)}
+											<option value={loader} disabled={!versionsOf(loader).length}>
+												{t.mods.software[loader]}
+											</option>
+										{/each}
+									</select>
+								{:else}
+									{t.mods.software[loader]}
+								{/if}
+							</dd>
+							{#if changing}<p class="muted">{t.newServer.modsForText}</p>{/if}
+						</div>
+					{/if}
 					<div>
 						<dt><label for="version">{t.newServer.version}</label></dt>
 						<dd>
@@ -325,6 +348,12 @@
 		gap: 2px 16px;
 		min-height: 43px;
 		border-top: 1px solid var(--line);
+	}
+
+	dl p {
+		flex-basis: 100%;
+		padding-bottom: 10px;
+		font-size: 13px;
 	}
 
 	dt {
