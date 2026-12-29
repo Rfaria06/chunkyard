@@ -12,13 +12,19 @@ components:
           type: string
         message:
           type: string
+    Applies:
+      type: string
+      enum:
+      - RIGHT_AWAY
+      - AFTER_RESTART
+      - WITH_NEXT_START
     Attention:
       required:
       - kind
       type: object
       properties:
         kind:
-          $ref: "#/components/schemas/Kind1"
+          $ref: "#/components/schemas/Kind2"
         task:
           $ref: "#/components/schemas/ScheduledTask"
           description: The scheduled task it is about
@@ -32,6 +38,7 @@ components:
       - id
       - at
       - reason
+      - world
       - playing
       - size
       - damaged
@@ -43,6 +50,13 @@ components:
           $ref: "#/components/schemas/Instant"
         reason:
           $ref: "#/components/schemas/Reason"
+        world:
+          $ref: "#/components/schemas/UUID"
+          description: The world that was in use
+          type: string
+        worldName:
+          type: string
+          description: What it was called. Left out for a first world without a name
         playing:
           type: integer
           format: int32
@@ -93,6 +107,21 @@ components:
           items:
             type: integer
             format: int32
+    Ban:
+      required:
+      - reason
+      - since
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Empty if nobody gave one
+        since:
+          $ref: "#/components/schemas/Instant"
+        until:
+          $ref: "#/components/schemas/Instant"
+          description: Left out if somebody has to end it
+          type: string
     Command:
       required:
       - command
@@ -124,6 +153,13 @@ components:
         percent:
           type: integer
           format: int32
+    Group:
+      type: string
+      enum:
+      - GAME
+      - PEOPLE
+      - PERFORMANCE
+      - SERVER
     Hours:
       required:
       - hours
@@ -165,7 +201,7 @@ components:
           type: string
         target:
           $ref: "#/components/schemas/UUID"
-          description: The backup to go back to
+          description: "The backup to go back to, or the world to delete"
           type: string
         startedBy:
           type: string
@@ -220,21 +256,23 @@ components:
       - GO_BACK
       - CLEAN_UP
       - CHECK
+      - DELETE_WORLD
     JoinPage:
       required:
       - server
-      - world
+      - picture
       - version
       - owner
       - address
       - online
       - playing
+      - open
       type: object
       properties:
         server:
           type: string
-        world:
-          $ref: "#/components/schemas/World"
+        picture:
+          $ref: "#/components/schemas/Picture"
         version:
           type: string
         owner:
@@ -246,6 +284,16 @@ components:
         playing:
           type: integer
           format: int32
+        open:
+          type: boolean
+          description: "Whether everyone who has the address can join, and not only\
+            \ those somebody added"
+    KickReason:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: "What they read, up to 100 characters"
     Kind:
       type: string
       enum:
@@ -257,6 +305,13 @@ components:
       - ERROR
       - COMMAND
     Kind1:
+      type: string
+      enum:
+      - SWITCH
+      - CHOICE
+      - NUMBER
+      - TEXT
+    Kind2:
       type: string
       enum:
       - TASK_FAILED
@@ -275,6 +330,27 @@ components:
           type: string
         admin:
           type: boolean
+    MinecraftPlayer:
+      required:
+      - id
+      - name
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+          description: As they write it themselves
+    NewBan:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: "What they read when they try to join, up to 100 characters"
+        until:
+          $ref: "#/components/schemas/Instant"
+          description: The ban only ends when somebody ends it if this is left out
+          type: string
     NewServer:
       required:
       - name
@@ -293,24 +369,106 @@ components:
         licenceAccepted:
           type: boolean
           description: "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula"
+    NewWorld:
+      required:
+      - name
+      type: object
+      properties:
+        name:
+          type: string
+        seed:
+          type: string
+          description: Random if left out
     Outcome:
       type: string
       enum:
       - DONE
       - FAILED
       - STOPPED
+    Picture:
+      type: string
+      enum:
+      - MEADOW
+      - SNOW
+      - DESERT
+      - CRYSTAL
+    Player:
+      required:
+      - id
+      - name
+      - role
+      - allowed
+      - playing
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+          description: Stays the same when they change their name
+          type: string
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        allowed:
+          type: boolean
+          description: Whether they are on the list of people who can join
+        playing:
+          type: boolean
+        lastSeen:
+          $ref: "#/components/schemas/Instant"
+          description: When they joined or left for the last time
+          type: string
+        ban:
+          $ref: "#/components/schemas/Ban"
+    PlayerName:
+      required:
+      - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Their name in Minecraft
+    PlayerRole:
+      required:
+      - role
+      type: object
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+    Players:
+      required:
+      - open
+      - players
+      type: object
+      properties:
+        open:
+          type: boolean
+          description: "Whether everyone who has the address can join, and not only\
+            \ those who are allowed"
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/Player"
+          description: By name
     Reason:
       type: string
       enum:
       - PLAYED
       - ASKED
       - BEFORE_GOING_BACK
+      - BEFORE_DELETING_WORLD
     Rhythm:
       type: string
       enum:
       - WHILE_PLAYED
       - DAILY
       - WEEKLY
+    Role:
+      type: string
+      enum:
+      - PLAYER
+      - MODERATOR
+      - OPERATOR
     ScheduledTask:
       type: object
       required:
@@ -349,7 +507,7 @@ components:
       required:
       - id
       - name
-      - world
+      - picture
       - version
       - java
       - memory
@@ -362,8 +520,8 @@ components:
           $ref: "#/components/schemas/UUID"
         name:
           type: string
-        world:
-          $ref: "#/components/schemas/World"
+        picture:
+          $ref: "#/components/schemas/Picture"
         version:
           type: string
         java:
@@ -408,6 +566,53 @@ components:
         maxMemory:
           type: integer
           format: int32
+    ServerSetting:
+      required:
+      - name
+      - group
+      - kind
+      - value
+      - normal
+      - choices
+      - min
+      - max
+      - applies
+      - waiting
+      type: object
+      properties:
+        name:
+          $ref: "#/components/schemas/Setting"
+        group:
+          $ref: "#/components/schemas/Group"
+        kind:
+          $ref: "#/components/schemas/Kind1"
+        value:
+          type: string
+          description: Somebody can have set another one than the choices in the game
+            or in a file
+        normal:
+          type: string
+          description: What it is if nobody changes it
+        choices:
+          type: array
+          items:
+            type: string
+          description: Only for a switch or a choice
+        min:
+          type: integer
+          format: int32
+          description: "For a number, or the fewest letters of a text"
+        max:
+          type: integer
+          format: int32
+          description: "For a number, or the most letters of a text"
+        applies:
+          $ref: "#/components/schemas/Applies"
+          description: When a change counts
+          type: string
+        waiting:
+          type: boolean
+          description: Whether the running server still follows the value from before
     ServerState:
       type: string
       enum:
@@ -442,6 +647,58 @@ components:
           $ref: "#/components/schemas/ApiError"
           description: "Why the server is not running, only after a failure"
           type: object
+    Setting:
+      type: string
+      enum:
+      - DIFFICULTY
+      - KEEP_INVENTORY
+      - PVP
+      - SLEEPING
+      - MONSTERS
+      - GRIEFING
+      - FIRE
+      - PHANTOMS
+      - DAYLIGHT
+      - WEATHER
+      - GAME_MODE
+      - FLYING
+      - COMMAND_BLOCKS
+      - ALLOWLIST
+      - MAX_PLAYERS
+      - IDLE_KICK
+      - SPAWN_PROTECTION
+      - VIEW_DISTANCE
+      - SIMULATION_DISTANCE
+      - MEMORY
+      - NAME
+      - MESSAGE
+    SettingChange:
+      required:
+      - setting
+      - before
+      - after
+      - by
+      - at
+      type: object
+      properties:
+        setting:
+          $ref: "#/components/schemas/Setting"
+        before:
+          type: string
+        after:
+          type: string
+        by:
+          type: string
+        at:
+          $ref: "#/components/schemas/Instant"
+    SettingValue:
+      required:
+      - value
+      type: object
+      properties:
+        value:
+          type: string
+          description: "Always as text, such as \"true\" or \"20\""
     UUID:
       type: string
       format: uuid
@@ -452,12 +709,39 @@ components:
       - MINECRAFT
       - JAVA
     World:
-      type: string
-      enum:
-      - MEADOW
-      - SNOW
-      - DESERT
-      - CRYSTAL
+      required:
+      - id
+      - picture
+      - inUse
+      - size
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+          description: Left out for the first world until somebody names it
+        picture:
+          $ref: "#/components/schemas/Picture"
+        inUse:
+          type: boolean
+        size:
+          type: integer
+          format: int64
+          description: In bytes
+        lastPlayed:
+          $ref: "#/components/schemas/Instant"
+          description: When it was open for the last time. Left out if it is still
+            to be created
+          type: string
+    WorldName:
+      required:
+      - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Up to 40 characters
 paths:
   /api/v1/attention:
     get:
@@ -634,6 +918,55 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/minecraft-players/{name}:
+    get:
+      summary: Look somebody up by their Minecraft name
+      operationId: findMinecraftPlayer
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinecraftPlayer"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/minecraft-players/{name}/skin:
+    get:
+      summary: What somebody wears in Minecraft
+      description: "The usual picture for skins, with the front of the head 8 pixels\
+        \ from the left and the top."
+      operationId: getSkin
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            image/png:
+              schema:
+                format: binary
+                type: string
         default:
           description: Any failure
           content:
@@ -966,6 +1299,228 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/players:
+    get:
+      summary: "Everybody who can join a server, played there or is banned"
+      operationId: listPlayers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Let somebody join
+      operationId: addPlayer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerName"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/players/{player}:
+    delete:
+      summary: Do not let somebody join anymore
+      description: "They also lose their role, and have to leave if they are playing."
+      operationId: removePlayer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: player
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/players/{player}/ban:
+    delete:
+      summary: End the ban of somebody
+      operationId: endBan
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: player
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      summary: Ban somebody
+      description: "For somebody who is banned already, this only changes when the\
+        \ ban ends."
+      operationId: banPlayer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: player
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewBan"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/players/{player}/kick:
+    post:
+      summary: Throw somebody out who is playing
+      description: They can join again right away.
+      operationId: kickPlayer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: player
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KickReason"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/players/{player}/role:
+    put:
+      summary: Choose what somebody may do in the game
+      description: "A moderator can look after people, for example kick and teleport\
+        \ them. An operator can use every command."
+      operationId: setRole
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: player
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerRole"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Players"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/servers/{id}/restart:
     post:
       summary: Stop a server and start it again
@@ -983,6 +1538,96 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/settings:
+    get:
+      summary: Every setting that a server's version of Minecraft has
+      operationId: listSettings
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServerSetting"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/settings/changes:
+    get:
+      summary: "Who changed which setting, newest first"
+      description: "To take a change back, set the value from before."
+      operationId: listSettingChanges
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SettingChange"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/settings/{setting}:
+    put:
+      summary: Change a setting
+      description: Answers with all settings as they are afterwards.
+      operationId: changeSetting
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: setting
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Setting"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingValue"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServerSetting"
+        "400":
+          description: Bad Request
         default:
           description: Any failure
           content:
@@ -1030,6 +1675,197 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/worlds:
+    get:
+      summary: "Every world of a server, first the one in use"
+      operationId: listWorlds
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/World"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Add a new world
+      description: The server goes on with the one it has until you use the new one.
+      operationId: createWorld
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewWorld"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/World"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/worlds/upload:
+    post:
+      summary: Add a world out of a zip
+      description: "The zip can be the folder of a world, or anything that has one\
+        \ in it, such as a whole server."
+      operationId: uploadWorld
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: name
+        in: query
+        schema:
+          description: It keeps the name it has if this is left out
+          type: string
+      requestBody:
+        content:
+          application/zip:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/World"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/worlds/{world}:
+    delete:
+      summary: Delete a world that is not in use
+      description: Answers at once. The server is backed up before.
+      operationId: deleteWorld
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: world
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/worlds/{world}/name:
+    put:
+      summary: Give a world another name
+      operationId: renameWorld
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: world
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorldName"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/World"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/worlds/{world}/use:
+    post:
+      summary: Play another world
+      description: "Answers at once. A server that is online restarts for it, and\
+        \ whoever is playing gets a countdown first. The world from before stays as\
+        \ it is."
+      operationId: useWorld
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: world
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/World"
         default:
           description: Any failure
           content:

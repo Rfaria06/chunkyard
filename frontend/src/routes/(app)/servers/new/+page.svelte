@@ -12,10 +12,10 @@
 	let { data } = $props();
 
 	const kinds = [
-		{ name: t.newServer.kinds.vanilla, text: t.newServer.kinds.vanillaText, world: 'MEADOW' },
-		{ name: t.newServer.kinds.plugins, text: t.newServer.kinds.pluginsText, world: 'DESERT' },
-		{ name: t.newServer.kinds.mods, text: t.newServer.kinds.modsText, world: 'SNOW' },
-		{ name: t.newServer.kinds.modpack, text: t.newServer.kinds.modpackText, world: 'CRYSTAL' }
+		{ name: t.newServer.kinds.vanilla, text: t.newServer.kinds.vanillaText, picture: 'MEADOW' },
+		{ name: t.newServer.kinds.plugins, text: t.newServer.kinds.pluginsText, picture: 'DESERT' },
+		{ name: t.newServer.kinds.mods, text: t.newServer.kinds.modsText, picture: 'SNOW' },
+		{ name: t.newServer.kinds.modpack, text: t.newServer.kinds.modpackText, picture: 'CRYSTAL' }
 	] as const;
 
 	const newest = $derived(data.options.versions[0]!);
@@ -54,10 +54,10 @@
 	<form onsubmit={create}>
 		<fieldset>
 			<legend>{t.newServer.kind}</legend>
-			{#each kinds as { name, text, world }, index (world)}
-				<label class={['kind', { later: index > 0 }]} style:--glow={worlds[world].glow}>
+			{#each kinds as { name, text, picture }, index (picture)}
+				<label class={['kind', { later: index > 0 }]} style:--glow={worlds[picture].glow}>
 					<span class="picture">
-						<World {world} width={130} />
+						<World {picture} width={130} />
 						{#if index === 0}
 							<input type="radio" name="kind" checked />
 						{:else}

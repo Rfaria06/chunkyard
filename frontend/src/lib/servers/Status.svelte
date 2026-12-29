@@ -3,7 +3,9 @@
 	import { t } from '#lib/i18n/index.ts';
 	import Dot from '#lib/ui/Dot.svelte';
 
-	let { server }: { server: Server } = $props();
+	let { server, counting = false }: { server: Server; counting?: boolean } = $props();
+
+	const playing = $derived(counting ? server.status.players.length : 0);
 
 	const colors: Record<Server['status']['state'], string> = {
 		OFF: '#6e6e6e',
@@ -17,7 +19,9 @@
 </script>
 
 <p class="mono" role="status">
-	<Dot color={colors[server.status.state]} />{t.server.state[server.status.state]}
+	<Dot color={colors[server.status.state]} />{t.server.state[server.status.state]}{playing
+		? `, ${t.server.playingShort(playing)}`
+		: ''}
 </p>
 
 <style>

@@ -1,0 +1,103 @@
+package chunkyard.core.player;
+
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+import chunkyard.core.ChunkyardException;
+import chunkyard.core.ErrorCode;
+import chunkyard.core.UseCase;
+import chunkyard.core.account.Actor;
+import chunkyard.core.player.port.Profiles;
+import chunkyard.core.server.ServerId;
+
+/** Every change answers with the list as it is afterwards. */
+@UseCase
+public final class ManagePlayers {
+
+    private static final Pattern NAME = Pattern.compile("\\w{1,16}");
+    private static final Pattern REASON = Pattern.compile("[^\\p{Cntrl}]{0,100}");
+
+    private final PlayerBook book;
+    private final Profiles profiles;
+    private final InstantSource clock;
+
+    public ManagePlayers(PlayerBook book, Profiles profiles, InstantSource clock) {
+        this.book = book;
+        this.profiles = profiles;
+        this.clock = clock;
+    }
+
+    public PlayerList list(Actor actor, ServerId server) {
+        actor.requireAdmin();
+        return book.list(server);
+    }
+
+    /** Looks somebody up by their Minecraft name, for example while a person still types it. */
+    public Profile find(Actor actor, String name) {
+        actor.requireAdmin();
+        String wanted = name.strip();
+        if (!NAME.matcher(wanted).matches()) {
+            throw new ChunkyardException(ErrorCode.PLAYER_UNKNOWN);
+        }
+        return profiles.find(wanted).orElseThrow(() -> new ChunkyardException(ErrorCode.PLAYER_UNKNOWN));
+    }
+
+    /** The picture somebody wears in the game. It is public, so everyone who is signed in may see it. */
+    public byte[] skin(Actor actor, String name) {
+        return Optional.of(name)
+                .filter(wanted -> NAME.matcher(wanted).matches())
+                .flatMap(profiles::skin)
+                .orElseThrow(() -> new ChunkyardException(ErrorCode.PLAYER_UNKNOWN));
+    }
+
+    public PlayerList add(Actor actor, ServerId server, String name) {
+        book.allow(server, find(actor, name));
+        return book.list(server);
+    }
+
+    /** They cannot join anymore, and if they are playing they have to leave. */
+    public PlayerList remove(Actor actor, ServerId server, PlayerId player) {
+        actor.requireAdmin();
+        book.remove(server, player);
+        return book.list(server);
+    }
+
+    public PlayerList setRole(Actor actor, ServerId server, PlayerId player, Role role) {
+        actor.requireAdmin();
+        book.setRole(server, player, role);
+        return book.list(server);
+    }
+
+    /** They can join again right away. */
+    public PlayerList kick(Actor actor, ServerId server, PlayerId player, String reason) {
+        actor.requireAdmin();
+        book.kick(server, player, valid(reason));
+        return book.list(server);
+    }
+
+    /** @param until empty for a ban that only ends when somebody ends it */
+    public PlayerList ban(Actor actor, ServerId server, PlayerId player, String reason, Optional<Instant> until) {
+        actor.requireAdmin();
+        if (until.isPresent() && !until.get().isAfter(clock.instant())) {
+            throw new ChunkyardException(ErrorCode.BAN_INVALID);
+        }
+        book.ban(server, player, valid(reason), until);
+        return book.list(server);
+    }
+
+    public PlayerList pardon(Actor actor, ServerId server, PlayerId player) {
+        actor.requireAdmin();
+        book.pardon(server, player);
+        return book.list(server);
+    }
+
+    private static String valid(String reason) {
+        String stripped = reason.strip();
+        if (!REASON.matcher(stripped).matches()) {
+            throw new ChunkyardException(ErrorCode.BAN_INVALID);
+        }
+        return stripped;
+    }
+}

@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":adapters:docker"))
     implementation(project(":adapters:files"))
     implementation(project(":adapters:login"))
+    implementation(project(":adapters:minecraft"))
     implementation(project(":adapters:mojang"))
     implementation(project(":adapters:persistence"))
     implementation(project(":adapters:rest"))

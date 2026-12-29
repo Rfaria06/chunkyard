@@ -9,8 +9,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.IntConsumer;
 
 import chunkyard.core.ChunkyardException;
@@ -25,6 +27,10 @@ public final class FakeRuntime implements ServerRuntime {
     int memory = 16_000;
     boolean reachable = true;
     volatile boolean serversHang;
+    /** What a server prints when somebody types something. It has one answer for everything about game rules. */
+    public BiFunction<ServerId, String, Optional<String>> answers = (server, line) -> line.startsWith("gamerule ")
+            ? Optional.of("Game rule " + line.split(" ")[1] + " is currently set to true")
+            : Optional.empty();
     /** When everything is printed. */
     public volatile Instant now = Instant.EPOCH;
 
@@ -60,14 +66,24 @@ public final class FakeRuntime implements ServerRuntime {
     }
 
     @Override
-    public void type(ServerId server, String line) {
+    public void type(ServerId server, String lines) {
+        lines.lines().forEach(line -> typeLine(server, line));
+    }
+
+    private void typeLine(ServerId server, String line) {
         runs.get(server).typed.add(line);
+        answers.apply(server, line).ifPresent(answer -> runs.get(server).prints(LogLines.info(answer)));
         if (line.equals("save-all flush") && !serversHang) {
-            runs.get(server).prints("[12:00:00] [Server thread/INFO]: Saved the game");
+            runs.get(server).prints(LogLines.info("Saved the game"));
         }
         if (line.equals("stop") && !serversHang) {
             runs.get(server).end(RunEnd.FINISHED);
         }
+    }
+
+    @Override
+    public Connection connect(ServerId server, int port) {
+        throw new UnsupportedOperationException("Tests use a FakeControl");
     }
 
     @Override

@@ -27,6 +27,17 @@ public interface ServerFolders {
      */
     void save(ServerId server, String path, InputStream content, String sha1);
 
+    /** Deletes a file, or a folder with everything in it. What is not there needs no deleting. */
+    void delete(ServerId server, String path);
+
+    /**
+     * Unpacks the world out of a zip, wherever in it the world is. The folder only shows up once it is complete.
+     *
+     * @param folder the name of a folder that does not exist yet
+     * @throws chunkyard.core.ChunkyardException with {@code WORLD_MISSING}, {@code UPLOAD_BROKEN} or {@code DISK_FULL}
+     */
+    void unpackWorld(ServerId server, String folder, InputStream zip);
+
     /** Every file of the server, without links. */
     List<ServerFile> files(ServerId server);
 

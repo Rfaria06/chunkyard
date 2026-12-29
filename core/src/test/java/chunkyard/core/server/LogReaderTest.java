@@ -39,6 +39,14 @@ class LogReaderTest {
     }
 
     @Test
+    void knowsWhatOnlyChunkyardCaresAbout() {
+        assertThat(LogReader.isAboutChunkyard(LogReader.read(Instant.EPOCH,
+                "[12:00:00] [Server thread/INFO]: RPC Connection #2: Update view distance from 6 to 12"))).isTrue();
+        assertThat(LogReader.isAboutChunkyard(LogReader.read(Instant.EPOCH,
+                "[12:00:00] [Server thread/INFO]: <mika> RPC Connection #2: hi"))).isFalse();
+    }
+
+    @Test
     void understandsTheAnswerToList() {
         assertThat(LogReader.whoIsListed(LogReader.read(Instant.EPOCH,
                 "[12:00:00] [Server thread/INFO]: System chat: There are 2 of a max of 20 players online: mika, sofie")))

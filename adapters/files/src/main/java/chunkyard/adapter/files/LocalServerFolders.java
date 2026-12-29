@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -89,6 +90,29 @@ class LocalServerFolders implements ServerFolders {
         }
     }
 
+    /** A folder disappears at once, although it can take a while until everything in it is deleted. */
+    @Override
+    public void delete(ServerId server, String path) {
+        Path gone = resolve(server, path);
+        try {
+            if (!Files.isDirectory(gone, LinkOption.NOFOLLOW_LINKS)) {
+                Files.deleteIfExists(gone);
+                return;
+            }
+            Path waiting = resolve(server, ".chunkyard/" + UUID.randomUUID());
+            makeWay(folderOf(server), waiting.getParent());
+            Files.move(gone, waiting);
+            deleteAll(waiting);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void unpackWorld(ServerId server, String folder, InputStream zip) {
+        new UploadedWorld(folderOf(server)).unpack(zip, resolve(server, folder));
+    }
+
     @Override
     public List<ServerFile> files(ServerId server) {
         Path folder = folderOf(server);
@@ -145,6 +169,22 @@ class LocalServerFolders implements ServerFolders {
     @Override
     public Replacement replaceFiles(ServerId server) {
         return new LocalReplacement(folderOf(server));
+    }
+
+    static void deleteAll(Path folder) throws IOException {
+        Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path empty, IOException e) throws IOException {
+                Files.delete(empty);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     /** Creates the folders up to this one. A link among them could lead to another server, so it has to go. */

@@ -13,6 +13,12 @@ export type Job = components['schemas']['Job'];
 export type ScheduledTask = components['schemas']['ScheduledTask'];
 export type Attention = components['schemas']['Attention'];
 export type JoinPage = components['schemas']['JoinPage'];
+export type Players = components['schemas']['Players'];
+export type Player = components['schemas']['Player'];
+export type MinecraftPlayer = components['schemas']['MinecraftPlayer'];
+export type Setting = components['schemas']['ServerSetting'];
+export type SettingChange = components['schemas']['SettingChange'];
+export type World = components['schemas']['World'];
 type ApiError = components['schemas']['ApiError'];
 
 export const api = createClient<paths>({
@@ -63,6 +69,24 @@ export async function ask<T>(request: Answer<T>): Promise<T> {
 		throw new Error(problem?.message ?? t.errors.unexpected);
 	}
 	return data as T;
+}
+
+/** Sends a file and tells how far it is, in percent, which `fetch` cannot do. */
+export function upload<T>(path: string, file: File, progress: (percent: number) => void) {
+	return new Promise<T>((resolve, reject) => {
+		const request = new XMLHttpRequest();
+		const fail = (message?: string) => reject(new Error(message ?? t.errors.unexpected));
+		request.open('POST', path);
+		request.setRequestHeader('Content-Type', 'application/zip');
+		request.responseType = 'json';
+		request.upload.onprogress = ({ loaded, total }) => progress(Math.floor((loaded * 100) / total));
+		request.onerror = () => fail(t.errors.unreachable);
+		request.onload = () =>
+			request.status < 300
+				? resolve(request.response as T)
+				: fail((request.response as ApiError | null)?.message);
+		request.send(file);
+	});
 }
 
 export async function signOut(): Promise<boolean> {

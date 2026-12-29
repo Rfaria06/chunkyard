@@ -32,9 +32,8 @@
 		{#if status.players.length}
 			<Players names={status.players} size={24} />
 		{:else}
-			<p class="muted">{t.server.allowlist}</p>
-			<code>{t.server.allowlistCommand}</code>
-			<Button quiet href="{pageOf(server)}/console">{t.server.openConsole}</Button>
+			<p class="muted">{t.server.nobodyNow}</p>
+			<Button quiet href="{pageOf(server)}/players">{t.server.whoCanJoin}</Button>
 		{/if}
 	</Tile>
 	{#if data.backups}
@@ -67,12 +66,5 @@
 
 	p {
 		font-size: 13px;
-	}
-
-	code {
-		padding: 3px 8px;
-		border-radius: 6px;
-		background: var(--line);
-		font: 13px var(--mono);
 	}
 </style>

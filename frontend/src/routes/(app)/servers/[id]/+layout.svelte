@@ -19,7 +19,9 @@
 	const overview = $derived(pageOf(server));
 	const tabs = $derived([
 		{ href: overview, name: t.server.overview },
+		{ href: `${overview}/players`, name: t.server.players },
 		{ href: `${overview}/world`, name: t.server.world },
+		{ href: `${overview}/settings`, name: t.server.settings },
 		{ href: `${overview}/console`, name: t.server.console }
 	]);
 	const tab = $derived(tabs.find(({ href }) => href === page.url.pathname));
@@ -36,7 +38,7 @@
 
 {#if page.url.pathname === overview}
 	<div class="wide">
-		<div class="hero" style:--glow={worlds[server.world].glow}>
+		<div class="hero" style:--glow={worlds[server.picture].glow}>
 			<div class="words">
 				<Status {server} />
 				<h1>{server.name} <span>{server.version}</span></h1>
@@ -61,15 +63,15 @@
 					{/if}
 				</Controls>
 			</div>
-			<World world={server.world} width={230} />
+			<World picture={server.picture} width={230} />
 		</div>
 	</div>
 {:else}
 	<div class="wide small">
-		<World world={server.world} width={56} />
+		<World picture={server.picture} width={56} />
 		<div class="name">
 			<p>{server.name} <span>{server.version}</span></p>
-			<Status {server} />
+			<Status {server} counting />
 		</div>
 		{#if status.state === 'GOING_BACK'}<Steps {server} />{/if}
 		<Controls {server} />
@@ -228,6 +230,10 @@
 
 		.words {
 			flex-basis: 260px;
+		}
+
+		nav {
+			gap: 0 16px;
 		}
 
 		.hero > :global(img) {

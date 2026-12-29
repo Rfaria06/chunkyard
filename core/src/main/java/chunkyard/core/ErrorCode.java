@@ -18,6 +18,25 @@ public enum ErrorCode {
     BACKUP_DAMAGED,
     INTERVAL_INVALID,
     TASK_NOT_FOUND,
+    /** Nobody has this name in Minecraft. */
+    PLAYER_UNKNOWN,
+    /** Neither on a list of the server nor ever seen there. */
+    PLAYER_NOT_FOUND,
+    /** One of the files with people cannot be read. Writing it anew would lose everybody who is in it. */
+    PLAYERS_UNREADABLE,
+    BAN_INVALID,
+    /** An older server only learns when it starts who is a moderator. */
+    ROLE_NEEDS_STOP,
+    SETTING_NOT_FOUND,
+    SETTING_INVALID,
+    WORLD_NOT_FOUND,
+    WORLD_NAME_INVALID,
+    WORLD_IN_USE,
+    /** There is no world in what was uploaded. */
+    WORLD_MISSING,
+    /** A newer Minecraft has played it, and no version can open a world from its future. */
+    WORLD_TOO_NEW,
+    UPLOAD_BROKEN,
     /** Another job already works on the same server, or on the backups of all servers. */
     JOB_RUNNING,
 
@@ -28,6 +47,8 @@ public enum ErrorCode {
     PORT_TAKEN,
     SERVER_CRASHED,
     SERVER_OUT_OF_MEMORY,
+    /** It is online, but did not do what it was told. */
+    SERVER_NOT_ANSWERING,
     /** It does not confirm that it has saved its world, so its files are not safe to copy. */
     SERVER_NOT_SAVING,
     /** The place for backups cannot be reached, or does not let Chunkyard write. */

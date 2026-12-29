@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -91,6 +92,28 @@ class DockerRuntimeTest {
         assertThat(output.getLast()).endsWith("All dimensions are saved");
         assertThat(settings.folderOf(server).resolve("saved")).exists();
         assertThat(runtime.isRunning(server)).isFalse();
+        runtime.stop(server, PATIENCE);
+    }
+
+    @Test
+    void reachesAPortThatIsOnlyOpenInsideOfTheServer() throws Exception {
+        Files.writeString(settings.folderOf(server).resolve("server.properties"),
+                "management-server-port=25585\nmanagement-server-secret=secret\n");
+        runtime.start(launch(256), percent -> {
+        });
+        follow(runtime, output);
+        waitForOutput("Done (");
+
+        for (int time = 0; time < 2; time++) {
+            try (var connection = runtime.connect(server, 25585)) {
+                connection.out().write("GET / HTTP/1.1\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                assertThat(connection.in().readAllBytes()).asString(StandardCharsets.US_ASCII)
+                        .isEqualTo("HTTP/1.1 401 Unauthorized\r\n\r\n");
+            }
+        }
+        try (var connection = runtime.connect(server, 1)) {
+            assertThat(connection.in().readAllBytes()).isEmpty();
+        }
         runtime.stop(server, PATIENCE);
     }
 

@@ -32,7 +32,10 @@ import chunkyard.core.backup.BackupVault;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.JoinKey;
+import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.setting.GameRules;
+import chunkyard.core.world.WorldShelf;
 
 /** The rules from the plan. A new adapter falls under them by its package, and only the inbound ones are listed. */
 @AnalyzeClasses(packages = "chunkyard")
@@ -82,7 +85,7 @@ class ArchitectureTest {
     static final ArchRule adaptersOnlyReachTheirWorkThroughUseCases = noClasses()
             .that().resideInAPackage("chunkyard.adapter..")
             .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
-                    Timetable.class);
+                    Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()

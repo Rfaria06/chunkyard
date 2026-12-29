@@ -9,18 +9,20 @@ import chunkyard.core.UseCase;
 public final class OpenJoinPage {
 
     private final ServerFleet fleet;
+    private final ServerProperties properties;
 
-    public OpenJoinPage(ServerFleet fleet) {
+    public OpenJoinPage(ServerFleet fleet, ServerProperties properties) {
         this.fleet = fleet;
+        this.properties = properties;
     }
 
     public JoinPage open(JoinKey key) {
         return fleet.all().stream()
                 .filter(now -> now.server().joinKey().equals(key))
                 .findFirst()
-                .map(now -> new JoinPage(now.server().name(), now.server().world(), now.server().version(),
+                .map(now -> new JoinPage(now.server().name(), now.server().picture(), now.server().version(),
                         now.server().owner(), now.server().port(), now.status().state() == ServerState.ONLINE,
-                        now.status().players().size()))
+                        now.status().players().size(), properties.isOpen(now.server().id())))
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.JOIN_LINK_UNKNOWN));
     }
 }

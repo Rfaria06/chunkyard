@@ -6,6 +6,7 @@ import java.text.MessageFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,9 +14,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.regex.Pattern;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -53,6 +58,9 @@ public final class ServerFleet {
     /** Long enough to download Minecraft and to create a new world. */
     private static final int SECONDS_TO_SETTLE = 900;
     private static final int TRIES_TO_SAVE_AGAIN = 5;
+    private static final int SECONDS_TO_START = 60;
+    private static final int SECONDS_TO_ANSWER = 10;
+    private static final int TRIES_A_SECOND = 10;
     private static final Duration LAST_CHANCE = Duration.ofSeconds(30);
 
     private final Servers servers;
@@ -65,21 +73,27 @@ public final class ServerFleet {
     /** Oldest first. */
     private final Map<ServerId, LiveServer> fleet = new LinkedHashMap<>();
     private final Set<ServerWatcher> watchers = new CopyOnWriteArraySet<>();
+    private final List<ServerEvents> listeners = new CopyOnWriteArrayList<>();
 
     /** @param threads has to run every task on a thread of its own, as most of them take as long as a server runs */
-    public ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, MinecraftReleases releases,
-            Executor threads, InstantSource clock) {
-        this(servers, runtime, folders, releases, threads, clock, Duration.ofSeconds(1));
+    public ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
+            MinecraftReleases releases, Executor threads, InstantSource clock) {
+        this(servers, runtime, folders, properties, releases, threads, clock, Duration.ofSeconds(1));
     }
 
-    ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, MinecraftReleases releases,
-            Executor threads, InstantSource clock, Duration second) {
+    ServerFleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
+            MinecraftReleases releases, Executor threads, InstantSource clock, Duration second) {
         this.servers = servers;
         this.runtime = runtime;
-        this.setup = new ServerSetup(releases, folders);
+        this.setup = new ServerSetup(releases, folders, properties);
         this.threads = threads;
         this.clock = clock;
         this.second = second;
+    }
+
+    /** Has to be called before {@link #resume}. */
+    public void listen(ServerEvents listener) {
+        listeners.add(listener);
     }
 
     /**
@@ -160,12 +174,21 @@ public final class ServerFleet {
     }
 
     ServerNow restart(ServerId id) {
+        return restart(id, "restarts");
+    }
+
+    /** Ends one world and begins with another. */
+    public ServerNow restartWithOtherWorld(ServerId id) {
+        return restart(id, "changesWorld");
+    }
+
+    private ServerNow restart(ServerId id, String warning) {
         LiveServer live = get(id);
         if (!live.stopToBecome(ServerState.PREPARING)) {
             throw new ChunkyardException(
                     NOT_RUNNING.contains(live.now().status().state()) ? ErrorCode.SERVER_NOT_ONLINE : ErrorCode.SERVER_BUSY);
         }
-        inBackground(live, () -> warnAndStop(live, "restarts"));
+        inBackground(live, () -> warnAndStop(live, warning));
         return live.now();
     }
 
@@ -176,6 +199,97 @@ public final class ServerFleet {
         }
         live.typed(clock.instant(), command);
         runtime.type(id, command);
+    }
+
+    /** Whether it runs, or is about to stop or to start. Then it holds its lists and settings in its memory. */
+    public boolean isRunning(ServerId id) {
+        return !Set.of(ServerState.OFF, ServerState.FAILED, ServerState.PREPARING)
+                .contains(get(id).now().status().state());
+    }
+
+    /**
+     * Waits for a server that is just starting, and returns whether it is online. It can then be asked and told.
+     *
+     * @throws ChunkyardException with {@code SERVER_BUSY} if it is stopping or takes too long
+     */
+    public boolean awaitOnline(ServerId id) {
+        LiveServer live = get(id);
+        try {
+            if (live.now().status().state() == ServerState.STARTING) {
+                live.await(SETTLED, second.multipliedBy(SECONDS_TO_START));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (live.now().status().state() == ServerState.ONLINE) {
+            return true;
+        }
+        if (isRunning(id)) {
+            throw new ChunkyardException(ErrorCode.SERVER_BUSY);
+        }
+        return false;
+    }
+
+    /** Types something for a person who did not type it themselves. */
+    public void tell(ServerId id, String command) {
+        runtime.type(id, command);
+    }
+
+    /**
+     * Asks the server something and returns its answers, which the people who watch the console do not see.
+     *
+     * @param answer what every answer looks like. Each question has to have exactly one
+     * @throws ChunkyardException with {@code SERVER_NOT_ANSWERING} if one is missing
+     */
+    public List<String> ask(ServerId id, List<String> questions, Pattern answer) {
+        try {
+            List<String> answers = get(id).ask(() -> runtime.type(id, String.join("\n", questions)), answer,
+                    questions.size(), second.multipliedBy(SECONDS_TO_ANSWER));
+            if (answers.size() < questions.size()) {
+                throw new ChunkyardException(ErrorCode.SERVER_NOT_ANSWERING);
+            }
+            return answers;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ChunkyardException(ErrorCode.SERVER_NOT_ANSWERING, e);
+        }
+    }
+
+    /** Waits a moment until something the server was told has happened, and returns whether it has. */
+    public boolean await(BooleanSupplier happened) {
+        try {
+            for (int tries = 0; tries < SECONDS_TO_ANSWER * TRIES_A_SECOND; tries++) {
+                if (happened.getAsBoolean()) {
+                    return true;
+                }
+                Thread.sleep(second.dividedBy(TRIES_A_SECOND));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return happened.getAsBoolean();
+    }
+
+    public void rename(ServerId id, String name) {
+        servers.setName(id, name);
+        get(id).update(server -> server.named(name));
+    }
+
+    /** Counts from the next start. */
+    public void giveMemory(ServerId id, int memory) {
+        servers.setMemory(id, memory);
+        get(id).giveMemory(memory);
+    }
+
+    /** After a change that the running server follows, because its status says how many people can play. */
+    public void followSettings(ServerId id) {
+        LiveServer live = get(id);
+        live.allowPlayers(setup.maxPlayers(live.server()));
+    }
+
+    /** Whether the server still runs with the memory it had before. */
+    public boolean isMemoryWaiting(ServerId id) {
+        return get(id).isMemoryWaiting();
     }
 
     /**
@@ -341,9 +455,10 @@ public final class ServerFleet {
     private void read(LiveServer live) throws InterruptedException {
         while (true) {
             RunEnd end = runtime.follow(live.server().id(), (at, printed) -> print(live, at, printed));
-            Optional<Instant> lastPlayed = live.server().lastPlayed();
+            Server before = live.server();
+            Set<String> playing = live.players();
             ServerState state = live.ended(end, clock.instant());
-            rememberLastPlayed(live, lastPlayed);
+            rememberWhoPlayed(live, before, playing, live.server().lastPlayed());
             if (state == ServerState.OFF && live.server().wanted()) {
                 want(live, false);
             }
@@ -355,19 +470,39 @@ public final class ServerFleet {
     }
 
     private void print(LiveServer live, Instant at, String printed) {
-        Optional<Instant> lastPlayed = live.server().lastPlayed();
+        Server before = live.server();
+        Set<String> playing = live.players();
+        boolean wasOnline = live.now().status().state() == ServerState.ONLINE;
         live.print(at, printed);
-        rememberLastPlayed(live, lastPlayed);
+        rememberWhoPlayed(live, before, playing, Optional.of(at));
+        if (!wasOnline && live.now().status().state() == ServerState.ONLINE) {
+            // Not on this thread, because it has to go on reading before anybody can ask the server something.
+            listeners.forEach(listener -> threads.execute(() -> tell(listener, on -> on.online(live.server()))));
+        }
     }
 
-    private void rememberLastPlayed(LiveServer live, Optional<Instant> before) {
+    private void rememberWhoPlayed(LiveServer live, Server before, Set<String> playing, Optional<Instant> at) {
         Server server = live.server();
-        if (!server.lastPlayed().equals(before)) {
+        if (!server.lastPlayed().equals(before.lastPlayed())) {
             try {
                 servers.setLastPlayed(server.id(), server.lastPlayed().orElseThrow());
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "Could not write down when somebody played on " + server.name(), e);
             }
+        }
+        Set<String> cameOrWent = new HashSet<>(playing);
+        cameOrWent.addAll(live.players());
+        cameOrWent.removeIf(name -> playing.contains(name) && live.players().contains(name));
+        if (!cameOrWent.isEmpty()) {
+            listeners.forEach(listener -> tell(listener, on -> on.seen(server, cameOrWent, at.orElseGet(clock::instant))));
+        }
+    }
+
+    private static void tell(ServerEvents listener, Consumer<ServerEvents> news) {
+        try {
+            news.accept(listener);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Not everything that should follow from the news of a server did", e);
         }
     }
 
@@ -421,7 +556,7 @@ public final class ServerFleet {
 
     private void warnAndStop(LiveServer live, String warning) throws InterruptedException {
         ServerId id = live.server().id();
-        for (int left = WARNING_SECONDS; left > 0 && live.isSomeonePlaying() && isStopping(live); left--) {
+        for (int left = WARNING_SECONDS; left > 0 && !live.players().isEmpty() && isStopping(live); left--) {
             if (left == WARNING_SECONDS || left <= 3) {
                 runtime.type(id, "say " + MessageFormat.format(CHAT.getString(warning), left));
             }

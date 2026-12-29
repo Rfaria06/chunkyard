@@ -13,6 +13,7 @@ import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.OpenJoinPage;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.ViewServers;
 import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerFolders;
@@ -39,9 +40,16 @@ class ServerBeans {
 
     @Produces
     @Singleton
-    ServerFleet fleet(Servers servers, ServerRuntime runtime, ServerFolders folders, MinecraftReleases releases,
-            Background background) {
-        return new ServerFleet(servers, runtime, folders, releases, background.threads(), InstantSource.system());
+    ServerProperties properties(ServerFolders folders) {
+        return new ServerProperties(folders);
+    }
+
+    @Produces
+    @Singleton
+    ServerFleet fleet(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerProperties properties,
+            MinecraftReleases releases, Background background) {
+        return new ServerFleet(servers, runtime, folders, properties, releases, background.threads(),
+                InstantSource.system());
     }
 
     @Produces
@@ -64,7 +72,7 @@ class ServerBeans {
 
     @Produces
     @Singleton
-    OpenJoinPage openJoinPage(ServerFleet fleet) {
-        return new OpenJoinPage(fleet);
+    OpenJoinPage openJoinPage(ServerFleet fleet, ServerProperties properties) {
+        return new OpenJoinPage(fleet, properties);
     }
 }

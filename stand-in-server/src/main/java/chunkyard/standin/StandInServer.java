@@ -3,6 +3,7 @@ package chunkyard.standin;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -12,33 +13,51 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 
 /** Behaves like a Minecraft 26.4 server as far as Chunkyard can tell, and also does on command what players would do. */
 public final class StandInServer {
 
     private static final int PORT = 25565;
-    /** All that there is in its world. */
-    private static final Path BUILDINGS = Path.of("world", "buildings.txt");
 
+    /** All that there is in its world. */
+    private final Path buildings;
+    private final Map<String, String> rules = new TreeMap<>(Map.of("keep_inventory", "false",
+            "fire_spread_radius_around_player", "128", "players_sleeping_percentage", "100"));
     private final Set<String> players = new TreeSet<>();
     private final List<ByteBuffer> leak = new ArrayList<>();
 
-    private StandInServer() {
+    private StandInServer(Path world) throws IOException {
+        this.buildings = world.resolve("buildings.txt");
+        Files.createDirectories(Path.of("logs"));
+        Files.createDirectories(world);
+        if (!Files.exists(buildings)) {
+            Files.writeString(buildings, "a tree");
+        }
     }
 
     public static void main(String... args) throws IOException {
-        Files.createDirectories(Path.of("logs"));
-        Files.createDirectories(BUILDINGS.getParent());
-        if (!Files.exists(BUILDINGS)) {
-            Files.writeString(BUILDINGS, "a tree");
+        Properties settings = new Properties();
+        try (Reader file = Files.newBufferedReader(Path.of("server.properties"))) {
+            settings.load(file);
+        } catch (IOException e) {
+            print("WARN", "Without settings, it uses its own");
         }
+        StandInServer server = new StandInServer(Path.of(settings.getProperty("level-name", "world")));
         try (ServerSocket _ = new ServerSocket(PORT)) {
             Runtime.getRuntime().addShutdownHook(new Thread(StandInServer::save));
             print("INFO", "Starting minecraft server version stand-in");
+            if (settings.containsKey("management-server-port")) {
+                StandInControl.listen(Integer.parseInt(settings.getProperty("management-server-port")),
+                        settings.getProperty("management-server-secret"));
+            }
             print("INFO", "Done (0.123s)! For help, type \"help\"");
-            new StandInServer().obey(new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)));
+            server.obey(new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)));
         }
     }
 
@@ -54,14 +73,16 @@ public final class StandInServer {
                     print("INFO", "Stopping the server");
                     return;
                 }
-                case "join" -> {
-                    players.add(rest);
-                    chat(rest + " joined the game");
+                case "join" -> join(rest);
+                case "leave" -> leave(rest);
+                case "whitelist" -> whitelist(rest);
+                case "ban" -> ban(rest.split(" ", 2));
+                case "pardon" -> {
+                    Files.writeString(Path.of("banned-players.json"), "[]");
+                    chat("Unbanned " + rest);
                 }
-                case "leave" -> {
-                    players.remove(rest);
-                    chat(rest + " left the game");
-                }
+                case "kick" -> leave(rest.split(" ")[0]);
+                case "gamerule" -> gamerule(rest.split(" "));
                 case "lag" -> print("WARN", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind");
                 case "look" -> look();
                 case "save-off" -> chat("Automatic saving is now disabled");
@@ -71,10 +92,10 @@ public final class StandInServer {
                     chat("Saved the game");
                 }
                 case "build" -> {
-                    Files.writeString(BUILDINGS, Files.readString(BUILDINGS) + ", " + rest);
+                    Files.writeString(buildings, Files.readString(buildings) + ", " + rest);
                     chat("Built " + rest);
                 }
-                case "buildings" -> chat("Here stands " + Files.readString(BUILDINGS));
+                case "buildings" -> chat("Here stands " + Files.readString(buildings));
                 case "crash" -> {
                     print("ERROR", "Encountered an unexpected exception");
                     Runtime.getRuntime().halt(1);
@@ -83,6 +104,58 @@ public final class StandInServer {
                 default -> chat("Unknown or incomplete command. See below for error");
             }
         }
+    }
+
+    private void join(String name) throws IOException {
+        Files.writeString(Path.of("usercache.json"), "[" + entry(name) + "}]");
+        players.add(name);
+        chat(name + " joined the game");
+    }
+
+    private void leave(String name) {
+        if (players.remove(name)) {
+            chat(name + " left the game");
+        }
+    }
+
+    /** Whoever is not on the list has to leave, as Chunkyard tells every server to enforce it. */
+    private void whitelist(String what) throws IOException {
+        Path file = Path.of("whitelist.json");
+        String allowed = Files.exists(file) ? Files.readString(file) : "";
+        if (what.equals("reload")) {
+            chat("Reloaded the whitelist");
+            List.copyOf(players).stream().filter(name -> !allowed.contains(idOf(name))).forEach(this::leave);
+        } else {
+            int count = allowed.split("\"uuid\"", -1).length - 1;
+            chat(count == 0 ? "There are no whitelisted players" : "There are " + count + " whitelisted player(s): ...");
+        }
+    }
+
+    private void ban(String... nameAndReason) throws IOException {
+        Files.writeString(Path.of("banned-players.json"), "[" + entry(nameAndReason[0])
+                + ", \"created\": \"2026-12-29 12:00:00 +0000\", \"source\": \"Server\", \"expires\": \"forever\", \"reason\": \""
+                + (nameAndReason.length > 1 ? nameAndReason[1] : "Banned by an operator.") + "\"}]");
+        chat("Banned " + nameAndReason[0]);
+        leave(nameAndReason[0]);
+    }
+
+    private void gamerule(String... nameAndValue) {
+        String name = nameAndValue[0];
+        if (nameAndValue.length > 1) {
+            rules.put(name, nameAndValue[1]);
+            chat("Game rule " + name + " is now set to " + nameAndValue[1]);
+        } else {
+            chat("Game rule " + name + " is currently set to " + rules.getOrDefault(name, "true"));
+        }
+    }
+
+    /** The tests look people up in the same way. */
+    private static String idOf(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    private static String entry(String name) {
+        return "{\"uuid\": \"" + idOf(name) + "\", \"name\": \"" + name + "\"";
     }
 
     private static void look() throws IOException {
@@ -115,7 +188,7 @@ public final class StandInServer {
         print("INFO", "System chat: " + text);
     }
 
-    private static synchronized void print(String level, String text) {
+    static synchronized void print(String level, String text) {
         System.out.println("[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "] [Server thread/"
                 + level + "]: " + text);
     }

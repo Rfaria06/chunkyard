@@ -4,12 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryNotEmptyException;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -101,19 +98,7 @@ final class LocalReplacement implements Replacement {
     public void close() {
         try {
             if (Files.exists(collected)) {
-                Files.walkFileTree(collected, new SimpleFileVisitor<>() {
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                        Files.delete(file);
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult postVisitDirectory(Path empty, IOException e) throws IOException {
-                        Files.delete(empty);
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
+                LocalServerFolders.deleteAll(collected);
                 deleteIfEmpty(collected.getParent());
             }
         } catch (IOException e) {

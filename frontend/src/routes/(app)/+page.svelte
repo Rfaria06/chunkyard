@@ -38,7 +38,7 @@
 				<h2>{t.servers.empty}</h2>
 				<p class="muted">{data.me.admin ? t.servers.emptyAdmin : t.servers.emptyHelper}</p>
 			</div>
-			<World world="MEADOW" width={210} />
+			<World picture="MEADOW" width={210} />
 		</section>
 	{/if}
 </Page>

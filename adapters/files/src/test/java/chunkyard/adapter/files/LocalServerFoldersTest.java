@@ -6,15 +6,20 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +44,74 @@ class LocalServerFoldersTest {
     @BeforeEach
     void open() {
         folders = new LocalServerFolders(data);
+    }
+
+    @Test
+    void findsTheWorldWhereverItIsInAZip() throws IOException {
+        folders.unpackWorld(server, "one", zip("level.dat", "region/r.0.0.mca", "session.lock"));
+        folders.unpackWorld(server, "two", zip("__MACOSX/My world/level.dat", "My world/._level.dat", "My world/level.dat",
+                "My world/DIM-1/region/r.0.0.mca", "My world/datapacks/extra/level.dat", "readme.txt"));
+        folders.unpackWorld(server, "three", zip("server.jar", "old_nether\\level.dat", "zebra\\level.dat"));
+
+        assertThat(folders.files(server)).extracting(ServerFile::path).containsExactlyInAnyOrder(
+                "one/level.dat", "one/region/r.0.0.mca",
+                "two/level.dat", "two/DIM-1/region/r.0.0.mca", "two/datapacks/extra/level.dat", "three/level.dat");
+        assertThat(folders.read(server, "two/level.dat")).contains("My world/level.dat");
+        assertThat(folders.read(server, "three/level.dat")).contains("zebra\\level.dat");
+    }
+
+    @Test
+    void anUploadWithoutAWorldLeavesNothingBehind() throws IOException {
+        assertUploadRefused(ErrorCode.WORLD_MISSING, zip("server.jar", "world/region/r.0.0.mca"));
+        assertUploadRefused(ErrorCode.UPLOAD_BROKEN, new ByteArrayInputStream("no zip".getBytes(StandardCharsets.UTF_8)));
+        assertUploadRefused(ErrorCode.UPLOAD_BROKEN, zip("level.dat", "../../../escaped.txt"));
+
+        assertThat(folders.files(server)).isEmpty();
+        assertThat(data.resolve("escaped.txt")).doesNotExist();
+    }
+
+    @Test
+    void whatAnInterruptedUploadLeftIsClearedAwayLater() throws IOException {
+        folders.write(server, ".chunkyard/upload-old/upload.zip", "half a world");
+        folders.write(server, ".chunkyard/upload-new/upload.zip", "still arriving");
+        Path uploads = data.resolve("servers").resolve(server.toString()).resolve(".chunkyard");
+        Files.setLastModifiedTime(uploads.resolve("upload-old"),
+                FileTime.from(Instant.now().minus(Duration.ofDays(2))));
+
+        folders.unpackWorld(server, "one", zip("level.dat"));
+
+        assertThat(uploads.resolve("upload-old")).doesNotExist();
+        assertThat(uploads.resolve("upload-new")).exists();
+    }
+
+    private void assertUploadRefused(ErrorCode code, InputStream zip) {
+        assertThatExceptionOfType(ChunkyardException.class).isThrownBy(() -> folders.unpackWorld(server, "one", zip))
+                .extracting(ChunkyardException::code).isEqualTo(code);
+    }
+
+    /** Every file says its own name. */
+    private static InputStream zip(String... names) throws IOException {
+        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipped)) {
+            for (String name : names) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(name.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return new ByteArrayInputStream(zipped.toByteArray());
+    }
+
+    @Test
+    void deletesAFolderWithEverythingInIt() {
+        folders.write(server, "world/region/r.0.0.mca", "land");
+        folders.write(server, "chunkyard.properties", "a=b");
+
+        folders.delete(server, "world");
+        folders.delete(server, "chunkyard.properties");
+        folders.delete(server, "never-there");
+
+        assertThat(folders.files(server)).isEmpty();
+        assertThat(folders.contains(server, "world")).isFalse();
     }
 
     @Test

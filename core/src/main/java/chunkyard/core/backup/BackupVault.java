@@ -114,9 +114,10 @@ public final class BackupVault {
         copier.requireIntact(read(backup).files());
     }
 
-    void putBack(Backup backup, Progress progress) {
+    /** @param untouched folders that stay as they are */
+    void putBack(Backup backup, Collection<String> untouched, Progress progress) {
         whileContentStays(() -> {
-            copier.putBack(backup.server(), read(backup).files(), progress);
+            copier.putBack(backup.server(), read(backup).files(), untouched, progress);
             return null;
         });
     }

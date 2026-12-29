@@ -3,6 +3,7 @@ package chunkyard.core.server;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 import chunkyard.core.ErrorCode;
 import chunkyard.core.server.LogLine.Kind;
@@ -42,6 +44,10 @@ final class LiveServer {
     /** When it ended on its own while people could play, as far as that still counts. */
     private final Deque<Instant> crashes = new ArrayDeque<>();
     private boolean keepLog;
+    /** Somebody gave it another amount of memory while it was running. */
+    private boolean memoryWaiting;
+    /** What Chunkyard has asked the server. The answers are not for the people who watch the console. */
+    private Question question;
 
     /** @param watchers everyone who hears about all servers. The set is shared between them and can change */
     LiveServer(Server server, ServerState state, Set<ServerWatcher> watchers) {
@@ -132,8 +138,36 @@ final class LiveServer {
         return afterStop != ServerState.OFF;
     }
 
-    synchronized boolean isSomeonePlaying() {
-        return !players.isEmpty();
+    synchronized Set<String> players() {
+        return Set.copyOf(players);
+    }
+
+    /**
+     * Collects the lines that answer a question. Only one question at a time, as an answer does not say what for.
+     *
+     * @param ask types the question
+     * @return fewer than expected if the patience ran out
+     */
+    List<String> ask(Runnable ask, Pattern answer, int expected, Duration patience) throws InterruptedException {
+        Question mine = new Question(answer, new ArrayList<>());
+        synchronized (this) {
+            if (!await(() -> question == null, patience)) {
+                return List.of();
+            }
+            question = mine;
+        }
+        try {
+            ask.run();
+            synchronized (this) {
+                await(() -> mine.answers().size() >= expected || !isUp(), patience);
+                return List.copyOf(mine.answers());
+            }
+        } finally {
+            synchronized (this) {
+                question = null;
+                notifyAll();
+            }
+        }
     }
 
     /** A new run begins, with an empty log. After a crash the old one stays, because it says what happened. */
@@ -148,10 +182,33 @@ final class LiveServer {
             consoleWatchers.forEach(watcher -> watcher.console(List.of()));
         }
         keepLog = false;
+        memoryWaiting = false;
+    }
+
+    synchronized void giveMemory(int memory) {
+        memoryWaiting = status.state() != ServerState.OFF && status.state() != ServerState.FAILED;
+        update(server -> server.withMemory(memory));
+    }
+
+    /** Somebody changed how many people can play while it was running. */
+    synchronized void allowPlayers(int most) {
+        maxPlayers = most;
+        if (status.state() == ServerState.ONLINE) {
+            become(ServerStatus.online(List.copyOf(players), most));
+        }
+    }
+
+    synchronized boolean isMemoryWaiting() {
+        return memoryWaiting;
     }
 
     synchronized void print(Instant at, String printed) {
         LogLine line = LogReader.read(at, printed);
+        if (question != null && line.kind() == Kind.NORMAL && question.answer().matcher(line.text()).matches()) {
+            question.answers().add(line.text());
+            notifyAll();
+            return;
+        }
         remember(line);
         crashed |= LogReader.isCrash(line);
         outOfMemory |= LogReader.isOutOfMemory(line);
@@ -177,6 +234,9 @@ final class LiveServer {
 
     /** Adds a line to the log without drawing any conclusion from it. */
     synchronized void remember(LogLine line) {
+        if (LogReader.isAboutChunkyard(line)) {
+            return;
+        }
         if (log.size() == REMEMBERED_LINES) {
             log.removeFirst();
         }
@@ -242,6 +302,9 @@ final class LiveServer {
 
     synchronized void leaveConsole(ServerWatcher watcher) {
         consoleWatchers.remove(watcher);
+    }
+
+    private record Question(Pattern answer, List<String> answers) {
     }
 
     private void publish() {

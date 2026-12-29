@@ -33,7 +33,7 @@ class JavaChoiceTest {
     }
 
     private static Server server(String version, int java, int memory) {
-        return new Server(new ServerId(UUID.randomUUID()), "One", World.MEADOW, version, java, memory, 25565,
+        return new Server(new ServerId(UUID.randomUUID()), "One", Picture.MEADOW, version, java, memory, 25565,
                 JoinKey.random(), "alex", true, Optional.empty());
     }
 }

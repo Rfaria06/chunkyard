@@ -51,7 +51,7 @@
 				{const { title, text } = $derived(describe(attention))}
 				{const server = $derived(serverOf(attention.task?.server))}
 				<li>
-					<Dot color={server ? worlds[server.world].dot : 'var(--warning)'} size={8} />
+					<Dot color={server ? worlds[server.picture].dot : 'var(--warning)'} size={8} />
 					<div>
 						<p>{title}</p>
 						{#if text}<p class="muted">{text}</p>{/if}

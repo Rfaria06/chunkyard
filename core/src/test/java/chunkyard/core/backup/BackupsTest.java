@@ -37,6 +37,7 @@ import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
 import chunkyard.core.backup.Attention.Kind;
 import chunkyard.core.backup.Backup.Reason;
+import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.installation.port.Settings;
 import chunkyard.core.job.Job;
 import chunkyard.core.job.JobEnd;
@@ -54,9 +55,11 @@ import chunkyard.core.server.InMemoryServers;
 import chunkyard.core.server.NewServer;
 import chunkyard.core.server.QuickFleet;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ViewServers;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
+import chunkyard.core.world.WorldShelf;
 
 class BackupsTest {
 
@@ -94,7 +97,7 @@ class BackupsTest {
         var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, clock);
         var vault = new BackupVault(storage, folders);
         var runner = new JobRunner(jobs, threads, clock);
-        new BackupWork(fleet, vault, clock, ZoneOffset.UTC).teach(runner);
+        new BackupWork(fleet, vault, new WorldShelf(folders, new ServerProperties(folders)), clock, ZoneOffset.UTC).teach(runner);
         timetable = new Timetable(fleet, vault, runner, jobs, settings, clock, ZoneOffset.UTC);
         create = new CreateServer(fleet, runtime, releases, clock);
         control = new ControlServer(fleet);
@@ -181,6 +184,37 @@ class BackupsTest {
         assertThat(crashed.typed).doesNotContain("save-on");
         // It is only started again once nobody reads its files anymore.
         await(() -> state(server) == ServerState.STARTING);
+    }
+
+    @Test
+    void goingBackLeavesOtherWorldsAsTheyAre() {
+        ServerId server = onlineServer();
+        var properties = new ServerProperties(folders);
+        folders.write(server, "world/level.dat", "the first world");
+        folders.write(server, "world-snow/level.dat", "untouched snow");
+        Backup before = backUp(server);
+        assertThat(before.world()).isEqualTo(new UsedWorld("world", Optional.empty()));
+
+        folders.write(server, "world/level.dat", "the first world, blown up");
+        folders.write(server, "world-snow/level.dat", "snow with a castle");
+        folders.write(server, "world-new/level.dat", "started since");
+        properties.change(server, Map.of("level-name", "world-snow"));
+        assertThat(backUp(server).world()).isEqualTo(new UsedWorld("world-snow", Optional.of("world-snow")));
+        backups.goBack(alex, server, before.id());
+        assertThat(waitForJob().outcome()).isEqualTo(Outcome.DONE);
+
+        assertThat(folders.read(server, "world/level.dat")).contains("the first world");
+        assertThat(folders.read(server, "world-snow/level.dat")).contains("snow with a castle");
+        assertThat(folders.read(server, "world-new/level.dat")).contains("started since");
+        assertThat(properties.get(server, "level-name").orElse("world")).isEqualTo("world");
+
+        await(() -> state(server) == ServerState.STARTING);
+        prints(server, "Done (3.210s)! For help, type \"help\"");
+        await(() -> state(server) == ServerState.ONLINE);
+        folders.delete(server, "world-snow");
+        backups.goBack(alex, server, before.id());
+        assertThat(waitForJob().outcome()).isEqualTo(Outcome.DONE);
+        assertThat(folders.read(server, "world-snow/level.dat")).contains("untouched snow");
     }
 
     @Test

@@ -28,6 +28,9 @@ final class LogReader {
     private static final Pattern CRASHED = Pattern.compile(
             "(?:This crash report has been saved to|Encountered an unexpected exception|Failed to start the minecraft server).*");
 
+    /** What a server says about {@link chunkyard.core.server.port.ServerControl}, which would only confuse people. */
+    private static final Pattern ABOUT_CHUNKYARD = Pattern.compile("RPC Connection #\\d+: .*");
+
     private LogReader() {
     }
 
@@ -76,6 +79,10 @@ final class LogReader {
 
     static Optional<String> whoLeft(LogLine line) {
         return line.kind() == Kind.NORMAL ? firstGroup(LEFT, line) : Optional.empty();
+    }
+
+    static boolean isAboutChunkyard(LogLine line) {
+        return line.kind() == Kind.NORMAL && ABOUT_CHUNKYARD.matcher(line.text()).matches();
     }
 
     static boolean isSaved(LogLine line) {

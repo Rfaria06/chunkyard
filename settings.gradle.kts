@@ -11,6 +11,7 @@ include(
     "adapters:docker",
     "adapters:files",
     "adapters:login",
+    "adapters:minecraft",
     "adapters:mojang",
     "adapters:persistence",
     "adapters:rest",

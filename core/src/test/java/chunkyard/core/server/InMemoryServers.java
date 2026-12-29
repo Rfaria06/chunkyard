@@ -37,6 +37,16 @@ public final class InMemoryServers implements Servers {
     }
 
     @Override
+    public void setName(ServerId id, String name) {
+        change(id, server -> server.named(name));
+    }
+
+    @Override
+    public void setMemory(ServerId id, int memory) {
+        change(id, server -> server.withMemory(memory));
+    }
+
+    @Override
     public void setLastPlayed(ServerId id, Instant time) {
         change(id, server -> server.playedAt(time));
     }

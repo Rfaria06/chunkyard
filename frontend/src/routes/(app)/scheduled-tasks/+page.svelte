@@ -120,7 +120,7 @@
 							<td data-label={t.tasks.columns.target}>
 								<span class="target">
 									{#if server}
-										<Dot color={worlds[server.world].dot} size={8} />
+										<Dot color={worlds[server.picture].dot} size={8} />
 									{:else}
 										<span class="muted"><Icon name="servers" size={16} /></span>
 									{/if}

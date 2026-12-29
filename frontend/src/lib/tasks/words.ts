@@ -70,6 +70,8 @@ export function storyOf(job: Job) {
 				: words.backUpSame(targetOf(job));
 		case 'GO_BACK':
 			return words.goBack(targetOf(job), job.startedBy ?? t.app);
+		case 'DELETE_WORLD':
+			return words.deleteWorld(targetOf(job), job.startedBy ?? t.app);
 		case 'CLEAN_UP':
 			return end.backups || end.bytes
 				? words.cleanUp(end.backups, sizeOf(end.bytes))

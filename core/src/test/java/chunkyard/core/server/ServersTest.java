@@ -55,7 +55,7 @@ class ServersTest {
         create = new CreateServer(fleet, runtime, releases, CLOCK);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
-        joinPage = new OpenJoinPage(fleet);
+        joinPage = new OpenJoinPage(fleet, new ServerProperties(folders));
         fleet.resume(Set.of());
     }
 
@@ -92,7 +92,7 @@ class ServersTest {
         Server second = createServer("Two");
 
         assertThat(second.port()).isEqualTo(first.port() + 1);
-        assertThat(second.world()).isNotEqualTo(first.world());
+        assertThat(second.picture()).isNotEqualTo(first.picture());
     }
 
     @Test
@@ -363,7 +363,7 @@ class ServersTest {
         await(() -> players(server).contains("mika"));
 
         assertThat(joinPage.open(server.joinKey()))
-                .isEqualTo(new JoinPage("One", server.world(), "26.4.1", "alex", 25565, true, 1));
+                .isEqualTo(new JoinPage("One", server.picture(), "26.4.1", "alex", 25565, true, 1, false));
         assertRefused(ErrorCode.JOIN_LINK_UNKNOWN, () -> joinPage.open(new JoinKey("guessed")));
     }
 

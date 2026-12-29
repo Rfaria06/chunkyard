@@ -19,5 +19,9 @@ public interface Servers {
 
     void setPort(ServerId id, int port);
 
+    void setName(ServerId id, String name);
+
+    void setMemory(ServerId id, int memory);
+
     void setLastPlayed(ServerId id, Instant time);
 }

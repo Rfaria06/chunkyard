@@ -22,8 +22,8 @@ docker rm --force $(docker ps --all --quiet --filter label=chunkyard.server)
 ```
 
 Tests use the Docker of this computer too, but run the small program in `stand-in-server` in place of Minecraft. It
-prints what Minecraft would print, and knows commands such as `join mika`, `build a castle` or `crash` for what players
-and bugs do. The tests for S3 start RustFS.
+prints what Minecraft would print, keeps the same lists of people, and knows commands such as `join mika`,
+`build a castle` or `crash` for what players and bugs do. The tests for S3 start RustFS.
 
 ## How the code is organised
 
@@ -36,7 +36,8 @@ and bugs do. The tests for S3 start RustFS.
 | `adapters/docker` | Runs the Minecraft servers in Docker |
 | `adapters/files` | The folder of each server, and the backups, on disk |
 | `adapters/s3` | The backups in an S3 storage |
-| `adapters/mojang` | Minecraft's versions and server downloads |
+| `adapters/minecraft` | What Minecraft itself defines: the files with people, and the protocol to change a running server |
+| `adapters/mojang` | Minecraft's versions and server downloads, and the names and skins of players |
 | `frontend` | The web app, a SvelteKit single-page app |
 | `bootstrap` | Wires everything together and is the program that runs |
 | `stand-in-server` | Takes the place of Minecraft in tests |
@@ -57,6 +58,19 @@ run servers some other way, such as with Kubernetes, add an adapter that impleme
 What a server is doing comes from what it prints: `LogReader` recognises that it is online, who joins and why it
 ended. That works the same for every Minecraft version since 1.12.2. The web app hears about every change through one
 stream of server-sent events, `/api/v1/events`.
+
+A running server keeps its settings and lists in its memory, so changing its files is not enough. `ServerProperties`
+collects changes for the next start, and there are two ways to reach a server before that. The console works with every
+version. Since 1.21.9 there is also `ServerControl`, Minecraft's management protocol, which can change most of
+`server.properties` and tell moderators from operators. It only listens inside of the server's container, and the runtime
+passes the connection on.
+
+To add a setting, add it to `Setting` in the core, which says where each version of Minecraft keeps it, and give it words
+in `frontend/src/lib/i18n`. Game rules belong to a world, and only a running server can say or change them. So
+`GameRules` asks on the console, hides the answers from it, and keeps the last ones with the world.
+
+Every world is a folder in the server's own, and `chunkyard.properties` in there holds its name and picture, so both go
+wherever the world goes. Going back to a backup only changes the world that was in use then.
 
 Whatever takes longer than a request is a job: `JobRunner` runs it, tells the web app how far it is, keeps its result in
 the database, and does it again from the start if Chunkyard went down in the middle. `Timetable` knows which jobs run on

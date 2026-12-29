@@ -2,9 +2,9 @@
 	import type { Server } from '#lib/api/client.ts';
 	import { worlds } from './worlds.ts';
 
-	let { world, width }: { world: Server['world']; width: number } = $props();
+	let { picture, width }: { picture: Server['picture']; width: number } = $props();
 
-	const look = $derived(worlds[world]);
+	const look = $derived(worlds[picture]);
 </script>
 
 <!-- The picture only decorates. The name of the server is always next to it. -->

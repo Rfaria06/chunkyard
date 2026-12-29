@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import chunkyard.core.backup.Backup.Reason;
+import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
@@ -33,7 +34,7 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
     static BackupIndex of(Backup backup, Server server, List<SavedFile> files) {
         Map<String, String> about = new LinkedHashMap<>();
         about.put("server-name", server.name());
-        about.put("server-world", server.world().name());
+        about.put("server-picture", server.picture().name());
         about.put("server-version", server.version());
         about.put("server-java", String.valueOf(server.java()));
         about.put("server-memory", String.valueOf(server.memory()));
@@ -47,6 +48,8 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
         write(text, "server", backup.server().toString());
         write(text, "at", backup.at().toString());
         write(text, "reason", backup.reason().name());
+        write(text, "world", backup.world().folder());
+        backup.world().name().ifPresent(name -> write(text, "world-name", name));
         write(text, "playing", String.valueOf(backup.playing()));
         backup.madeBy().ifPresent(name -> write(text, "made-by", name));
         backup.wentTo().ifPresent(moment -> write(text, "went-to", moment.toString()));
@@ -110,7 +113,10 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
     private static Backup backup(Map<String, String> about) {
         return new Backup(new BackupId(UUID.fromString(about.get("id"))),
                 new ServerId(UUID.fromString(about.get("server"))), Instant.parse(about.get("at")),
-                Reason.valueOf(about.get("reason")), Integer.parseInt(about.get("playing")),
+                Reason.valueOf(about.get("reason")),
+                // The first backups did not say it, because a server only had one world.
+                new UsedWorld(about.getOrDefault("world", "world"), Optional.ofNullable(about.get("world-name"))),
+                Integer.parseInt(about.get("playing")),
                 Optional.ofNullable(about.get("made-by")), Optional.ofNullable(about.get("went-to")).map(Instant::parse),
                 Optional.ofNullable(about.get("name")), Long.parseLong(about.get("size")), false);
     }

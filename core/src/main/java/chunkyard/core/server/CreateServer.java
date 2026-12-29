@@ -16,12 +16,8 @@ import chunkyard.core.server.port.ServerRuntime;
 @UseCase
 public final class CreateServer {
 
-    private static final Pattern NAME = Pattern.compile("[^\\p{Cntrl}]{1,40}");
+    static final Pattern NAME = Pattern.compile("[^\\p{Cntrl}]{1,40}");
     private static final String OLDEST_VERSION = "1.12.2";
-
-    private static final int MIN_MEMORY = 2048;
-    private static final int PLENTY_OF_MEMORY = 4096;
-    private static final int MEMORY_STEP = 1024;
 
     private final ServerFleet fleet;
     private final ServerRuntime runtime;
@@ -37,12 +33,7 @@ public final class CreateServer {
 
     public NewServerOptions options(Actor actor) {
         actor.requireAdmin();
-        int all = runtime.memory();
-        // The computer needs some for itself.
-        int max = Math.max(MIN_MEMORY, wholeSteps(all - MEMORY_STEP));
-        // Rounded, because a computer with 16 GB reports a little less.
-        int suggested = Math.clamp(wholeSteps(all / 4 + MEMORY_STEP / 2), MIN_MEMORY, PLENTY_OF_MEMORY);
-        return new NewServerOptions(versions(), suggested, MIN_MEMORY, max);
+        return new NewServerOptions(versions(), MemoryRange.on(runtime.memory()));
     }
 
     /** Returns at once, while the server is still being prepared and started. */
@@ -60,12 +51,12 @@ public final class CreateServer {
         if (!options.versions().contains(version)) {
             throw new ChunkyardException(ErrorCode.VERSION_UNKNOWN);
         }
-        int memory = wish.memory().orElse(options.suggestedMemory());
-        if (memory < options.minMemory() || memory > options.maxMemory()) {
+        int memory = wish.memory().orElse(options.memory().usual());
+        if (!options.memory().contains(memory)) {
             throw new ChunkyardException(ErrorCode.MEMORY_INVALID);
         }
         int java = JavaChoice.atLeast(releases.program(version).java());
-        return fleet.add(port -> new Server(new ServerId(UUID.randomUUID()), name, nextWorld(), version, java, memory,
+        return fleet.add(port -> new Server(new ServerId(UUID.randomUUID()), name, nextPicture(), version, java, memory,
                 port, JoinKey.random(), actor.name(), true, Optional.empty()), actor.id(), clock.instant());
     }
 
@@ -75,12 +66,8 @@ public final class CreateServer {
         return oldest < 0 ? all : all.subList(0, oldest + 1);
     }
 
-    private World nextWorld() {
-        World[] worlds = World.values();
-        return worlds[fleet.all().size() % worlds.length];
-    }
-
-    private static int wholeSteps(int memory) {
-        return memory / MEMORY_STEP * MEMORY_STEP;
+    private Picture nextPicture() {
+        Picture[] pictures = Picture.values();
+        return pictures[fleet.all().size() % pictures.length];
     }
 }

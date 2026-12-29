@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -141,17 +142,23 @@ final class ServerCopier {
         }
     }
 
-    /** Leaves the server as it is unless everything could be read. */
-    void putBack(ServerId server, Collection<SavedFile> files, Progress progress) {
+    /**
+     * Leaves the server as it is unless everything could be read.
+     *
+     * @param untouched folders of other worlds. They stay as they are, because nobody asked to go back in them
+     */
+    void putBack(ServerId server, Collection<SavedFile> files, Collection<String> untouched, Progress progress) {
         requireIntact(files);
         Map<String, ServerFile> now = filesOf(server);
+        Predicate<String> stays = path -> untouched.stream().anyMatch(folder -> path.startsWith(folder + "/"))
+                || PEOPLE.contains(path) && now.containsKey(path);
         List<SavedFile> different = files.stream()
                 .filter(saved -> !saved.file().equals(now.get(saved.file().path())))
-                .filter(saved -> !(PEOPLE.contains(saved.file().path()) && now.containsKey(saved.file().path())))
+                .filter(saved -> !stays.test(saved.file().path()))
                 .toList();
         Set<String> delete = new HashSet<>(now.keySet());
         delete.removeAll(byPath(files).keySet());
-        delete.removeAll(PEOPLE);
+        delete.removeIf(stays);
 
         Meter meter = new Meter(different.stream().map(SavedFile::file).toList(), progress);
         try (Replacement replacement = folders.replaceFiles(server)) {

@@ -17,7 +17,7 @@ import jakarta.persistence.Table;
 import chunkyard.core.server.JoinKey;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
-import chunkyard.core.server.World;
+import chunkyard.core.server.Picture;
 
 @Entity
 @Table(name = "server")
@@ -29,7 +29,7 @@ class ServerEntity {
     String name;
 
     @Enumerated(EnumType.STRING)
-    World world;
+    Picture picture;
 
     String version;
 
@@ -55,7 +55,7 @@ class ServerEntity {
     Instant licenceAcceptedAt;
 
     Server toServer() {
-        return new Server(new ServerId(id), name, world, version, java, memory, port, new JoinKey(joinKey),
+        return new Server(new ServerId(id), name, picture, version, java, memory, port, new JoinKey(joinKey),
                 createdBy.name, wanted, Optional.ofNullable(lastPlayed));
     }
 }

@@ -177,6 +177,19 @@ class DockerRuntime implements ServerRuntime {
     }
 
     @Override
+    public Connection connect(ServerId server, int port) {
+        return ask(docker -> {
+            String program = docker.execCreateCmd(nameOf(server))
+                    .withAttachStdin(true)
+                    .withAttachStdout(true)
+                    .withCmd(PrivateConnection.command(port))
+                    .exec().getId();
+            PrivateConnection connection = new PrivateConnection();
+            return docker.execStartCmd(program).withStdIn(connection.typed()).exec(connection);
+        });
+    }
+
+    @Override
     public RunEnd follow(ServerId server, BiConsumer<Instant, String> output) throws InterruptedException {
         Instant readUntil = Instant.EPOCH;
         while (true) {

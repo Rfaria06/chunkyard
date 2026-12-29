@@ -1,5 +1,7 @@
 package chunkyard.core.server.port;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +33,7 @@ public interface ServerRuntime {
     /** For a server that does not listen to its console: tells the program to end, and ends it by force if it does not. */
     void stop(ServerId server, Duration patience);
 
-    /** Types a line into the server's console. */
+    /** Types a line into the server's console, or several with a line break between them. */
     void type(ServerId server, String line);
 
     /**
@@ -39,6 +41,21 @@ public interface ServerRuntime {
      * in the same way, and a server that never ran ends at once.
      */
     RunEnd follow(ServerId server, BiConsumer<Instant, String> output) throws InterruptedException;
+
+    /** Connects to a port that the server only opens to itself. */
+    Connection connect(ServerId server, int port);
+
+    /** Bytes in both directions. */
+    interface Connection extends AutoCloseable {
+
+        /** Reading ends with an {@link java.io.IOException} if nothing arrives for a while. */
+        InputStream in();
+
+        OutputStream out();
+
+        @Override
+        void close();
+    }
 
     /**
      * @param port      where friends reach the server, which itself always listens on {@link #MINECRAFT_PORT}

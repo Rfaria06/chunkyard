@@ -20,7 +20,7 @@
 	);
 </script>
 
-<article style:--glow={worlds[server.world].glow}>
+<article style:--glow={worlds[server.picture].glow}>
 	<div class="words">
 		<div>
 			<Status {server} />
@@ -40,7 +40,7 @@
 			<Controls {server} />
 		{/if}
 	</div>
-	<World world={server.world} width={210} />
+	<World picture={server.picture} width={210} />
 </article>
 
 <style>

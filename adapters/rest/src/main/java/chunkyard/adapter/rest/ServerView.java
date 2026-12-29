@@ -6,16 +6,16 @@ import java.util.UUID;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
+import chunkyard.core.server.Picture;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerNow;
 import chunkyard.core.server.ServerState;
 import chunkyard.core.server.ServerStatus;
 import chunkyard.core.server.ServerStatus.Download;
-import chunkyard.core.server.World;
 
-@Schema(name = "Server", requiredProperties = {"id", "name", "world", "version", "java", "memory", "address", "joinPage",
+@Schema(name = "Server", requiredProperties = {"id", "name", "picture", "version", "java", "memory", "address", "joinPage",
         "status"})
-record ServerView(UUID id, String name, World world, String version, int java,
+record ServerView(UUID id, String name, Picture picture, String version, int java,
         @Schema(description = "In megabytes") int memory,
         @Schema(description = "What friends type into Minecraft") String address,
         @Schema(description = "Path of the page for friends, which needs no sign-in") String joinPage,
@@ -24,7 +24,7 @@ record ServerView(UUID id, String name, World world, String version, int java,
 
     static ServerView of(ServerNow now, Addresses addresses) {
         Server server = now.server();
-        return new ServerView(server.id().value(), server.name(), server.world(), server.version(), server.java(),
+        return new ServerView(server.id().value(), server.name(), server.picture(), server.version(), server.java(),
                 server.memory(), addresses.forPort(server.port()), "/join/" + server.joinKey().value(),
                 server.lastPlayed().orElse(null), Status.of(now.status()));
     }

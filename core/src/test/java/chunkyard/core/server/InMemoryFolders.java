@@ -28,7 +28,7 @@ public final class InMemoryFolders implements ServerFolders {
 
     @Override
     public synchronized boolean contains(ServerId server, String path) {
-        return folder(server).containsKey(path);
+        return folder(server).keySet().stream().anyMatch(file -> file.equals(path) || file.startsWith(path + "/"));
     }
 
     @Override
@@ -48,8 +48,15 @@ public final class InMemoryFolders implements ServerFolders {
         write(server, path, new String(readAll(content), StandardCharsets.UTF_8));
     }
 
+    @Override
     public synchronized void delete(ServerId server, String path) {
-        folder(server).remove(path);
+        folder(server).keySet().removeIf(file -> file.equals(path) || file.startsWith(path + "/"));
+    }
+
+    /** Takes any upload as the content of the world's level.dat. */
+    @Override
+    public synchronized void unpackWorld(ServerId server, String folder, InputStream zip) {
+        put(server, folder + "/level.dat", readAll(zip), Instant.ofEpochMilli(++writes));
     }
 
     @Override

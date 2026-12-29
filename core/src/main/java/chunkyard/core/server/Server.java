@@ -13,21 +13,29 @@ import java.util.Optional;
  * @param wanted     whether it should be running, also after the computer was restarted
  * @param lastPlayed when somebody joined or left for the last time
  */
-public record Server(ServerId id, String name, World world, String version, int java, int memory, int port,
+public record Server(ServerId id, String name, Picture picture, String version, int java, int memory, int port,
         JoinKey joinKey, String owner, boolean wanted, Optional<Instant> lastPlayed) {
 
     Server wanted(boolean wanted) {
-        return new Server(id, name, world, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
     }
 
     Server onPort(int port) {
-        return new Server(id, name, world, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+        return new Server(id, name, picture, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+    }
+
+    Server named(String name) {
+        return new Server(id, name, picture, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
+    }
+
+    Server withMemory(int memory) {
+        return new Server(id, name, picture, version, java, memory, port, joinKey, owner, wanted, lastPlayed);
     }
 
     /** Never goes back in time, because a log can be read a second time. */
     Server playedAt(Instant time) {
         return lastPlayed.isPresent() && !time.isAfter(lastPlayed.get())
                 ? this
-                : new Server(id, name, world, version, java, memory, port, joinKey, owner, wanted, Optional.of(time));
+                : new Server(id, name, picture, version, java, memory, port, joinKey, owner, wanted, Optional.of(time));
     }
 }

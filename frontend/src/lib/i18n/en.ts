@@ -129,7 +129,9 @@ export const en = {
 
 	server: {
 		overview: 'Overview',
+		players: 'Players',
 		world: 'World',
+		settings: 'Settings',
 		console: 'Console',
 		vanilla: 'Just Minecraft',
 		state: {
@@ -163,10 +165,11 @@ export const en = {
 		goBackInTime: 'Go back in time',
 		playing: 'Playing now',
 		playingOf: (most: number) => `of ${most}`,
+		playingShort: (count: number) => `${count} playing`,
 		playingCount: (count: number) => `${count} playing now`,
 		nobody: 'Nobody is playing',
-		allowlist: 'Only people you add can join. To add someone, type this into the console:',
-		allowlistCommand: 'whitelist add name',
+		nobodyNow: 'Friends can join as soon as you have added them.',
+		whoCanJoin: 'Who can join',
 		memory: 'Memory',
 		gigabytes: (megabytes: number) => `${megabytes / 1024} GB`,
 		memoryText: (java: number) => `Runs on Java ${java}`,
@@ -188,6 +191,7 @@ export const en = {
 		playing: (count: number) => `While ${people(count)} ${count === 1 ? 'was' : 'were'} playing`,
 		played: 'After the last person left',
 		asked: (name: string) => `Made by ${name}`,
+		beforeDeletingWorld: 'Before a world was deleted',
 		beforeGoingBack: (moment: string) => `Before going back to ${moment}`,
 		kept: 'Kept forever',
 		damaged: 'Damaged',
@@ -209,6 +213,8 @@ export const en = {
 				`${people(count)} ${count === 1 ? 'is' : 'are'} playing. They get a warning and can join again in about a minute.`,
 			online: 'The server restarts for this, which takes about a minute.',
 			people: 'Who can join, and who is banned, stays as it is.',
+			otherWorld: (then: string, now: string) =>
+				`The server plays “${then}” again. “${now}” stays as it is, and you can switch back to it.`,
 			stay: 'Stay here',
 			go: 'Go back'
 		},
@@ -224,6 +230,253 @@ export const en = {
 			text: 'Nobody can bring it back.',
 			keep: 'Keep it',
 			delete: 'Delete'
+		}
+	},
+
+	worlds: {
+		title: 'Worlds',
+		first: 'First world',
+		inUse: (size: string) => `In use, ${size}`,
+		next: 'Used from the next start',
+		notInUse: (size: string) => `Not in use, ${size}`,
+		fresh: 'New, nobody has played it yet',
+		switch: 'Switch',
+		more: (world: string) => `More for ${world}`,
+		rename: 'Rename',
+		delete: 'Delete',
+		add: 'New or uploaded world',
+		adding: {
+			title: 'Another world',
+			kind: 'Where it comes from',
+			new: 'A new one',
+			upload: 'Upload one',
+			name: 'Name',
+			example: 'The north',
+			seed: 'Seed',
+			seedText: 'The same seed always makes the same land. Leave it empty for a surprise.',
+			file: 'A zip with the world',
+			fileText:
+				'Zip the folder of your world. On a computer it is in “saves”, inside the folder of Minecraft.',
+			create: 'Create',
+			send: 'Upload',
+			sending: 'Uploading',
+			unpacking: 'Unpacking. This can take a moment.'
+		},
+		switching: {
+			title: (world: string) => `Switch to ${world}?`,
+			text: (now: string) =>
+				`“${now}” stays exactly as it is, and you can switch back at any time.`,
+			off: 'The server opens it when you start it.',
+			go: 'Switch',
+			stay: 'Not now'
+		},
+		naming: {
+			title: 'Rename this world',
+			save: 'Save'
+		},
+		deleting: {
+			title: (world: string) => `Delete ${world}?`,
+			text: 'The server is backed up first. Going back to that backup brings the world back.',
+			delete: 'Delete',
+			keep: 'Keep it'
+		},
+		savingBefore: 'Backing up before the world is deleted.'
+	},
+
+	players: {
+		title: 'Who can join',
+		open: 'Everyone can join',
+		openText: 'Whoever knows the address gets in, not only the people you added.',
+		close: 'Only let in people I add',
+		add: 'Add a friend by Minecraft name',
+		addButton: 'Add',
+		found: 'found',
+		onTheList: 'can join already',
+		columns: {
+			name: 'Name',
+			seen: 'Last seen',
+			role: 'Role in the game',
+			action: 'Action'
+		},
+		empty: 'Nobody can join yet',
+		emptyText: 'Add yourself first, and then your friends.',
+		playing: 'Playing now',
+		never: 'Not yet',
+		role: (name: string) => `Role of ${name}`,
+		roles: {
+			PLAYER: 'Player',
+			MODERATOR: 'Moderator',
+			OPERATOR: 'Operator'
+		},
+		moderators: 'Moderators',
+		moderatorsCan: 'can kick, ban and teleport people.',
+		operators: 'Operators',
+		operatorsCan: 'can use every command.',
+		remove: 'Remove',
+		more: (name: string) => `More for ${name}`,
+		kick: 'Throw out for now',
+		ban: 'Ban',
+		banned: (count: number) => `${people(count)} ${count === 1 ? 'is' : 'are'} banned`,
+		before: (count: number) => `${people(count)} used to join`,
+		show: 'Show',
+		hide: 'Hide',
+		addAgain: 'Add again',
+		endBan: 'End the ban',
+		bannedForever: 'Until you end it',
+		bannedUntil: (moment: string) => `Until ${moment}`,
+		removing: {
+			title: (name: string) => `Remove ${name}?`,
+			text: (name: string) => `${name} is playing right now and has to leave.`,
+			remove: 'Remove',
+			keep: 'Keep'
+		},
+		banning: {
+			title: (name: string) => `Ban ${name}?`,
+			text: (name: string) => `${name} cannot join until the ban is over.`,
+			reason: 'Reason',
+			reasonExample: 'What they read when they try to join',
+			length: 'For how long',
+			lengths: { hour: 'An hour', day: 'A day', week: 'A week', forever: 'Until I end it' },
+			ban: 'Ban',
+			cancel: 'Cancel'
+		}
+	},
+
+	serverSettings: {
+		title: 'Settings',
+		find: 'Find a setting',
+		findExample: 'For example keep items, fly or distance',
+		nothing: 'No setting fits that. Try another word.',
+		groups: {
+			GAME: 'How it plays',
+			PEOPLE: 'Who plays',
+			PERFORMANCE: 'Performance and size',
+			SERVER: 'This server'
+		},
+		applies: {
+			RIGHT_AWAY: 'Changes right away',
+			AFTER_RESTART: 'After a restart',
+			WITH_NEXT_START: 'With the next start'
+		},
+		normally: (value: string) =>
+			`${value.charAt(0).toUpperCase()}${value.slice(1)} is the normal Minecraft way.`,
+		usualMemory: (value: string) => `${value} is enough for most groups.`,
+		custom: (value: string) => `It is ${value} right now, set in the game or in a file.`,
+		on: 'on',
+		off: 'off',
+		save: 'Save',
+		waiting: (names: string[]) =>
+			`${new Intl.ListFormat('en-GB').format(names.map((name) => `“${name}”`))} ${names.length === 1 ? 'counts' : 'count'} after a restart.`,
+		waitingPlaying: (count: number) =>
+			`${people(count)} ${count === 1 ? 'is' : 'are'} playing and would get a warning first.`,
+		restart: 'Restart now',
+		changes: 'Who changed what',
+		changed: (by: string, name: string, before: string, after: string) =>
+			`${by} changed “${name}” from ${before} to ${after}`,
+		turned: (by: string, name: string, on: boolean) =>
+			`${by} turned ${on ? 'on' : 'off'} “${name}”`,
+		back: (value: string) => `Back to ${value}`,
+		nothingWritten: 'nothing',
+		showAll: 'Show all',
+		minutes: (count: string) => (count === '0' ? 'Never' : `${count} min`),
+		memoryText: (most: string) => `This computer can give it up to ${most}.`,
+		/** By the names of the settings in the backend. The words are only for finding them. */
+		all: {
+			DIFFICULTY: {
+				name: 'Difficulty',
+				text: 'Hard means more damage and hungrier nights.',
+				choices: { peaceful: 'Peaceful', easy: 'Easy', normal: 'Normal', hard: 'Hard' },
+				words: 'monsters damage'
+			},
+			KEEP_INVENTORY: {
+				name: 'Keep your things when you die',
+				text: '',
+				words: 'inventory items death'
+			},
+			PVP: { name: 'Players can hurt each other', text: '', words: 'pvp fight kill' },
+			SLEEPING: {
+				name: 'Skip the night',
+				text: 'How many people have to sleep.',
+				choices: { 1: 'One', 50: 'Half', 100: 'Everyone' },
+				words: 'bed sleep percentage'
+			},
+			MONSTERS: {
+				name: 'Monsters appear',
+				text: 'Without them, the nights are quiet.',
+				words: 'mobs zombies spawn'
+			},
+			GRIEFING: {
+				name: 'Creatures can break blocks',
+				text: 'Such as a creeper next to your house. Without this, villagers do not farm either.',
+				words: 'mob griefing creeper explosion enderman'
+			},
+			FIRE: { name: 'Fire spreads', text: '', words: 'burn' },
+			PHANTOMS: {
+				name: 'Phantoms come at night',
+				text: 'They attack people who have not slept for three nights.',
+				words: 'insomnia sleep'
+			},
+			DAYLIGHT: {
+				name: 'Day and night pass',
+				text: 'Without this, it stays the time of day it is now.',
+				words: 'time daylight sun'
+			},
+			WEATHER: { name: 'The weather changes', text: '', words: 'rain snow thunder' },
+			GAME_MODE: {
+				name: 'New people start in',
+				text: 'Only counts for someone who joins for the first time.',
+				choices: { survival: 'Survival', creative: 'Creative', adventure: 'Adventure' },
+				words: 'game mode'
+			},
+			FLYING: {
+				name: 'Flying is allowed',
+				text: 'Minecraft throws out people who float in the air. Turn this on if that happens by mistake, for example with mods.',
+				words: 'fly flight kick'
+			},
+			COMMAND_BLOCKS: {
+				name: 'Command blocks work',
+				text: 'Adventure maps often need them.',
+				words: 'map'
+			},
+			ALLOWLIST: {
+				name: 'Only people you add can join',
+				text: 'Without this, everyone who knows the address gets in.',
+				words: 'whitelist allowlist public open'
+			},
+			MAX_PLAYERS: {
+				name: 'How many people can play at once',
+				text: '',
+				words: 'max players slots'
+			},
+			IDLE_KICK: {
+				name: 'Throw out people who do nothing',
+				text: 'So that they do not take up a place.',
+				words: 'afk idle timeout kick'
+			},
+			SPAWN_PROTECTION: {
+				name: 'Protect the place where everyone starts',
+				text: 'Only operators can build there, as soon as there is one.',
+				words: 'spawn protection build'
+			},
+			VIEW_DISTANCE: {
+				name: 'How far people can see',
+				text: 'Far looks better and needs a stronger computer.',
+				choices: { 6: 'Near', 10: 'Normal', 16: 'Far' },
+				words: 'view render distance chunks'
+			},
+			SIMULATION_DISTANCE: {
+				name: 'How far away things keep going',
+				text: 'Plants, animals and machines further away stand still until someone comes closer.',
+				choices: { 5: 'Near', 10: 'Normal', 15: 'Far' },
+				words: 'simulation distance farm redstone chunks'
+			},
+			MEMORY: { name: 'Memory', text: '', words: 'ram gigabytes lag' },
+			NAME: { name: 'Name', text: 'Your friends see it on the join page.', words: 'rename title' },
+			MESSAGE: {
+				name: 'Message in the list of servers',
+				text: 'What people read in Minecraft before they join.',
+				words: 'motd description'
+			}
 		}
 	},
 
@@ -252,6 +505,8 @@ export const en = {
 		add: 'Add the server',
 		addText: 'In Minecraft, open Multiplayer and add this address.',
 		getAdded: 'Get added',
+		open: 'Come in',
+		openText: 'Everyone who has the address can join.',
 		getAddedText: (owner: string) =>
 			`Only people on the list can join. Send ${owner} your Minecraft name.`
 	},
@@ -280,6 +535,7 @@ export const en = {
 		names: {
 			BACK_UP: 'Back up',
 			GO_BACK: 'Go back',
+			DELETE_WORLD: 'Delete a world',
 			CLEAN_UP: 'Clean up old backups',
 			CHECK: 'Check that backups are intact'
 		},
@@ -315,6 +571,8 @@ export const en = {
 				`Backed up ${server}, ${size}, of which ${fresh} were new`,
 			backUpSame: (server: string) => `Backed up ${server}, nothing had changed`,
 			goBack: (server: string, by: string) => `${by} took ${server} back to an earlier backup`,
+			deleteWorld: (server: string, by: string) =>
+				`${by} deleted a world of ${server}, after a backup`,
 			cleanUp: (count: number, size: string) =>
 				count ? `Cleaned up ${backups(count)} and freed ${size}` : `Cleaned up and freed ${size}`,
 			nothingToCleanUp: 'Looked for old backups, nothing to clean up',

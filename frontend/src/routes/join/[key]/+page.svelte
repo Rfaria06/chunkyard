@@ -26,8 +26,8 @@
 </svelte:head>
 
 <div class="page">
-	<header style:--glow={worlds[data.world].glow}>
-		<World world={data.world} width={216} />
+	<header style:--glow={worlds[data.picture].glow}>
+		<World picture={data.picture} width={216} />
 		<h1>{title}</h1>
 		<div class="status">
 			<span class="badge">
@@ -49,8 +49,8 @@
 				<div class="address"><b>{data.address}</b><Copy main text={data.address} /></div>
 			</li>
 			<li>
-				<h2>{t.join.getAdded}</h2>
-				<p>{t.join.getAddedText(data.owner)}</p>
+				<h2>{data.open ? t.join.open : t.join.getAdded}</h2>
+				<p>{data.open ? t.join.openText : t.join.getAddedText(data.owner)}</p>
 			</li>
 		</ol>
 	</main>

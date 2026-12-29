@@ -38,7 +38,7 @@ class DatabaseServers implements Servers {
         ServerEntity entity = new ServerEntity();
         entity.id = server.id().value();
         entity.name = server.name();
-        entity.world = server.world();
+        entity.picture = server.picture();
         entity.version = server.version();
         entity.java = server.java();
         entity.memory = server.memory();
@@ -64,6 +64,24 @@ class DatabaseServers implements Servers {
     public void setPort(ServerId id, int port) {
         entityManager.createStatement("update ServerEntity set port = :port where id = :id")
                 .setParameter("port", port)
+                .setParameter("id", id.value())
+                .execute();
+    }
+
+    @Override
+    @Transactional
+    public void setName(ServerId id, String name) {
+        entityManager.createStatement("update ServerEntity set name = :name where id = :id")
+                .setParameter("name", name)
+                .setParameter("id", id.value())
+                .execute();
+    }
+
+    @Override
+    @Transactional
+    public void setMemory(ServerId id, int memory) {
+        entityManager.createStatement("update ServerEntity set memory = :memory where id = :id")
+                .setParameter("memory", memory)
                 .setParameter("id", id.value())
                 .execute();
     }

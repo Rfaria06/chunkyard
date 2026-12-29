@@ -14,7 +14,9 @@ import org.jboss.logging.Logger;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobRunner;
+import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.setting.GameRules;
 import io.quarkus.runtime.StartupEvent;
 
 /** Everything that goes on without a request, from the start of Chunkyard to its end. */
@@ -22,7 +24,7 @@ import io.quarkus.runtime.StartupEvent;
 class Background {
 
     private static final Logger LOG = Logger.getLogger(Background.class);
-    private static final Duration BETWEEN_LOOKS_AT_THE_TIMETABLE = Duration.ofMinutes(1);
+    private static final Duration BETWEEN_LOOKS = Duration.ofMinutes(1);
     /** Long enough to tell a server that it can save its world again. */
     private static final Duration LAST_WORDS = Duration.ofSeconds(8);
 
@@ -32,12 +34,20 @@ class Background {
         return threads;
     }
 
-    void start(@Observes StartupEvent started, ServerFleet fleet, JobRunner runner, Timetable timetable) {
+    void start(@Observes StartupEvent started, ServerFleet fleet, PlayerBook players, GameRules rules, JobRunner runner,
+            Timetable timetable) {
+        fleet.listen(players);
+        fleet.listen(rules);
         fleet.resume(runner.unfinished(JobKind.GO_BACK));
         runner.resume();
+        goOn(() -> timetable.run(BETWEEN_LOOKS));
+        goOn(() -> players.run(BETWEEN_LOOKS));
+    }
+
+    private void goOn(Work work) {
         threads.execute(() -> {
             try {
-                timetable.run(BETWEEN_LOOKS_AT_THE_TIMETABLE);
+                work.run();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -51,5 +61,10 @@ class Background {
         if (!threads.awaitTermination(LAST_WORDS.toMillis(), TimeUnit.MILLISECONDS)) {
             LOG.warn("Not everything in the background has ended in time");
         }
+    }
+
+    @FunctionalInterface
+    private interface Work {
+        void run() throws InterruptedException;
     }
 }

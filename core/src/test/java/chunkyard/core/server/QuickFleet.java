@@ -17,6 +17,6 @@ public final class QuickFleet {
 
     public static ServerFleet of(Servers servers, ServerRuntime runtime, ServerFolders folders,
             MinecraftReleases releases, Executor threads, InstantSource clock) {
-        return new ServerFleet(servers, runtime, folders, releases, threads, clock, Duration.ofMillis(5));
+        return new ServerFleet(servers, runtime, folders, new ServerProperties(folders), releases, threads, clock, Duration.ofMillis(5));
     }
 }

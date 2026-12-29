@@ -86,7 +86,7 @@
 						aria-label={server.name}
 						aria-current={here.startsWith(pageOf(server)) ? 'page' : undefined}
 					>
-						<span class="dot"><Dot color={worlds[server.world].dot} size={8} /></span>
+						<span class="dot"><Dot color={worlds[server.picture].dot} size={8} /></span>
 						<span class="word">{server.name}</span>
 						<span class="mono word count">
 							{server.status.state === 'ONLINE' ? server.status.players.length : t.servers.off}

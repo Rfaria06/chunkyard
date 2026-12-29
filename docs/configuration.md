@@ -65,6 +65,11 @@ The worlds are in the volume `data`, in `servers/<id>`, and their backups in `ba
 
 A server that crashes is started again right away. After the third crash within an hour Chunkyard leaves it off and says so.
 
+You can edit the files of a server by hand. Stop it first, because a running server overwrites them. Settings that you
+changed in Chunkyard while it was running are in `chunkyard.properties` until the next start.
+
+Chunkyard asks Mojang for the names and skins of the players you add. That is the only place it sends them to.
+
 Servers go on without Chunkyard, also after `docker compose down`. Stop them in Chunkyard first if you want to take
 everything down. After a restart of the computer, Chunkyard starts the servers again that were running before.
 
@@ -77,8 +82,9 @@ While people play, every server is backed up every 2 hours. It stays online for 
 later than usual. Chunkyard keeps the last 12 backups, then one a day for 7 days and one a week for 4 weeks. Backups
 with a name are kept until you delete them. Files that did not change are stored once, however many backups they are in.
 
-A backup holds the whole folder of the server except its logs. Going back leaves the lists of who may join, who is an
-operator and who is banned as they are.
+A backup holds the whole folder of the server with all its worlds, except its logs. Going back changes the world that was
+in use at that moment and the settings. Other worlds stay as they are, and so do the lists of who may join, who is an
+operator and who is banned.
 
 **On another disk.** Backups are in `backups` inside the data folder, so mount a folder of the other disk or the NAS at
 `/data/backups` in `compose.yaml`. It then belongs to the user 10001. Chunkyard always leaves 1 GB of that disk free.

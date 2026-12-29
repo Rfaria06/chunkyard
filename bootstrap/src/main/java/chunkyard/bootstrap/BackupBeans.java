@@ -21,6 +21,7 @@ import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.port.ServerFolders;
+import chunkyard.core.world.WorldShelf;
 import io.smallrye.common.annotation.Identifier;
 
 /** Builds everything that has to do with backups and with what Chunkyard does on its own. */
@@ -45,9 +46,9 @@ class BackupBeans {
 
     @Produces
     @Singleton
-    JobRunner runner(Jobs jobs, ServerFleet fleet, BackupVault vault, Background background) {
+    JobRunner runner(Jobs jobs, ServerFleet fleet, BackupVault vault, WorldShelf shelf, Background background) {
         JobRunner runner = new JobRunner(jobs, background.threads(), clock);
-        new BackupWork(fleet, vault, clock, zone).teach(runner);
+        new BackupWork(fleet, vault, shelf, clock, zone).teach(runner);
         return runner;
     }
 

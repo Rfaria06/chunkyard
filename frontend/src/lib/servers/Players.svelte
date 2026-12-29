@@ -1,12 +1,12 @@
 <script lang="ts">
-	import Face from '#lib/ui/Face.svelte';
+	import PlayerFace from '#lib/ui/PlayerFace.svelte';
 
 	let { names, size }: { names: string[]; size: number } = $props();
 </script>
 
 <ul>
 	{#each names as name (name)}
-		<li title={name}><Face id={name} {size} /><span>{name}</span></li>
+		<li title={name}><PlayerFace {name} {size} /><span>{name}</span></li>
 	{/each}
 </ul>
 

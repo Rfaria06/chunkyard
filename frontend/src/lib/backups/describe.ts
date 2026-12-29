@@ -8,6 +8,8 @@ export function describe(backup: Backup) {
 	switch (backup.reason) {
 		case 'BEFORE_GOING_BACK':
 			return t.world.beforeGoingBack(moment(backup.wentTo ?? backup.at));
+		case 'BEFORE_DELETING_WORLD':
+			return t.world.beforeDeletingWorld;
 		case 'ASKED':
 			return t.world.asked(backup.madeBy ?? t.app);
 		case 'PLAYED':

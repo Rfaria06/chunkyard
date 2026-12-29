@@ -14,7 +14,7 @@ import chunkyard.core.server.ServerId;
 @Schema(name = "Job", requiredProperties = {"id", "kind", "startedAt", "percent"})
 record JobView(UUID id, JobKind kind,
         @Schema(description = "Empty if it is for all servers") UUID server,
-        @Schema(description = "The backup to go back to") UUID target,
+        @Schema(description = "The backup to go back to, or the world to delete") UUID target,
         @Schema(description = "Empty if Chunkyard did it on its own") String startedBy,
         Instant startedAt, int percent,
         @Schema(description = "Empty while it runs") End end) {

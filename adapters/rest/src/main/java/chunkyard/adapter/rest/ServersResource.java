@@ -115,7 +115,8 @@ class ServersResource {
             @Schema(description = "In megabytes, like the other two") int suggestedMemory, int minMemory, int maxMemory) {
 
         private static Options of(NewServerOptions options) {
-            return new Options(options.versions(), options.suggestedMemory(), options.minMemory(), options.maxMemory());
+            return new Options(options.versions(), options.memory().usual(), options.memory().min(),
+                    options.memory().max());
         }
     }
 
