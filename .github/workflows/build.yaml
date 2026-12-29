@@ -58,6 +58,18 @@ jobs:
         run: |
           docker buildx build --platform "$PLATFORMS" --output type=cacheonly \
             --file Dockerfile build/bootstrap/quarkus-app
+          docker buildx build --load --tag chunkyard:dev --file Dockerfile build/bootstrap/quarkus-app
+
+      # An image that does not start is never published. The sign-in provider only has to exist once someone signs in.
+      - name: Start the image
+        env:
+          CHUNKYARD_OIDC_ISSUER: https://auth.example.com
+        run: |
+          mkdir secrets
+          echo unused > secrets/oidc-client-secret
+          docker compose up --detach --wait --wait-timeout 90 || { docker compose logs; exit 1; }
+          curl --fail --silent --show-error http://localhost:8080/sign-in | grep '<title>Chunkyard</title>'
+          docker compose down --volumes
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.event_name == 'push'
