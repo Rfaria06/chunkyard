@@ -1,11 +1,10 @@
-# Tests every change and builds the Docker image. Changes on main and version tags are also published to the
-# GitHub container registry.
+# Tests every change, and builds the Docker image and the jar. Every change on main is published as the image "edge".
+# release-please collects what is new in a pull request, and merging that one publishes a release.
 name: Build
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 concurrency:
@@ -14,17 +13,60 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  # Makes the release a draft at first. The last job publishes it, once the image and the jar are there.
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.sha }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  commit-messages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: committed
+          cache_key_prefix: commit-messages
+
+      - name: Check the new commit messages
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: committed "$BEFORE..$AFTER"
+
   build:
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     env:
       PLATFORMS: linux/amd64,linux/arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # By now main can be further than the release.
+          ref: ${{ needs.release.outputs.commit }}
           persist-credentials: false
 
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
@@ -38,15 +80,22 @@ jobs:
           restore-keys: packages-
 
       - name: Name this version
+        env:
+          RELEASE: ${{ needs.release.outputs.version }}
         run: |
-          case "$GITHUB_REF" in
-            refs/tags/v*) version="${GITHUB_REF_NAME#v}" channel=latest ;;
-            *) version="edge-${GITHUB_SHA::8}" channel=edge ;;
-          esac
+          commit=$(git rev-parse HEAD)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ -n "$RELEASE" ]; then
+            version="$RELEASE"
+            tags="--tag $image:$version --tag $image:${version%.*} --tag $image:latest"
+          else
+            version="edge-${commit::8}"
+            tags="--tag $image:$version --tag $image:edge"
+          fi
           {
             echo "CHUNKYARD_VERSION=$version"
-            echo "CHANNEL=$channel"
-            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "CHUNKYARD_SOURCE=https://github.com/$GITHUB_REPOSITORY/tree/$commit"
+            echo "IMAGE_TAGS=$tags"
           } >> "$GITHUB_ENV"
 
       - name: Build and test
@@ -60,9 +109,10 @@ jobs:
             --file Dockerfile build/bootstrap/quarkus-app
           docker buildx build --load --tag chunkyard:dev --file Dockerfile build/bootstrap/quarkus-app
 
-      # An image that does not start is never published. The sign-in provider only has to exist once someone signs in.
+      # What does not start is never published. The sign-in provider only has to exist once someone signs in.
       - name: Start the image
         env:
+          CHUNKYARD_IMAGE: chunkyard:dev
           CHUNKYARD_OIDC_ISSUER: https://auth.example.com
         run: |
           mkdir secrets
@@ -70,6 +120,33 @@ jobs:
           docker compose up --detach --wait --wait-timeout 90 || { docker compose logs; exit 1; }
           curl --fail --silent --show-error http://localhost:8080/sign-in | grep '<title>Chunkyard</title>'
           docker compose down --volumes
+
+      # In a folder of its own, because it would replace what the image is made of.
+      - name: Build the jar
+        run: |
+          CHUNKYARD_BUILD_DIR="$PWD/build/jar" gradle :bootstrap:quarkusBuild \
+            -Dquarkus.package.jar.type=uber-jar \
+            -Dquarkus.package.jar.add-runner-suffix=false \
+            -Dquarkus.package.output-name="chunkyard-$CHUNKYARD_VERSION"
+          echo "JAR=build/jar/bootstrap/chunkyard-$CHUNKYARD_VERSION.jar" >> "$GITHUB_ENV"
+
+      - name: Start the jar
+        env:
+          CHUNKYARD_DATA_DIR: ${{ runner.temp }}/data
+          CHUNKYARD_DATABASE_URL: jdbc:postgresql://localhost:5432/chunkyard
+          CHUNKYARD_OIDC_ISSUER: https://auth.example.com
+          CHUNKYARD_OIDC_CLIENT_ID: chunkyard
+          CHUNKYARD_OIDC_CLIENT_SECRET: unused-but-it-has-to-be-long-enough
+        run: |
+          docker run --detach --name database --publish 5432:5432 \
+            --env POSTGRES_USER=chunkyard --env POSTGRES_PASSWORD=chunkyard postgres:18-alpine
+          timeout 60 sh -c 'until docker exec database pg_isready -U chunkyard -h 127.0.0.1; do sleep 1; done'
+          java -jar "$JAR" > jar.log 2>&1 &
+          chunkyard=$!
+          curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/licenses.txt | grep "^Chunkyard $CHUNKYARD_VERSION$" || { cat jar.log; exit 1; }
+          kill $chunkyard
+          docker rm --force --volumes database
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: github.event_name == 'push'
@@ -83,5 +160,34 @@ jobs:
         run: |
           docker buildx build --platform "$PLATFORMS" --push \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --tag "$IMAGE:$CHUNKYARD_VERSION" --tag "$IMAGE:$CHANNEL" \
-            --file Dockerfile build/bootstrap/quarkus-app
+            --label "org.opencontainers.image.version=$CHUNKYARD_VERSION" \
+            $IMAGE_TAGS --file Dockerfile build/bootstrap/quarkus-app
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.release.outputs.tag
+        with:
+          name: jar
+          path: ${{ env.JAR }}
+          if-no-files-found: error
+
+  # Apart from the build, so that no library and no test runs with the right to change the repository.
+  publish-release:
+    needs: [release, build]
+    if: ${{ !failure() && !cancelled() && needs.release.outputs.tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" chunkyard-*.jar --clobber
+          gh release edit "$TAG" --draft=false --latest

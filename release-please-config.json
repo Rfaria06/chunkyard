@@ -1,0 +1,20 @@
+{
+	"$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+	"bootstrap-sha": "a01059dc9baecb44b5d2c8a777289d7e679f7054",
+	"release-type": "simple",
+	"include-component-in-tag": false,
+	"initial-version": "0.1.0",
+	"bump-minor-pre-major": true,
+	"draft": true,
+	"force-tag-creation": true,
+	"pull-request-header": "Merging this publishes the release. Edit the notes below right before, because the next change on main writes them anew.",
+	"changelog-sections": [
+		{ "type": "feat", "section": "New" },
+		{ "type": "fix", "section": "Fixed" },
+		{ "type": "perf", "section": "Faster" },
+		{ "type": "revert", "section": "Taken back" }
+	],
+	"packages": {
+		".": {}
+	}
+}

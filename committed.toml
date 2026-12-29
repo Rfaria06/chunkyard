@@ -1,0 +1,8 @@
+# The type of a commit decides the next version, see docs/development.md.
+style = "conventional"
+allowed_types = ["feat", "fix", "perf", "docs", "refactor", "test", "build", "ci", "chore", "revert"]
+subject_length = 72
+subject_capitalized = false
+imperative_subject = false
+line_length = 0
+merge_commit = false

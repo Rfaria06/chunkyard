@@ -1,0 +1,14 @@
+# `mise install` sets these up. They only hold what takes a moment, GitHub runs the tests.
+pre-commit:
+  jobs:
+    - name: format of the web app
+      root: frontend/
+      glob: "*.{css,html,json,svelte,ts}"
+      run: bun run prettier --check {staged_files}
+      fail_text: 'Run "mise run format" and add the changes.'
+
+commit-msg:
+  jobs:
+    - name: commit message
+      run: committed --commit-file {1}
+      fail_text: 'Write it as docs/development.md explains, such as "feat: create Paper servers".'

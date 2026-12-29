@@ -1,6 +1,6 @@
 # Development
 
-mise installs Java, Gradle and bun in the right versions. Docker has to be running.
+`mise install` installs Java, Gradle, bun and the checks for commits in the right versions. Docker has to be running.
 
 | Command | What it does |
 | --- | --- |
@@ -8,7 +8,7 @@ mise installs Java, Gradle and bun in the right versions. Docker has to be runni
 | `mise run check` | Builds everything and runs all tests, as the build on GitHub does |
 | `mise run format` | Formats the web app |
 | `mise run api` | Updates `openapi.yaml` after a change to the REST API. The web app's client is generated from it |
-| `mise run image` | Builds the Docker image `chunkyard:dev`, which `docker compose up` then uses |
+| `mise run image` | Builds the Docker image `chunkyard:dev`. Start it with `CHUNKYARD_IMAGE=chunkyard:dev docker compose up` |
 
 Development and tests start their own Postgres and Keycloak in Docker. Two people can sign in there, each with
 their name as the password: `alex` is an admin, `robin` is not.
@@ -76,14 +76,57 @@ Database changes are Flyway scripts in the adapter that owns the table. Their nu
 Texts live in `frontend/src/lib/i18n`, one file per language, and the sentences for failed requests in
 `errors.properties` in `adapters/rest`.
 
+## Commits
+
+Every commit starts with its type, as in [Conventional Commits](https://www.conventionalcommits.org). The type decides the
+next version, and the text of the first three becomes a line in the notes of the release. So write those for the person
+who runs Chunkyard.
+
+| Type | For | Raises |
+| --- | --- | --- |
+| `feat` | Something new | 1.4.2 to 1.5.0 |
+| `fix` | Something that works again | 1.4.2 to 1.4.3 |
+| `perf` | Something that got faster | 1.4.2 to 1.4.3 |
+| `docs`, `refactor`, `test`, `build`, `ci`, `chore` | Everything that nobody notices who runs Chunkyard | Nothing |
+
+Put a `!` behind the type, as in `feat!: need Postgres 19`, if an update needs work by hand or breaks scripts that use the
+REST API. That raises 1.4.2 to 2.0.0, and 0.4.2 to 0.5.0. Say in a last paragraph that starts with `BREAKING CHANGE: ` what
+has to be done.
+
+`mise install` sets up [lefthook](https://lefthook.dev), which checks the message and the format of the web app at every
+commit. GitHub checks the messages again.
+
+## Licences of libraries
+
+A library may only have a licence from `licenses/allowed.json`, or else the build fails. All of these can be combined with
+the AGPL. Before you add one to the list, check that this is true for it as well.
+
+`bootstrap` writes `licenses.txt`, with the licence and the notices of everything Chunkyard is built on. It is part of the
+image and the jar, and the app links to it. If a library forgot to put its licence into its jar, the build asks for the
+text. Put it into `licenses/texts`.
+
 ## The build on GitHub
 
 `.github/workflows/build.yaml` tests every pull request and every change on `main`, and builds the image for amd64 and
-arm64. It needs no secrets.
+arm64 and the jar. It needs no secrets, but in the settings of the repository, GitHub Actions has to be allowed to create
+pull requests.
 
-Changes on `main` are published to `ghcr.io/rfaria06/chunkyard` as `edge`, and a tag such as `v1.0.0` as `1.0.0` and
-`latest`. The image is private as long as its package on GitHub is, so a computer that runs it has to sign in first
-with `docker login ghcr.io` and a token that may read packages.
+Changes on `main` are published to `ghcr.io/rfaria06/chunkyard` as `edge`. The image is private as long as its package on
+GitHub is, so a computer that runs it has to sign in first with `docker login ghcr.io` and a token that may read packages.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) keeps a pull request open that holds the next version and
+its notes. Merge it to publish the release:
+
+1. GitHub tests the release once more and builds it.
+2. The image gets the tags `1.4.2`, `1.4` and `latest`.
+3. The release appears on GitHub with its notes and the jar.
+
+You can change the notes right before, in the text of the pull request. `CHANGELOG.md` is changed on its branch.
+
+If a step fails, the release stays a draft that only you can see. Open the failed run and choose "Re-run failed jobs". A
+new run would not know about the release any more.
 
 ## On an exFAT disk
 
