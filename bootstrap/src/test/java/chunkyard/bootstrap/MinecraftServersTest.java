@@ -558,8 +558,12 @@ class MinecraftServersTest {
     }
 
     private static void waitForState(Page page, String state) {
-        assertThat(page.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions().setHasText(state)))
-                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        try {
+            assertThat(page.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions().setHasText(state)))
+                    .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        } catch (AssertionError e) {
+            throw new AssertionError("Instead of \"" + state + "\", the page says:\n" + page.locator("body").innerText(), e);
+        }
     }
 
     /** Only the one that can be seen, as there are others in the dialogs. */
