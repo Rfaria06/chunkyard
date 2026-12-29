@@ -88,6 +88,8 @@
 		busy = true;
 		try {
 			list = await request();
+			// The page may be loading what was there before, and that must not have the last word.
+			invalidate('app:players');
 			return true;
 		} catch (failure) {
 			problem = (failure as Error).message;
