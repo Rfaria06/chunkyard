@@ -31,6 +31,12 @@ rules:
 - Every public method of a use case takes the `Actor` who is asking, so the permission check sits in the core and
   is the same for every interface.
 
+- The core reaches Docker, a database, the network or a disk only through its outbound ports, not even with the
+  JDK's own classes, and no name in it mentions Docker, containers, Kubernetes or Postgres.
+
+Starting and running the Minecraft servers goes behind such a port, with Docker as the default adapter. Another way to
+run them, such as Kubernetes, is then one more adapter that `bootstrap` can pick.
+
 To add a use case, write a class with `@UseCase` in the core and build it in `CoreBeans`. To add an interface such
 as MCP, add a module under `adapters`, add it to `settings.gradle.kts` and `bootstrap`, and list it as inbound in
 `ArchitectureTest`. The signed-in `Actor` is an attribute of Quarkus' `SecurityIdentity`, named after its class.

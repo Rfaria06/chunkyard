@@ -1,10 +1,22 @@
 package chunkyard.bootstrap;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMembers;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLConnection;
+import java.net.UnixDomainSocketAddress;
 
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -22,11 +34,33 @@ import chunkyard.core.account.Actor;
 class ArchitectureTest {
 
     private static final String[] INBOUND_ADAPTERS = {"chunkyard.adapter.login..", "chunkyard.adapter.rest.."};
+    private static final String TECHNOLOGY = "(?i).*(docker|container|kubernetes|postgres).*";
 
     @ArchTest
     static final ArchRule theCoreDependsOnlyOnTheJdkAndItself = classes()
             .that().resideInAPackage("chunkyard.core..")
             .should().onlyDependOnClassesThat().resideInAnyPackage("chunkyard.core..", "java..");
+
+    /** The JDK alone is enough to reach Docker, a database or a disk, so these parts of it are off limits too. */
+    @ArchTest
+    static final ArchRule theCoreReachesTheOutsideOnlyThroughItsPorts = noClasses()
+            .that().resideInAPackage("chunkyard.core..")
+            .should().dependOnClassesThat(
+                    resideInAnyPackage("java.net.http..", "java.nio.channels..", "java.nio.file..", "java.sql..", "javax..")
+                            .or(belongToAnyOf(Process.class, ProcessBuilder.class, Runtime.class, URLConnection.class,
+                                    Socket.class, ServerSocket.class, UnixDomainSocketAddress.class, File.class,
+                                    FileInputStream.class, FileOutputStream.class, RandomAccessFile.class)));
+
+    /** A port that speaks of containers only fits Docker. Other ways to run a server have to fit behind it as well. */
+    @ArchTest
+    static final ArchRule theCoreNamesNoTechnology = noClasses()
+            .that().resideInAPackage("chunkyard.core..")
+            .should().haveNameMatching(TECHNOLOGY);
+
+    @ArchTest
+    static final ArchRule nothingInsideTheCoreNamesATechnology = noMembers()
+            .that().areDeclaredInClassesThat().resideInAPackage("chunkyard.core..")
+            .should().haveNameMatching(TECHNOLOGY);
 
     @ArchTest
     static final ArchRule adaptersNeverDependOnEachOther = slices()
