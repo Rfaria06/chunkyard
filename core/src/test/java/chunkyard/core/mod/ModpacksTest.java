@@ -233,6 +233,35 @@ class ModpacksTest {
     }
 
     @Test
+    void whatTheMakersLeftOutComesBackIfTheServerAsksForIt() {
+        catalog.offers("textures", 1, Friends.ONLY_THEY_USE_IT, List.of(), List.of());
+        catalog.offers("speed", 1, Friends.ONLY_THEY_USE_IT, List.of(), List.of());
+        catalog.offers("shaders", 1, Friends.ONLY_THEY_USE_IT, List.of(), List.of());
+        modpacks.offers(1, "1.17.1", List.of(mod("blocks", 1), mod("swords", 1), item("mods/shaders-1.jar", "shaders 1", false),
+                item("mods/textures-1.jar", "textures 1", false), item("mods/speed-1.jar", "speed 1", false)), Map.of());
+        ServerId server = create();
+        await(() -> ground.state(server) == ServerState.STARTING);
+        assertThat(now(server).leftOut()).containsExactly("The shaders", "The textures", "The speed");
+
+        fail(server, "\tMod ID: 'textures', Requested by: 'blocks', Expected range: '[1,)', Actual version: '[MISSING]'",
+                "\tMod ID: 'speed', Requested by: 'swords', Expected range: '[1,)', Actual version: '[MISSING]'");
+        await(() -> ground.state(server) == ServerState.STARTING);
+        assertThat(file(server, "mods/textures-1.jar")).isEqualTo("textures 1");
+        assertThat(file(server, "mods/speed-1.jar")).isEqualTo("speed 1");
+        fail(server, "\tSpeed (speed) has failed to load correctly",
+                "java.lang.NoClassDefFoundError: net/minecraft/client/Minecraft");
+        await(() -> ground.state(server) == ServerState.STARTING);
+        fail(server, "\tMod ID: 'speed', Requested by: 'swords', Expected range: '[1,)', Actual version: '[MISSING]'");
+        await(() -> ground.state(server) == ServerState.STARTING);
+        ground.getOnline(server);
+
+        assertThat(ground.folders.files(server)).extracting(file -> file.path()).filteredOn(path -> path.startsWith("mods/"))
+                .containsExactlyInAnyOrder("mods/blocks-1.jar", "mods/textures-1.jar", "mods/speed-1.jar.disabled",
+                        "mods/swords-1.jar.disabled");
+        assertThat(now(server).leftOut()).containsExactly("The shaders", "The speed", "My swords");
+    }
+
+    @Test
     void whatNobodyCanHelpWithIsForAPerson() {
         modpacks.offers(1, "1.17.1", List.of(mod("machines", 1)), Map.of());
         ServerId server = create();

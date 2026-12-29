@@ -4,9 +4,11 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -64,7 +66,7 @@ final class ModpackRepair {
         Set<Mod> back = new LinkedHashSet<>();
         onlyForPlayers.stream().filter(packed::containsKey).map(packed::get).forEach(off::add);
         for (Missing one : missing) {
-            Optional<Mod> leftOut = leftOut(server, one.what());
+            Optional<Mod> leftOut = leftOut(server, one.what(), Optional.ofNullable(packed.get(one.by())));
             leftOut.ifPresent(back::add);
             if (leftOut.isEmpty() && packed.containsKey(one.by())) {
                 off.add(packed.get(one.by()));
@@ -77,13 +79,20 @@ final class ModpackRepair {
         return shelf.label(server, path).map(Label::id).filter(id -> !id.isEmpty());
     }
 
-    /** Has to look into the files, because only they say what the server calls a mod. */
-    private Optional<Mod> leftOut(Server server, String id) {
-        for (Mod mod : shelf.modpack(server.id()).map(Modpack::leftOut).orElse(List.of())) {
-            // What the server had and could not load is no help.
-            if (!mod.on() || mod.release().isEmpty()) {
-                continue;
-            }
+    /**
+     * Has to look into the files, because only they say what the server calls a mod. It begins with the ones that it could
+     * well be, because each of them has to be downloaded for that.
+     *
+     * @param by who asked for it
+     */
+    private Optional<Mod> leftOut(Server server, String id, Optional<Mod> by) {
+        List<Mod> candidates = shelf.modpack(server.id()).map(Modpack::leftOut).orElse(List.of()).stream()
+                // What the server had and could not load is no help.
+                .filter(mod -> mod.on() && mod.release().isPresent())
+                .sorted(Comparator.comparing((Mod mod) -> by.filter(other -> other.needs(mod)).isEmpty())
+                        .thenComparing(mod -> !plain(mod.file()).contains(plain(id))))
+                .toList();
+        for (Mod mod : candidates) {
             try {
                 String path = shelf.fetch(server.id(), mod, () -> catalog.download(mod.release().get().jar()));
                 if (idOf(server, path).filter(id::equals).isPresent()) {
@@ -94,6 +103,11 @@ final class ModpackRepair {
             }
         }
         return Optional.empty();
+    }
+
+    /** Files have the same names as mods, but everybody writes them in their own way. */
+    private static String plain(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     void carryOut(Server server, Cure cure, IntConsumer progress) {

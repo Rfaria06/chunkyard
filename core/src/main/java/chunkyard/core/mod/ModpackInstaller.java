@@ -203,7 +203,10 @@ public final class ModpackInstaller {
     private List<Mod> sortMods(Server next, Map<String, NewFile> files, ModpackContent content, List<Mod> leftOut) {
         Map<String, NewFile> jars = files.entrySet().stream().filter(file -> MOD.matcher(file.getKey()).matches())
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (one, _) -> one, TreeMap::new));
-        Map<String, Release> known = recognise(next, jars.values().stream().map(NewFile::checksum).distinct().toList());
+        List<Item> forPlayers = content.items().stream()
+                .filter(item -> !item.forServers() && MOD.matcher(item.path()).matches()).toList();
+        Map<String, Release> known = recognise(next, Stream.concat(jars.values().stream().map(NewFile::checksum),
+                forPlayers.stream().map(Item::checksum)).distinct().toList());
         List<Mod> packed = new ArrayList<>();
         jars.forEach((path, jar) -> {
             Mod mod = describe(next, path, jar, Optional.ofNullable(known.get(jar.checksum())));
@@ -218,6 +221,9 @@ public final class ModpackInstaller {
                 packed.add(mod);
             });
         } while (needed.isPresent());
+        // The makers of the modpack should know, so these only come along if the server asks for them.
+        forPlayers.stream().filter(item -> known.containsKey(item.checksum()))
+                .forEach(item -> leftOut.add(Mod.of(known.get(item.checksum()), item.file(), false).packed(true)));
         packed.sort(Comparator.comparing(Mod::file));
         return packed;
     }
