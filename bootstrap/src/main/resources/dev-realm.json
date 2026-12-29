@@ -1,0 +1,62 @@
+{
+  "realm": "chunkyard",
+  "enabled": true,
+  "sslRequired": "none",
+  "groups": [{ "name": "chunkyard-admins" }],
+  "clients": [
+    {
+      "clientId": "chunkyard",
+      "secret": "only-for-development-and-tests-0000",
+      "enabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["*"],
+      "protocolMappers": [
+        {
+          "name": "groups in the user info",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "groups in the ID token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "id_token_groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "false",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alex",
+      "firstName": "Alex",
+      "lastName": "Admin",
+      "email": "alex@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "groups": ["chunkyard-admins"],
+      "credentials": [{ "type": "password", "value": "alex" }]
+    },
+    {
+      "username": "robin",
+      "firstName": "Robin",
+      "lastName": "Friend",
+      "email": "robin@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "robin" }]
+    }
+  ]
+}

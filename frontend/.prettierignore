@@ -1,0 +1,5 @@
+.svelte-kit/
+build/
+bun.lock
+src/lib/api/schema.d.ts
+._*

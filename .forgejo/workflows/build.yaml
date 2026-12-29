@@ -1,0 +1,61 @@
+# Tests every change and builds the Docker image. Changes on main and version tags are also published to the
+# container registry of this Forgejo. docs/development.md lists what the runner and the repository need for that.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: docker
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
+    env:
+      CI: "true"
+      REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v7
+
+      - uses: https://github.com/jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+
+      - uses: https://data.forgejo.org/actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.bun/install/cache
+          key: packages-${{ hashFiles('gradle/libs.versions.toml', 'frontend/bun.lock') }}
+          restore-keys: packages-
+
+      - name: Name this version
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}" channel=latest ;;
+            *) version="edge-${GITHUB_SHA::8}" channel=edge ;;
+          esac
+          echo "CHUNKYARD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+          echo "IMAGE=${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: gradle build
+
+      - name: Build the image
+        run: docker build --tag "$IMAGE:$CHUNKYARD_VERSION" --file Dockerfile build/bootstrap/quarkus-app
+
+      - name: Publish the image
+        if: github.event_name == 'push' && env.REGISTRY_TOKEN != ''
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USERNAME" --password-stdin
+          docker buildx create --use --name chunkyard
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            --tag "$IMAGE:$CHUNKYARD_VERSION" --tag "$IMAGE:$CHANNEL" \
+            --file Dockerfile build/bootstrap/quarkus-app
+          docker buildx rm chunkyard

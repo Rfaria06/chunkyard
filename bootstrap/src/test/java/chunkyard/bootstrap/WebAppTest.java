@@ -1,0 +1,195 @@
+package chunkyard.bootstrap;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.util.regex.Pattern;
+
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class WebAppTest {
+
+    @TestHTTPResource
+    URI app;
+
+    @ConfigProperty(name = "quarkus.oidc.auth-server-url")
+    URI signInProvider;
+
+    private Visitor visitor;
+
+    @BeforeEach
+    void openBrowser() {
+        visitor = new Visitor(app);
+    }
+
+    @AfterEach
+    void closeBrowser() {
+        visitor.close();
+    }
+
+    @Test
+    void signingInLeadsBackToThePageThatWasAskedFor() {
+        Page page = visitor.signIn("alex", "/friends");
+
+        assertThat(page).hasURL(Pattern.compile("/friends$"));
+        assertThat(heading(page, "Friends")).isVisible();
+    }
+
+    @Test
+    void aSignInThatTheProviderRefusesIsExplained() throws Exception {
+        HttpResponse<String> start = send(request("/login"));
+        String state = start.headers().firstValue("Location").orElseThrow().replaceAll(".*[?&]state=([^&]+).*", "$1");
+        String stateCookie = start.headers().firstValue("Set-Cookie").orElseThrow().replaceAll(";.*", "");
+
+        HttpResponse<String> refused = send(request("/login?error=access_denied&state=" + state)
+                .header("Cookie", stateCookie));
+        String explanation = refused.headers().firstValue("Location").orElseThrow();
+        assertThat(explanation).contains("/sign-in?error=");
+
+        visitor.page().navigate(explanation);
+        assertThat(visitor.page().getByRole(AriaRole.ALERT)).containsText("Signing in did not work.");
+    }
+
+    @Test
+    void anExpiredSessionIsRenewedWithoutAskingAgain() {
+        Page page = visitor.signIn("alex", "/");
+        page.context().clearCookies(new BrowserContext.ClearCookiesOptions().setName("q_session"));
+
+        page.navigate("/friends");
+
+        assertThat(heading(page, "Friends")).isVisible();
+        assertThat(page).hasURL(Pattern.compile("/friends$"));
+    }
+
+    @Test
+    void theBrowserNeverHoldsAToken() {
+        visitor.signIn("alex", "/");
+
+        assertThat(visitor.sessionCookie().value).matches("[A-Za-z0-9_-]{43}");
+        assertThat(visitor.sessionCookie().httpOnly).isTrue();
+    }
+
+    @Test
+    void signingOutEndsTheSessionForGood() throws Exception {
+        Page page = visitor.signIn("alex", "/");
+        String copiedCookie = "q_session=" + visitor.sessionCookie().value;
+        assertThat(send(request("/api/v1/me").header("Cookie", copiedCookie)).statusCode()).isEqualTo(200);
+
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Your account, alex")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign out")).click();
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Sign in")).waitFor();
+
+        assertThat(send(request("/api/v1/me").header("Cookie", copiedCookie)).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void anAdminSeesHowChunkyardWasSetUp() {
+        Page page = visitor.signIn("alex", "/");
+
+        link(page, "Chunkyard settings").click();
+
+        assertThat(page.getByText("Signed in through " + signInProvider.getHost() + ".")).isVisible();
+    }
+
+    @Test
+    void anyoneElseIsKeptOutOfTheSettings() {
+        Page page = visitor.signIn("robin", "/");
+        assertThat(link(page, "Friends")).isVisible();
+        assertThat(link(page, "Chunkyard settings")).hasCount(0);
+
+        page.navigate("/settings");
+
+        assertThat(page.getByText("Only an admin can do this.")).isVisible();
+    }
+
+    @Test
+    void theSidebarStaysMinimized() {
+        Page page = visitor.signIn("alex", "/");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Minimize the sidebar")).click();
+
+        page.reload();
+
+        assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Expand the sidebar"))).isVisible();
+    }
+
+    @Test
+    void theSearchOpensAPageFromTheKeyboard() {
+        Page page = visitor.signIn("alex", "/");
+
+        page.keyboard().press("ControlOrMeta+k");
+        page.keyboard().type("sched");
+        page.keyboard().press("Enter");
+
+        assertThat(heading(page, "Scheduled tasks")).isVisible();
+    }
+
+    @Test
+    void theApiAnswersFailuresWithACodeAndASentence() throws Exception {
+        HttpResponse<String> noSession = send(request("/api/v1/me"));
+        assertThat(noSession.statusCode()).isEqualTo(401);
+        assertThat(noSession.body()).isEqualTo("{\"code\":\"not_signed_in\",\"message\":\"Sign in to continue.\"}");
+
+        HttpResponse<String> staleSession = send(request("/api/v1/me").header("Cookie", "q_session=made-up"));
+        assertThat(staleSession.statusCode()).isEqualTo(401);
+        assertThat(staleSession.body()).contains("not_signed_in");
+
+        HttpResponse<String> unknown = send(request("/api/v1/nothing"));
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(unknown.body()).contains("not_found");
+    }
+
+    @Test
+    void anotherWebsiteCannotChangeAnything() throws Exception {
+        assertThat(send(request("/api/v1/session").DELETE().header("Sec-Fetch-Site", "cross-site")).body())
+                .contains("foreign_origin");
+        assertThat(send(request("/api/v1/session").DELETE().header("Origin", "https://evil.example.com")).body())
+                .contains("foreign_origin");
+        assertThat(send(request("/api/v1/session").DELETE()).statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void everyPageOfTheAppCanBeOpenedDirectly() throws Exception {
+        HttpResponse<String> page = send(request("/friends"));
+
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/html");
+        assertThat(page.headers().firstValue("Cache-Control")).contains("no-cache");
+        assertThat(page.headers().firstValue("X-Frame-Options")).contains("DENY");
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(app.resolve(path));
+    }
+
+    private static HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), BodyHandlers.ofString());
+        }
+    }
+
+    private static Locator heading(Page page, String name) {
+        return page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(name).setExact(true).setLevel(1));
+    }
+
+    private static Locator link(Page page, String name) {
+        return page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name));
+    }
+}

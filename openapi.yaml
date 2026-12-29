@@ -1,0 +1,91 @@
+---
+openapi: 3.1.0
+components:
+  schemas:
+    ApiError:
+      required:
+      - code
+      - message
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Installation:
+      required:
+      - version
+      - signInProvider
+      type: object
+      properties:
+        version:
+          type: string
+        signInProvider:
+          type: string
+    Me:
+      required:
+      - id
+      - name
+      - admin
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+        admin:
+          type: boolean
+    UUID:
+      type: string
+      format: uuid
+      pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+paths:
+  /api/v1/installation:
+    get:
+      summary: "How this Chunkyard was set up, for admins"
+      operationId: getInstallation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Installation"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/me:
+    get:
+      summary: Who is signed in
+      operationId: getMe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/session:
+    delete:
+      responses:
+        "204":
+          description: No Content
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      summary: Sign Out
+info:
+  title: Chunkyard
+  version: "1"

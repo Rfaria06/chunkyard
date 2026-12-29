@@ -1,0 +1,70 @@
+package chunkyard.bootstrap;
+
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+
+import chunkyard.core.UseCase;
+import chunkyard.core.account.Actor;
+
+/** The rules from the plan. A new adapter falls under them by its package, and only the inbound ones are listed. */
+@AnalyzeClasses(packages = "chunkyard")
+class ArchitectureTest {
+
+    private static final String[] INBOUND_ADAPTERS = {"chunkyard.adapter.login..", "chunkyard.adapter.rest.."};
+
+    @ArchTest
+    static final ArchRule theCoreDependsOnlyOnTheJdkAndItself = classes()
+            .that().resideInAPackage("chunkyard.core..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage("chunkyard.core..", "java..");
+
+    @ArchTest
+    static final ArchRule adaptersNeverDependOnEachOther = slices()
+            .matching("chunkyard.adapter.(*)..")
+            .should().notDependOnEachOther();
+
+    @ArchTest
+    static final ArchRule inboundAdaptersNeverUseAnOutboundPort = noClasses()
+            .that().resideInAnyPackage(INBOUND_ADAPTERS)
+            .should().dependOnClassesThat().resideInAPackage("chunkyard.core..port..");
+
+    @ArchTest
+    static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()
+            .that().resideOutsideOfPackages("chunkyard.bootstrap..", "chunkyard.adapter..")
+            .should().dependOnClassesThat().resideInAPackage("chunkyard.adapter..");
+
+    @ArchTest
+    static final ArchRule nothingDependsOnTheBootstrapModule = noClasses()
+            .that().resideOutsideOfPackage("chunkyard.bootstrap..")
+            .should().dependOnClassesThat(resideInAPackage("chunkyard.bootstrap.."));
+
+    /** Without this, a use case could forget its permission check, and REST and MCP would both let it through. */
+    @ArchTest
+    static final ArchRule everyUseCaseKnowsWhoIsAsking = methods()
+            .that().areDeclaredInClassesThat().areAnnotatedWith(UseCase.class)
+            .and().arePublic()
+            .should(takeAnActorFirstOrFindOneOut());
+
+    private static ArchCondition<JavaMethod> takeAnActorFirstOrFindOneOut() {
+        return new ArchCondition<>("take an Actor as the first parameter, or return one") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                boolean takesActor = !method.getRawParameterTypes().isEmpty()
+                        && method.getRawParameterTypes().getFirst().isEquivalentTo(Actor.class);
+                boolean returnsActor = method.getRawReturnType().isEquivalentTo(Actor.class);
+                events.add(new SimpleConditionEvent(method, takesActor || returnsActor,
+                        method.getDescription() + " does not say who is asking"));
+            }
+        };
+    }
+}

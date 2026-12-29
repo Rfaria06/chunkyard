@@ -1,0 +1,40 @@
+[tools]
+java = "temurin-25.0.5.1+2.0.LTS"
+gradle = "9.9.4"
+bun = "1.4.5"
+
+[env]
+CHUNKYARD_BUILD_DIR = "{{config_root}}/build"
+
+[tasks.dev]
+description = "Run everything for development, then open http://localhost:5173"
+depends = ["dev:*"]
+
+[tasks."dev:backend"]
+run = "gradle --console=plain -Dquarkus.analytics.disabled=true :bootstrap:quarkusDev"
+
+[tasks."dev:web"]
+dir = "frontend"
+run = "bun install && bun run dev"
+
+[tasks.check]
+description = "Build everything and run all tests"
+run = "gradle build"
+
+[tasks.format]
+description = "Format the web app"
+dir = "frontend"
+run = "bun run format"
+
+[tasks.api]
+description = "Update openapi.yaml after a change to the REST API"
+env = { UPDATE_API_DESCRIPTION = "true" }
+run = "gradle :bootstrap:test --tests '*ApiDescriptionTest' --rerun"
+
+[tasks.image]
+description = "Build the Docker image chunkyard:dev"
+run = [
+    "gradle :bootstrap:quarkusBuild",
+    # The Dockerfile comes from stdin, because Docker cannot read a folder with "._" files in it.
+    "docker build --tag chunkyard:dev --file - \"$CHUNKYARD_BUILD_DIR/bootstrap/quarkus-app\" < Dockerfile",
+]

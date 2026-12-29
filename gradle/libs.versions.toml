@@ -1,0 +1,32 @@
+[versions]
+archunit = "1.5.1"
+assertj = "3.27.7"
+playwright = "1.66.1"
+quarkus = "4.0.2"
+
+[libraries]
+archunit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
+quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+
+assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+quarkus-agroal = { module = "io.quarkus:quarkus-agroal" }
+quarkus-arc = { module = "io.quarkus:quarkus-arc" }
+quarkus-flyway = { module = "io.quarkus:quarkus-flyway" }
+quarkus-flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+quarkus-hibernate-orm = { module = "io.quarkus:quarkus-hibernate-orm" }
+quarkus-health = { module = "io.quarkus:quarkus-smallrye-health" }
+quarkus-jdbc-postgresql = { module = "io.quarkus:quarkus-jdbc-postgresql" }
+quarkus-junit = { module = "io.quarkus:quarkus-junit" }
+quarkus-oidc = { module = "io.quarkus:quarkus-oidc" }
+quarkus-openapi = { module = "io.quarkus:quarkus-smallrye-openapi" }
+quarkus-rest = { module = "io.quarkus:quarkus-rest" }
+quarkus-rest-jackson = { module = "io.quarkus:quarkus-rest-jackson" }
+quarkus-security = { module = "io.quarkus:quarkus-security" }
+smallrye-config-files = { module = "io.smallrye.config:smallrye-config-source-file-system" }
+
+[plugins]
+quarkus = { id = "io.quarkus", version.ref = "quarkus" }

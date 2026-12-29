@@ -1,0 +1,23 @@
+# macOS AppleDouble files
+._*
+.DS_Store
+
+# Gradle and Quarkus
+.gradle/
+build/
+.quarkus/
+
+# Frontend
+node_modules/
+.svelte-kit/
+frontend/src/lib/api/schema.d.ts
+
+# Local settings and secrets
+.env
+/secrets/
+mise.local.toml
+
+# Editors
+.idea/
+.vscode/
+*.iml

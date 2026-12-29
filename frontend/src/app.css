@@ -1,0 +1,88 @@
+:root {
+	color-scheme: dark;
+
+	--ground: #161616;
+	--ground-side: #121212;
+	--ground-field: #181818;
+	--card: #1a1a1a;
+	--line: #262626;
+	--line-side: #1f1f1f;
+
+	--text: #ededed;
+	--text-soft: #b4b4b4;
+	--text-muted: #969696;
+	--text-dim: #858585;
+
+	--good: #4fd69c;
+	--warning: #f2b63c;
+
+	--sans: 'Geist Variable', 'Inter', system-ui, sans-serif;
+	--mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+
+	/* Height of everything that can be pressed. */
+	--target: 36px;
+}
+
+@media (max-width: 760px) {
+	:root {
+		--target: 44px;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--ground);
+	color: var(--text);
+	font: 400 14px/1.45 var(--sans);
+}
+
+h1,
+h2,
+p {
+	margin: 0;
+}
+
+h1 {
+	font-size: 32px;
+	line-height: 1.15;
+	font-weight: 400;
+	letter-spacing: -0.015em;
+	text-wrap: balance;
+}
+
+h2 {
+	font-size: 15px;
+	line-height: 1.15;
+	font-weight: 500;
+	letter-spacing: -0.015em;
+}
+
+a {
+	color: var(--text);
+}
+
+button,
+input {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 3px solid var(--text);
+	outline-offset: 2px;
+}
+
+.mono {
+	font: 400 13px/1.45 var(--mono);
+	color: var(--text-muted);
+}
+
+.muted {
+	color: var(--text-muted);
+}
