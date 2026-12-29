@@ -23,13 +23,20 @@ public final class Web {
     private static final Duration PATIENCE = Duration.ofSeconds(15);
 
     private final ObjectMapper json;
+    private final String name;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(PATIENCE)
             .followRedirects(Redirect.NORMAL)
             .build();
 
     public Web(ObjectMapper json) {
+        this(json, "Chunkyard");
+    }
+
+    /** @param name how Chunkyard introduces itself, for services that want to know more than that */
+    public Web(ObjectMapper json, String name) {
         this.json = json;
+        this.name = name;
     }
 
     public InputStream get(URI address) throws IOException {
@@ -69,7 +76,7 @@ public final class Web {
 
     private Optional<InputStream> send(HttpRequest.Builder request) throws IOException {
         try {
-            HttpRequest question = request.header("User-Agent", "Chunkyard").timeout(PATIENCE).build();
+            HttpRequest question = request.header("User-Agent", name).timeout(PATIENCE).build();
             HttpResponse<InputStream> answer = http.send(question, BodyHandlers.ofInputStream());
             if (answer.statusCode() == 200) {
                 return Optional.of(answer.body());

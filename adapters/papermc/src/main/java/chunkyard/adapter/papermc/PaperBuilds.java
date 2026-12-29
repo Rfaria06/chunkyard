@@ -29,6 +29,8 @@ import tools.jackson.databind.ObjectMapper;
 class PaperBuilds implements ServerSoftware {
 
     private static final URI SERVICE = URI.create("https://fill.papermc.io/");
+    /** PaperMC wants to be able to reach whoever makes a program that asks it for something. */
+    private static final String NAME = "Chunkyard (https://github.com/Rfaria06/chunkyard)";
     private static final Duration FRESH = Duration.ofMinutes(15);
     private static final int MOST_VERSIONS = 100;
     private static final String STABLE = "STABLE";
@@ -54,7 +56,7 @@ class PaperBuilds implements ServerSoftware {
     }
 
     PaperBuilds(ObjectMapper json, URI service) {
-        this.web = new Web(json);
+        this.web = new Web(json, NAME);
         this.service = service;
     }
 

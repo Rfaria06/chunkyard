@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,8 @@ class PaperBuildsTest {
     private URI address;
     private PaperBuilds builds;
     private final Map<String, String> answers = new HashMap<>();
+    /** Who asked, for every request. */
+    private final List<String> names = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void start() throws IOException {
@@ -51,6 +54,7 @@ class PaperBuildsTest {
         answers.put("/v3/projects/paper/versions/26.4.1/builds", "[{\"id\": 94, \"channel\": \"BETA\"}]");
         answers.put("/paper.jar", "the program");
         papermc.createContext("/", request -> {
+            names.add(request.getRequestHeaders().getFirst("User-Agent"));
             String path = request.getRequestURI().getPath();
             String asked = new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String key = !path.equals("/graphql") ? path : asked.contains("\"after\":\"abc\"") ? "second page" : "first page";
@@ -82,6 +86,14 @@ class PaperBuildsTest {
         try (var download = builds.download(build.parts().getFirst())) {
             assertThat(download).hasContent("the program");
         }
+    }
+
+    @Test
+    void alwaysSaysWhereItsMakersCanBeReached() throws IOException {
+        builds.versions();
+        builds.download(builds.newest("26.3").parts().getFirst()).close();
+
+        assertThat(names).hasSize(4).containsOnly("Chunkyard (https://github.com/Rfaria06/chunkyard)");
     }
 
     @Test
