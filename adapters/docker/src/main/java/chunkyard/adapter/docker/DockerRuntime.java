@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
@@ -52,6 +53,11 @@ class DockerRuntime implements ServerRuntime {
     private static final String FOLDER = "/server";
     private static final long MEGABYTE = 1024 * 1024;
     private static final int MANY_CONNECTIONS = 200;
+    /**
+     * The system ends a program like this when it uses too much memory, and Docker does not always notice why. A
+     * server that Chunkyard ended by force has the same code, but nobody asks why that one ended.
+     */
+    private static final long KILLED = 137;
     /** Docker Engine 26, the first that can mount a single folder of a volume. */
     private static final RemoteApiVersion OLDEST_API = RemoteApiVersion.create(1, 45);
     private static final Pattern PORT_TAKEN = Pattern.compile(
@@ -227,10 +233,10 @@ class DockerRuntime implements ServerRuntime {
         if (isRunning(container)) {
             return Optional.empty();
         }
-        if (Boolean.TRUE.equals(container.getState().getOOMKilled())) {
+        Long exitCode = container.getState().getExitCodeLong();
+        if (Boolean.TRUE.equals(container.getState().getOOMKilled()) || Objects.equals(exitCode, KILLED)) {
             return Optional.of(RunEnd.OUT_OF_MEMORY);
         }
-        Long exitCode = container.getState().getExitCodeLong();
         return Optional.of(exitCode != null && exitCode == 0 ? RunEnd.FINISHED : RunEnd.FAILED);
     }
 
