@@ -19,6 +19,8 @@ jobs:
       image: ghcr.io/catthehacker/ubuntu:act-24.04
     env:
       CI: "true"
+      BUILDER: chunkyard-${{ github.run_id }}
+      PLATFORMS: linux/amd64,linux/arm64
       REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
       REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
     steps:
@@ -48,14 +50,19 @@ jobs:
         run: gradle build
 
       - name: Build the image
-        run: docker build --tag "$IMAGE:$CHUNKYARD_VERSION" --file Dockerfile build/bootstrap/quarkus-app
+        run: |
+          docker buildx create --use --name "$BUILDER"
+          docker buildx build --platform "$PLATFORMS" --output type=cacheonly \
+            --file Dockerfile build/bootstrap/quarkus-app
 
       - name: Publish the image
         if: github.event_name == 'push' && env.REGISTRY_TOKEN != ''
         run: |
           echo "$REGISTRY_TOKEN" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USERNAME" --password-stdin
-          docker buildx create --use --name chunkyard
-          docker buildx build --push --platform linux/amd64,linux/arm64 \
+          docker buildx build --platform "$PLATFORMS" --push \
             --tag "$IMAGE:$CHUNKYARD_VERSION" --tag "$IMAGE:$CHANNEL" \
             --file Dockerfile build/bootstrap/quarkus-app
-          docker buildx rm chunkyard
+
+      - name: Remove the builder
+        if: always()
+        run: docker buildx rm "$BUILDER" || true
