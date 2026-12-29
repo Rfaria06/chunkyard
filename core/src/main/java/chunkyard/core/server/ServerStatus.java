@@ -39,12 +39,16 @@ public record ServerStatus(ServerState state, Optional<Step> step, List<String> 
     public record Step(What what, int percent, Optional<String> version) {
 
         public enum What {
+            /** The modpack is downloaded, but not yet every mod in it. */
+            MODPACK,
             /** Everything is backed up before something changes. */
             BACK_UP,
             /** Mods or plugins are exchanged, and Minecraft itself if it is another version. */
             CHANGE,
             /** The server did not start with the change, so it gets back what it had. */
             TAKE_BACK,
+            /** The server did not start with a modpack, so it goes on without the mods that kept it from that. */
+            LEAVE_OUT,
             /** Minecraft and what makes it take plugins or mods is downloaded. */
             MINECRAFT,
             JAVA,

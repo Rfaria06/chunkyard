@@ -46,15 +46,17 @@ public final class ModUpdates implements OtherTasks {
     private final ModShelf shelf;
     private final ModCatalog catalog;
     private final ServerPrograms programs;
+    private final ModpackNews modpacks;
     private final InstantSource clock;
 
     public ModUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalog catalog, ServerPrograms programs,
-            InstantSource clock) {
+            ModpackNews modpacks, InstantSource clock) {
         this.fleet = fleet;
         this.jobs = jobs;
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
+        this.modpacks = modpacks;
         this.clock = clock;
     }
 
@@ -66,14 +68,17 @@ public final class ModUpdates implements OtherTasks {
         Server server = fleet.now(job.server().orElseThrow()).server();
         shelf.recogniseAgain(server);
         progress.reached(30);
-        List<Release> releases = shelf.installed(server).stream().map(Mod::release).flatMap(Optional::stream).toList();
+        modpacks.look(server);
+        // What belongs to the modpack changes together with it.
+        List<Release> releases = shelf.installed(server).stream().filter(mod -> !mod.packed())
+                .map(Mod::release).flatMap(Optional::stream).toList();
         Map<String, Release> newer = releases.isEmpty() ? new HashMap<>()
                 : new HashMap<>(catalog.fitting(Target.of(server), releases));
         releases.forEach(now -> newer.computeIfPresent(now.project(),
                 (_, newest) -> newest.published().isAfter(now.published()) ? newest : null));
         progress.reached(70);
         shelf.found(server, new Updates(Optional.of(clock.instant()), newer, newerBuild(server)));
-        return JobResult.found(count(server));
+        return JobResult.found(count(server) + (modpacks.newer(server.id()).isPresent() ? 1 : 0));
     }
 
     private Optional<String> newerBuild(Server server) {
@@ -105,8 +110,9 @@ public final class ModUpdates implements OtherTasks {
         return modded().map(server -> {
             Optional<ServerId> id = Optional.of(server.id());
             Optional<Job> last = jobs.lastEnded(JobKind.LOOK_FOR_UPDATES, id);
-            // Nothing is known anymore after the server got another version of Minecraft.
-            boolean known = shelf.updates(server).lookedAt().isPresent();
+            // Nothing is known anymore after the server got another version of Minecraft or of its modpack.
+            boolean known = shelf.updates(server).lookedAt().isPresent()
+                    && (shelf.modpack(server.id()).isEmpty() || modpacks.isKnown(server.id()));
             Instant next = last.filter(job -> known || job.end().orElseThrow().outcome() == Outcome.FAILED)
                     .map(job -> job.startedAt().plus(
                             job.end().orElseThrow().outcome() == Outcome.FAILED ? AFTER_FAILURE : Duration.ofHours(HOURS)))
@@ -121,18 +127,29 @@ public final class ModUpdates implements OtherTasks {
 
     @Override
     public List<Attention> attention() {
-        return modded().flatMap(server -> {
-            if (shelf.setback(server.id()).isPresent()) {
-                return Stream.of(attention(Kind.MODS_SET_BACK, server, 0));
-            }
-            int count = count(server);
-            return count == 0 ? Stream.empty() : Stream.of(attention(Kind.UPDATES, server, count));
-        }).toList();
+        return modded().flatMap(server -> Stream.concat(aboutModpack(server).stream(), aboutMods(server).stream())).toList();
     }
 
-    private static Attention attention(Kind kind, Server server, int count) {
-        return new Attention(kind, Optional.of(server.id()), Optional.empty(), Optional.empty(), count,
-                Optional.empty());
+    private Optional<Attention> aboutModpack(Server server) {
+        Optional<UpgradeSetback> setback = shelf.modpackSetback(server.id());
+        if (setback.isPresent()) {
+            return Optional.of(attention(Kind.MODPACK_SET_BACK, server, 0, Optional.of(setback.get().version())));
+        }
+        return modpacks.newer(server.id())
+                .filter(newer -> modpacks.isWorthTelling(server.id(), newer))
+                .map(newer -> attention(Kind.MODPACK_UPDATE, server, 0, Optional.of(newer.number())));
+    }
+
+    private Optional<Attention> aboutMods(Server server) {
+        if (shelf.setback(server.id()).isPresent()) {
+            return Optional.of(attention(Kind.MODS_SET_BACK, server, 0, Optional.empty()));
+        }
+        int count = count(server);
+        return count == 0 ? Optional.empty() : Optional.of(attention(Kind.UPDATES, server, count, Optional.empty()));
+    }
+
+    private static Attention attention(Kind kind, Server server, int count, Optional<String> version) {
+        return new Attention(kind, Optional.of(server.id()), Optional.empty(), Optional.empty(), count, version);
     }
 
     private Stream<Server> modded() {

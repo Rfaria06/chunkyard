@@ -38,6 +38,9 @@ final class LogReader {
             "\\w{1,16} has (?:made the advancement|completed the challenge|reached the goal) \\[.*\\]");
     private static final Pattern CRASHED = Pattern.compile(
             "(?:This crash report has been saved to|Encountered an unexpected exception|Failed to start the minecraft server).*");
+    /** Forge prints a report about the crash first, and does not begin a new line after it. */
+    private static final Pattern CRASHED_AFTER_REPORT = Pattern.compile(
+            ".*\\[[^\\]]*/(?:ERROR|FATAL)\\](?: \\[[^\\]]*\\])?: Failed to start the minecraft server.*");
 
     /** What a server says about {@link chunkyard.core.server.port.ServerControl}, which would only confuse people. */
     private static final Pattern ABOUT_CHUNKYARD = Pattern.compile("RPC Connection #\\d+: .*");
@@ -127,7 +130,8 @@ final class LogReader {
     }
 
     static boolean isCrash(LogLine line) {
-        return line.kind() == Kind.ERROR && CRASHED.matcher(line.text()).matches();
+        return line.kind() == Kind.ERROR && CRASHED.matcher(line.text()).matches()
+                || line.kind() == Kind.NORMAL && CRASHED_AFTER_REPORT.matcher(line.text()).matches();
     }
 
     /** The file or the name of a plugin that the server goes on without. */

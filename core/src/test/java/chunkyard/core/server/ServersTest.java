@@ -172,6 +172,11 @@ class ServersTest {
 
         assertThat(run(server).end()).isEqualTo(RunEnd.FINISHED);
         assertThat(view.one(alex, server.id()).status().problem()).contains(ErrorCode.MODS_KEEP_IT_DOWN);
+
+        control.start(alex, server.id());
+        waitFor(server, ServerState.STARTING);
+        run(server).prints("\tForge: 47.4.10[12:00:00] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server");
+        waitForProblem(server, ErrorCode.SERVER_CRASHED);
     }
 
     @Test

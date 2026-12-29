@@ -100,9 +100,10 @@ class BackupsTest {
         var vault = new BackupVault(storage, folders);
         var runner = new JobRunner(jobs, threads, clock);
         var shelf = new WorldShelf(folders, new ServerProperties(folders));
-        new BackupWork(fleet, vault, new SafetyNet(vault, shelf, clock), shelf, ZoneOffset.UTC).teach(runner);
+        var programs = new ServerPrograms(releases, List.of(), folders, clock);
+        new BackupWork(fleet, vault, new SafetyNet(vault, shelf, programs, clock), shelf, ZoneOffset.UTC).teach(runner);
         timetable = new Timetable(fleet, vault, runner, jobs, settings, List.of(), clock, ZoneOffset.UTC);
-        create = new CreateServer(fleet, runtime, new ServerPrograms(releases, List.of(), folders, clock), clock);
+        create = new CreateServer(fleet, runtime, programs, clock);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
         backups = new ManageBackups(fleet, vault, runner, timetable);

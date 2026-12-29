@@ -16,11 +16,15 @@
 
 	const title = $derived(t.join.title(data.server));
 	const others = $derived(data.versions.filter((version) => version !== data.version));
-	const needed = $derived(data.pack?.needed.length ? data.pack : undefined);
-	const pack = $derived({
-		href: `/api/v1/join/${page.params.key}/pack`,
-		download: `${data.server}.mrpack`
-	});
+	const modpack = $derived(data.pack?.modpack);
+	const needed = $derived(data.pack?.needed.length || modpack ? data.pack : undefined);
+	/** Whoever makes a modpack should also be the one that friends get it from, unless something was added to it. */
+	const pack = $derived(
+		modpack?.whole
+			? { href: modpack.page, target: '_blank' }
+			: { href: `/api/v1/join/${page.params.key}/pack`, download: `${data.server}.mrpack` }
+	);
+	const added = $derived([...(data.pack?.needed ?? []), ...(data.pack?.extras ?? [])]);
 
 	$effect(() => {
 		const timer = setInterval(() => {
@@ -38,7 +42,7 @@
 
 {#snippet getPack(main: boolean)}
 	<div class="pack">
-		<Button {main} href={pack.href} download={pack.download}>{t.join.getPack}</Button>
+		<Button {main} {...pack}>{t.join.getPack}</Button>
 		<Button onclick={() => (explaining = !explaining)}>{t.join.howTo}</Button>
 	</div>
 	{#if explaining}
@@ -69,8 +73,13 @@
 				<li>
 					<h2>{t.join.pack}</h2>
 					<p>
-						{t.join.packText(data.version, data.server)}
-						{t.join.packChanged(shortDay(needed.changed))}
+						{#if modpack}
+							{t.join.modpackText(modpack.name, modpack.number)}
+							{#if added.length}{t.join.modpackAdded(added)}{/if}
+						{:else}
+							{t.join.packText(data.version, data.server)}
+						{/if}
+						{#if needed.changed}{t.join.packChanged(shortDay(needed.changed))}{/if}
 					</p>
 					{@render getPack(true)}
 				</li>
@@ -85,7 +94,7 @@
 			{/if}
 			<li>
 				<h2>{t.join.add}</h2>
-				<p>{needed ? t.join.addTextPack : t.join.addText}</p>
+				<p>{needed && !modpack?.whole ? t.join.addTextPack : t.join.addText}</p>
 				<div class="address"><b>{data.address}</b><Copy main text={data.address} /></div>
 			</li>
 			<li>

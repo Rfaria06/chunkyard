@@ -11,15 +11,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
 import chunkyard.core.mod.Pack;
+import chunkyard.core.mod.Pack.Base;
 import chunkyard.core.mod.Pack.Part;
 import chunkyard.core.mod.Release.Jar;
 import chunkyard.core.mod.port.PackFormat;
 import chunkyard.core.server.ServerKind;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -31,6 +34,9 @@ class ModrinthPack implements PackFormat {
 
     /** Goes over the files of the game as it is. */
     private static final String EXTRAS = "client-overrides/";
+    /** The list of servers in the game. */
+    private static final String SERVERS = EXTRAS + "servers.dat";
+    static final String INDEX = "modrinth.index.json";
     /** What the format calls the software that loads the mods. */
     static final Map<ServerKind, String> LOADERS = Map.of(ServerKind.FABRIC, "fabric-loader",
             ServerKind.NEOFORGE, "neoforge", ServerKind.FORGE, "forge");
@@ -44,7 +50,10 @@ class ModrinthPack implements PackFormat {
     @Override
     public void write(Pack pack, OutputStream out) throws IOException {
         ZipOutputStream zip = new ZipOutputStream(out);
-        List<Map<String, Object>> files = new ArrayList<>();
+        List<Object> files = new ArrayList<>();
+        if (pack.modpack().isPresent()) {
+            files.addAll(copy(pack.modpack().get(), zip));
+        }
         for (Part part : pack.parts()) {
             if (part.mod().release().isPresent()) {
                 files.add(describe(part, part.mod().release().get().jar()));
@@ -55,9 +64,9 @@ class ModrinthPack implements PackFormat {
                 }
             }
         }
-        zip.putNextEntry(new ZipEntry(EXTRAS + "servers.dat"));
+        zip.putNextEntry(new ZipEntry(SERVERS));
         zip.write(serverList(pack));
-        zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+        zip.putNextEntry(new ZipEntry(INDEX));
         Map<String, Object> index = new LinkedHashMap<>();
         index.put("formatVersion", 1);
         index.put("game", "minecraft");
@@ -68,6 +77,26 @@ class ModrinthPack implements PackFormat {
         index.put("dependencies", Map.of("minecraft", pack.minecraft(), LOADERS.get(pack.kind()), pack.software()));
         zip.write(json.writeValueAsBytes(index));
         zip.finish();
+    }
+
+    /** Everything stays as the makers of the modpack want it. Only what the server does without is missing. */
+    private List<JsonNode> copy(Base modpack, ZipOutputStream out) throws IOException {
+        List<JsonNode> files = new ArrayList<>();
+        try (ZipInputStream in = new ZipInputStream(modpack.content().get())) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                String name = entry.getName();
+                if (name.equals(INDEX)) {
+                    json.readTree(in.readAllBytes()).required("files").valueStream()
+                            .filter(file -> !modpack.without().contains(file.required("path").asString()))
+                            .forEach(files::add);
+                } else if (!entry.isDirectory() && !name.equals(SERVERS)
+                        && !modpack.without().contains(name.substring(name.indexOf('/') + 1))) {
+                    out.putNextEntry(new ZipEntry(name));
+                    in.transferTo(out);
+                }
+            }
+        }
+        return files;
     }
 
     private static Map<String, Object> describe(Part part, Jar jar) {

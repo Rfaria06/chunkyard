@@ -70,7 +70,8 @@ public final class Playground implements AutoCloseable {
     public final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     public final FakeReleases releases = new FakeReleases();
     public final ServerPrograms programs = new ServerPrograms(releases,
-            List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC)), folders, () -> runtime.now);
+            List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC),
+                    new FakeSoftware(ServerKind.NEOFORGE)), folders, () -> runtime.now);
     private final InMemoryServers servers = new InMemoryServers();
     public final ServerFleet fleet;
     public final CreateServer create;

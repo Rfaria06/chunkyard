@@ -19,6 +19,7 @@ import chunkyard.core.backup.Backup.ServerThen;
 import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
 
 /**
@@ -32,18 +33,21 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
 
     private static final String FIRST_LINE = "Chunkyard backup 1";
     private static final String FILES = "files";
+    private static final String KIND = "server-kind";
     private static final String VERSION = "server-version";
     private static final String JAVA = "server-java";
     private static final String PLAYED = "server-played";
+    private static final String MODPACK = "server-modpack";
 
     static BackupIndex of(Backup backup, Server server, List<SavedFile> files) {
         Map<String, String> about = new LinkedHashMap<>();
         about.put("server-name", server.name());
         about.put("server-picture", server.picture().name());
-        about.put("server-kind", server.kind().name());
+        about.put(KIND, server.kind().name());
         about.put(VERSION, server.version());
         about.put(JAVA, String.valueOf(server.java()));
         about.put(PLAYED, String.valueOf(backup.then().played().toMillis()));
+        backup.then().modpack().ifPresent(number -> about.put(MODPACK, number));
         about.put("server-memory", String.valueOf(server.memory()));
         about.put("server-port", String.valueOf(server.port()));
         return new BackupIndex(backup, about, files);
@@ -126,8 +130,10 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
                 Integer.parseInt(about.get("playing")),
                 Optional.ofNullable(about.get("made-by")), Optional.ofNullable(about.get("went-to")).map(Instant::parse),
                 Optional.ofNullable(about.get("name")), Long.parseLong(about.get("size")), false,
-                new ServerThen(about.get(VERSION), Integer.parseInt(about.get(JAVA)),
-                        Duration.ofMillis(Long.parseLong(about.getOrDefault(PLAYED, "0")))));
+                // The first ones did not say that either, because there was only the normal game.
+                new ServerThen(ServerKind.valueOf(about.getOrDefault(KIND, ServerKind.VANILLA.name())), about.get(VERSION),
+                        Integer.parseInt(about.get(JAVA)), Duration.ofMillis(Long.parseLong(about.getOrDefault(PLAYED, "0"))),
+                        Optional.ofNullable(about.get(MODPACK))));
     }
 
     private static void write(StringBuilder text, String key, String value) {

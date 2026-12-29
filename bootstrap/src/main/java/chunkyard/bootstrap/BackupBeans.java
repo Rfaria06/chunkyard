@@ -23,6 +23,7 @@ import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
 import chunkyard.core.mod.ModUpdates;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.upgrade.UpgradeWatch;
 import chunkyard.core.world.WorldShelf;
@@ -50,8 +51,8 @@ class BackupBeans {
 
     @Produces
     @Singleton
-    SafetyNet safetyNet(BackupVault vault, WorldShelf shelf) {
-        return new SafetyNet(vault, shelf, clock);
+    SafetyNet safetyNet(BackupVault vault, WorldShelf shelf, ServerPrograms programs) {
+        return new SafetyNet(vault, shelf, programs, clock);
     }
 
     @Produces

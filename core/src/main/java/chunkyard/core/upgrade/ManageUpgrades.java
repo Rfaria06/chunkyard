@@ -63,7 +63,7 @@ public final class ManageUpgrades {
         actor.requireAdmin();
         ServerNow now = fleet.now(id);
         Server server = now.server();
-        List<String> newer = programs.newerThan(server);
+        List<String> newer = newerThan(server);
         Optional<NextVersion> next = scout.next(server, newer);
         return new Upgrades(friends.of(server), newer, next,
                 next.filter(found -> scout.isWorthTelling(id, found.version())).isPresent(),
@@ -121,8 +121,13 @@ public final class ManageUpgrades {
         }
     }
 
+    /** A server with a modpack follows that, see {@link chunkyard.core.mod.ManageModpacks}. */
+    private List<String> newerThan(Server server) {
+        return shelf.hasModpack(server.id()) ? List.of() : programs.newerThan(server);
+    }
+
     private Server requireNewer(Server server, String version) {
-        if (!programs.newerThan(server).contains(version)) {
+        if (!newerThan(server).contains(version)) {
             throw new ChunkyardException(ErrorCode.VERSION_UNKNOWN);
         }
         return server;

@@ -1,0 +1,11 @@
+import { redirect } from '@sveltejs/kit';
+import { api, show } from '#lib/api/client.ts';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ parent }) => {
+	const { me } = await parent();
+	if (!me.admin) {
+		redirect(307, '/');
+	}
+	return { popular: await show(api.GET('/api/v1/catalog/modpacks')) };
+};

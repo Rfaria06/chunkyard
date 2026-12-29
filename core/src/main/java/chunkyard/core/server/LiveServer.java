@@ -47,6 +47,8 @@ final class LiveServer {
     private boolean wrongMods;
     /** How often it was started, to tell one run from the next. */
     private int run;
+    /** How many lines at the end of the log are from this run. */
+    private int linesOfRun;
     /** By file or name, with the reason if the server said one. */
     private final Map<String, String> notLoaded = new LinkedHashMap<>();
     /** What the reason in the next line would be about. */
@@ -184,6 +186,7 @@ final class LiveServer {
     synchronized void started(int maxPlayers) {
         this.maxPlayers = maxPlayers;
         run++;
+        linesOfRun = 0;
         players.clear();
         wasOnline = false;
         crashed = false;
@@ -252,7 +255,7 @@ final class LiveServer {
 
     /** Whether it has said that it cannot start. It should end on its own then. */
     synchronized boolean isLost() {
-        return crashed && !wasOnline;
+        return (crashed || wrongMods) && !wasOnline;
     }
 
     synchronized int run() {
@@ -273,8 +276,9 @@ final class LiveServer {
         return new LinkedHashMap<>(notLoaded);
     }
 
-    synchronized List<LogLine> log() {
-        return List.copyOf(log);
+    /** Without what was printed before it was started again. */
+    synchronized List<LogLine> logOfRun() {
+        return log.stream().skip(log.size() - linesOfRun).toList();
     }
 
     /** Adds a line to the log without drawing any conclusion from it. */
@@ -286,6 +290,7 @@ final class LiveServer {
             log.removeFirst();
         }
         log.addLast(line);
+        linesOfRun = Math.min(linesOfRun + 1, REMEMBERED_LINES);
         consoleWatchers.forEach(watcher -> watcher.line(line));
     }
 

@@ -30,14 +30,17 @@ class CatalogResource {
         this.actor = actor;
     }
 
-    /** It comes from strangers, so only what really is a picture is passed on. */
     @GET
     @Path("picture")
     @APIResponse(responseCode = "200", description = "OK", content = @Content(mediaType = "image/*",
             schema = @Schema(type = SchemaType.STRING, format = "binary")))
     @Operation(operationId = "getModPicture", summary = "The picture of a mod")
     public Response picture(@PathParam("project") String project) {
-        byte[] picture = mods.picture(actor.get(), project).orElseThrow(NotFoundException::new);
+        return show(mods.picture(actor.get(), project).orElseThrow(NotFoundException::new));
+    }
+
+    /** It comes from strangers, so only what really is a picture is passed on. */
+    static Response show(byte[] picture) {
         return Response.ok(picture, typeOf(picture).orElseThrow(NotFoundException::new)).build();
     }
 

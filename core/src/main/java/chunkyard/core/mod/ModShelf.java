@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -51,6 +52,7 @@ public final class ModShelf {
     private static final String JAR = ".jar";
 
     private static final String INSTALLED = "chunkyard-mods.properties";
+    private static final String MODPACK = "chunkyard-modpack.properties";
     private static final String OWN = ".chunkyard/";
     private static final String CHANGES = OWN + "mod-changes.properties";
     private static final String TRIAL = OWN + "mod-trial.properties";
@@ -59,7 +61,11 @@ public final class ModShelf {
     private static final String UPDATES = OWN + "mod-updates.properties";
     private static final String SETBACK = OWN + "mod-setback.properties";
     private static final String UPGRADE_SETBACK = OWN + "upgrade-setback.properties";
+    private static final String MODPACK_WISH = OWN + "modpack-wish.properties";
+    private static final String MODPACK_SETBACK = OWN + "modpack-setback.properties";
     private static final String UPLOADS = OWN + "mods/";
+    /** What a modpack needs and only a person can download. */
+    private static final String BROUGHT = OWN + "modpack-files/";
 
     private final ServerFolders folders;
     private final PropertyFiles files;
@@ -84,12 +90,14 @@ public final class ModShelf {
             String name = nameOf(file.path());
             Mod mod = known.get(name);
             if (mod != null && mod.size() == file.size() && mod.modified().equals(file.modified())) {
-                mods.add(mod.on(on));
+                mods.add(mod.on() == on ? mod : mod.on(on));
             } else {
                 look(server, file, name, on, mod == null || mod.chosen()).ifPresent(strangers::add);
             }
         }
         mods.addAll(recognise(server.kind(), strangers));
+        Map<String, String> packed = modpack(server.id()).map(Modpack::files).orElse(Map.of());
+        mods.replaceAll(mod -> mod.packed(mod.sha1().equals(packed.get(folderOf(server) + mod.file()))));
         mods.sort(Comparator.comparing(Mod::name, String.CASE_INSENSITIVE_ORDER));
         if (!Set.copyOf(mods).equals(Set.copyOf(known.values()))) {
             install(server.id(), mods);
@@ -105,6 +113,10 @@ public final class ModShelf {
         if (!Set.copyOf(recognised).equals(Set.copyOf(mods))) {
             install(server.id(), recognised);
         }
+    }
+
+    private static String folderOf(Server server) {
+        return server.kind().extras().map(name -> name + "/").orElse("");
     }
 
     private List<ServerFile> jarsOf(Server server) {
@@ -128,11 +140,12 @@ public final class ModShelf {
         }
         Label label = label(server, file.path())
                 .orElseGet(() -> new Label("", name.substring(0, name.length() - JAR.length()), "", Friends.CAN_ADD_IT));
-        return Optional.of(new Mod(name, label.name(), label.number(), label.friends(), on, false, chosen,
+        return Optional.of(new Mod(name, label.name(), label.number(), label.friends(), on, false, chosen, false,
                 sha1.get(), file.size(), file.modified(), Optional.empty()));
     }
 
-    private Optional<Label> label(Server server, String path) {
+    /** What a file says about itself. Empty if it says nothing that this kind of server understands. */
+    Optional<Label> label(Server server, String path) {
         Optional<InputStream> jar = folders.open(server.id(), path);
         if (jar.isEmpty()) {
             return Optional.empty();
@@ -145,7 +158,8 @@ public final class ModShelf {
         }
     }
 
-    private Optional<String> sha1(ServerId server, String path) {
+    /** Empty if there is no such file. */
+    Optional<String> sha1(ServerId server, String path) {
         MessageDigest digest = CheckedDownload.digest("SHA-1");
         Optional<InputStream> file = folders.open(server, path);
         if (file.isEmpty()) {
@@ -220,14 +234,17 @@ public final class ModShelf {
      *
      * @param backup  holds everything as it was before. Empty if there was nothing to lose
      * @param version the other version of Minecraft that the server gets, if it gets one
+     * @param modpack the version of a modpack that it gets, if it gets one
      */
-    synchronized void startTrial(ServerId server, Changes changes, Optional<BackupId> backup, Optional<String> version) {
+    synchronized void startTrial(ServerId server, Changes changes, Optional<BackupId> backup, Optional<String> version,
+            Optional<String> modpack) {
         Properties notes = write(changes);
         backup.ifPresent(id -> notes.setProperty("backup", id.toString()));
-        version.ifPresent(name -> {
-            notes.setProperty("version", name);
+        version.ifPresent(name -> notes.setProperty("version", name));
+        modpack.ifPresent(number -> notes.setProperty("modpack", number));
+        if (version.isPresent() || modpack.isPresent()) {
             files.write(server, EARLIER, write(changes(server)));
-        });
+        }
         files.write(server, TRIAL, notes);
         folders.delete(server, CHANGES);
     }
@@ -239,17 +256,17 @@ public final class ModShelf {
         Properties notes = files.read(server, TRIAL);
         return Optional.of(new Trial(changes(server, TRIAL),
                 Optional.ofNullable(notes.getProperty("backup")).map(id -> new BackupId(UUID.fromString(id))),
-                Optional.ofNullable(notes.getProperty("version"))));
+                Optional.ofNullable(notes.getProperty("version")), Optional.ofNullable(notes.getProperty("modpack"))));
     }
 
     /**
-     * @param again whether it has not worked out, so that everything waits once more. After another version of Minecraft,
-     *              that is only what has waited before
+     * @param again whether it has not worked out, so that everything waits once more. After another version of Minecraft or
+     *              of a modpack, that is only what has waited before
      */
     synchronized void endTrial(ServerId server, boolean again, boolean stopped) {
         Optional<Trial> trial = trial(server);
         if (again && trial.isPresent()) {
-            Changes waiting = trial.get().version().isPresent()
+            Changes waiting = trial.get().version().isPresent() || trial.get().modpack().isPresent()
                     ? changes(server, EARLIER)
                     : trial.get().changes().then(changes(server));
             wait(server, waiting.stopped(stopped));
@@ -259,8 +276,116 @@ public final class ModShelf {
         clearUploads(server, changes(server));
     }
 
-    /** @param version the other version of Minecraft that the server got with it, if it got one */
-    record Trial(Changes changes, Optional<BackupId> backup, Optional<String> version) {
+    /**
+     * @param version the other version of Minecraft that the server got with it, if it got one
+     * @param modpack the version of a modpack that it got with it, if it got one
+     */
+    record Trial(Changes changes, Optional<BackupId> backup, Optional<String> version, Optional<String> modpack) {
+    }
+
+    /** What the server is made from, unless somebody has chosen all of its mods. */
+    public synchronized Optional<Modpack> modpack(ServerId server) {
+        Properties notes = files.read(server, MODPACK);
+        if (!notes.containsKey("project")) {
+            return Optional.empty();
+        }
+        Map<String, String> put = new HashMap<>();
+        for (int i = 0; notes.containsKey(i + ".path"); i++) {
+            put.put(notes.getProperty(i + ".path"), notes.getProperty(i + ".sha1"));
+        }
+        ModNotes reader = new ModNotes(notes);
+        List<Mod> leftOut = new ArrayList<>();
+        for (int i = 0;; i++) {
+            Optional<Mod> mod = reader.readMod("left-out." + i + ".");
+            if (mod.isEmpty()) {
+                break;
+            }
+            leftOut.add(mod.get());
+        }
+        return Optional.of(new Modpack(Source.valueOf(notes.getProperty("source")), notes.getProperty("project"),
+                notes.getProperty("release"), notes.getProperty("name"), notes.getProperty("number"),
+                ModNotes.link(notes.getProperty("page")), put, leftOut));
+    }
+
+    synchronized void install(ServerId server, Modpack modpack) {
+        Properties notes = new Properties();
+        notes.setProperty("source", modpack.source().name());
+        notes.setProperty("project", modpack.project());
+        notes.setProperty("release", modpack.release());
+        notes.setProperty("name", modpack.name());
+        notes.setProperty("number", modpack.number());
+        notes.setProperty("page", modpack.page());
+        int i = 0;
+        for (Map.Entry<String, String> file : modpack.files().entrySet()) {
+            notes.setProperty(i + ".path", file.getKey());
+            notes.setProperty(i++ + ".sha1", file.getValue());
+        }
+        ModNotes writer = new ModNotes(notes);
+        for (int left = 0; left < modpack.leftOut().size(); left++) {
+            writer.write("left-out." + left + ".", modpack.leftOut().get(left));
+        }
+        files.write(server, MODPACK, notes);
+    }
+
+    /** Whether a modpack decides about the server, also if it only gets it with its first start. */
+    public boolean hasModpack(ServerId server) {
+        return modpack(server).isPresent() || wish(server).isPresent();
+    }
+
+    /** What a new server gets with its first start. */
+    synchronized Optional<ModpackWish> wish(ServerId server) {
+        Properties notes = files.read(server, MODPACK_WISH);
+        return notes.containsKey("project")
+                ? Optional.of(new ModpackWish(Source.valueOf(notes.getProperty("source")), notes.getProperty("project"),
+                        notes.getProperty("release")))
+                : Optional.empty();
+    }
+
+    synchronized void wish(ServerId server, ModpackWish wish) {
+        Properties notes = new Properties();
+        notes.setProperty("source", wish.source().name());
+        notes.setProperty("project", wish.project());
+        notes.setProperty("release", wish.release());
+        files.write(server, MODPACK_WISH, notes);
+    }
+
+    synchronized void forgetWish(ServerId server) {
+        folders.delete(server, MODPACK_WISH);
+    }
+
+    /** Keeps a file for a modpack that somebody has downloaded by hand. */
+    void bring(ServerId server, String file, InputStream content) {
+        folders.save(server, BROUGHT + file, content);
+    }
+
+    Optional<InputStream> brought(ServerId server, String file) {
+        return folders.open(server, BROUGHT + file);
+    }
+
+    Optional<String> sha1OfBrought(ServerId server, String file) {
+        return sha1(server, BROUGHT + file);
+    }
+
+    void removeBrought(ServerId server, String file) {
+        folders.delete(server, BROUGHT + file);
+    }
+
+    /** The modpack has all of them by now. */
+    void forgetBrought(ServerId server) {
+        folders.delete(server, OWN + "modpack-files");
+    }
+
+    /** Why the server did not get another version of its modpack the last time that somebody wanted one. */
+    synchronized Optional<UpgradeSetback> modpackSetback(ServerId server) {
+        return upgradeSetback(server, MODPACK_SETBACK);
+    }
+
+    synchronized void setBackModpack(ServerId server, UpgradeSetback setback) {
+        setBack(server, MODPACK_SETBACK, setback);
+    }
+
+    synchronized void forgetModpackSetback(ServerId server) {
+        folders.delete(server, MODPACK_SETBACK);
     }
 
     synchronized Optional<Setback> setback(ServerId server) {
@@ -290,14 +415,22 @@ public final class ModShelf {
 
     /** Why the server did not get another version of Minecraft the last time that somebody wanted one. */
     public synchronized Optional<UpgradeSetback> upgradeSetback(ServerId server) {
-        Properties notes = files.read(server, UPGRADE_SETBACK);
+        return upgradeSetback(server, UPGRADE_SETBACK);
+    }
+
+    private Optional<UpgradeSetback> upgradeSetback(ServerId server, String path) {
+        Properties notes = files.read(server, path);
         return setback(notes).map(setback -> new UpgradeSetback(notes.getProperty("version", ""), setback));
     }
 
     synchronized void setBack(ServerId server, UpgradeSetback setback) {
+        setBack(server, UPGRADE_SETBACK, setback);
+    }
+
+    private void setBack(ServerId server, String path, UpgradeSetback setback) {
         Properties notes = write(setback.setback());
         notes.setProperty("version", setback.version());
-        files.write(server, UPGRADE_SETBACK, notes);
+        files.write(server, path, notes);
     }
 
     public synchronized void forgetUpgradeSetback(ServerId server) {
@@ -351,9 +484,17 @@ public final class ModShelf {
         }
         long size = folders.files(server.id()).stream()
                 .filter(there -> there.path().equals(path)).mapToLong(ServerFile::size).sum();
-        Mod mod = new Mod(file, label.get().name(), label.get().number(), label.get().friends(), true, false, true,
-                sha1(server.id(), path).orElseThrow(), size, Instant.EPOCH, Optional.empty());
+        Mod mod = Mod.unknown(label.get(), file, sha1(server.id(), path).orElseThrow(), size);
         return recognise(server.kind(), List.of(mod)).getFirst();
+    }
+
+    /** Gets a mod without giving it to the server, and returns where it is. */
+    String fetch(ServerId server, Mod mod, Supplier<InputStream> source) {
+        String path = UPLOADS + mod.file();
+        if (sha1(server, path).filter(mod.sha1()::equals).isEmpty()) {
+            folders.save(server, path, source.get());
+        }
+        return path;
     }
 
     /** Empty if nobody has uploaded this file. */
@@ -374,7 +515,8 @@ public final class ModShelf {
 
     /** The server has other files now, and nobody has asked yet to change those. */
     synchronized void forget(ServerId server) {
-        List.of(CHANGES, TRIAL, EARLIER, SETBACK, UPGRADE_SETBACK, OWN + "mods").forEach(path -> folders.delete(server, path));
+        List.of(CHANGES, TRIAL, EARLIER, SETBACK, UPGRADE_SETBACK, MODPACK_SETBACK, OWN + "mods")
+                .forEach(path -> folders.delete(server, path));
     }
 
     private Map<String, Optional<Mod>> read(ServerId server, String path) {

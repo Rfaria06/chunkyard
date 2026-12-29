@@ -45,7 +45,7 @@ components:
             \ loads them is not ready"
         version:
           type: string
-          description: The new version of Minecraft it is about
+          description: The new version of Minecraft or of the modpack it is about
     Backup:
       required:
       - id
@@ -96,6 +96,10 @@ components:
         version:
           type: string
           description: "The version of Minecraft that the server had, and gets again"
+        modpack:
+          type: string
+          description: "The version of its modpack that the server had, if it had\
+            \ one"
     BackupName:
       type: object
       properties:
@@ -205,23 +209,58 @@ components:
     Fit:
       type: string
       enum:
+      - FITS
+      - TIGHT
+    Fit1:
+      type: string
+      enum:
       - READY
       - UNKNOWN
       - NO_VERSION
       - NEEDS_OTHERS
       - CONFLICT
+    FriendModpack:
+      required:
+      - source
+      - project
+      - release
+      - name
+      - number
+      - page
+      - whole
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        project:
+          type: string
+        release:
+          type: string
+          description: Which version friends need
+        name:
+          type: string
+        number:
+          type: string
+          description: What its makers call that version
+        page:
+          type: string
+          description: Where friends get that version
+        whole:
+          type: boolean
+          description: "Whether that is all they need, because nobody has added or\
+            \ turned off a mod"
     FriendPack:
       type: object
       required:
       - needed
       - extras
-      - changed
       properties:
         needed:
           type: array
           items:
             type: string
-          description: The mods without which nobody can join
+          description: "The mods without which nobody can join. With a modpack, only\
+            \ those added to it"
         extras:
           type: array
           items:
@@ -231,6 +270,10 @@ components:
           $ref: "#/components/schemas/Instant"
           description: Whoever has an older one should get it again
           type: string
+        modpack:
+          $ref: "#/components/schemas/FriendModpack"
+          description: The modpack that friends need as well
+          type: object
     Friends:
       type: string
       enum:
@@ -429,9 +472,29 @@ components:
       - BACKUPS_BESIDE_WORLDS
       - MODS_SET_BACK
       - UPDATES
+      - MODPACK_UPDATE
+      - MODPACK_SET_BACK
       - UPGRADE_SET_BACK
       - UPGRADE_READY
       - UPGRADE_WAITING
+    LastModpackUpdate:
+      required:
+      - from
+      - at
+      - playedMinutes
+      type: object
+      properties:
+        from:
+          type: string
+          description: The version before
+        at:
+          $ref: "#/components/schemas/Instant"
+        by:
+          type: string
+        playedMinutes:
+          type: integer
+          format: int64
+          description: How long somebody has played since then
     LastUpgrade:
       required:
       - from
@@ -479,6 +542,17 @@ components:
         name:
           type: string
           description: As they write it themselves
+    MissingFile:
+      type: object
+      required:
+      - file
+      - page
+      properties:
+        file:
+          type: string
+        page:
+          type: string
+          description: Where you can download it
     Mod:
       required:
       - id
@@ -488,6 +562,7 @@ components:
       - friends
       - "on"
       - outdated
+      - packed
       - neededBy
       type: object
       properties:
@@ -510,6 +585,10 @@ components:
           type: boolean
           description: Whether it was turned off because it has no version for this
             Minecraft yet. Its next update turns it on again
+        packed:
+          type: boolean
+          description: "Whether it belongs to the modpack of the server, and changes\
+            \ together with it"
         project:
           type: string
           description: Left out if the catalog does not know this file
@@ -573,7 +652,7 @@ components:
           type: string
           description: Where you can read about it
         fit:
-          $ref: "#/components/schemas/Fit"
+          $ref: "#/components/schemas/Fit1"
         others:
           type: array
           items:
@@ -649,6 +728,156 @@ components:
           type: string
         published:
           $ref: "#/components/schemas/Instant"
+    Modpack:
+      required:
+      - source
+      - project
+      - name
+      - number
+      - minecraft
+      - kind
+      - mods
+      - memory
+      - fit
+      - page
+      - missing
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        project:
+          type: string
+        name:
+          type: string
+        number:
+          type: string
+          description: What its makers call this version
+        minecraft:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ServerKind"
+        mods:
+          type: integer
+          format: int32
+          description: "How many it has, also for the game of a player"
+        memory:
+          type: integer
+          format: int32
+          description: "How much the server gets if you do not choose, in megabytes"
+        fit:
+          $ref: "#/components/schemas/Fit"
+          description: Whether this computer has that much to spare
+          type: string
+        page:
+          type: string
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingFile"
+          description: What you have to download yourself before the server can start
+    ModpackCheck:
+      required:
+      - number
+      - minecraft
+      - java
+      - mods
+      - missing
+      - enoughRoom
+      - free
+      - needed
+      type: object
+      properties:
+        number:
+          type: string
+        minecraft:
+          type: string
+        java:
+          type: integer
+          format: int32
+          description: The Java it would run on
+        mods:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModFit"
+          description: How it looks for the mods that somebody has added to the modpack.
+            Empty if nothing changes for them. The ones that cannot come along are
+            turned off
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingFile"
+          description: What you have to download yourself first
+        enoughRoom:
+          type: boolean
+        free:
+          type: integer
+          format: int64
+          description: "Room on the disk, in bytes"
+        needed:
+          type: integer
+          format: int64
+          description: "How much of it the update needs at most, with the backup before\
+            \ it"
+    ModpackChoice:
+      required:
+      - project
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+          description: Modrinth if left out
+          type: string
+        project:
+          type: string
+          description: As the search names it
+    ModpackOffer:
+      required:
+      - source
+      - project
+      - name
+      - text
+      - downloads
+      - page
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        project:
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+        minecraft:
+          type: string
+          description: The version of the game that its newest version is for
+        mods:
+          type: integer
+          format: int32
+          description: How many mods it has. Left out if nobody knows before you look
+            closer
+        memory:
+          type: integer
+          format: int32
+          description: "How much a server should have for it, in megabytes. Left out\
+            \ as well then"
+        fit:
+          $ref: "#/components/schemas/Fit"
+          description: Whether this computer has that much to spare
+          type: string
+        downloads:
+          type: integer
+          format: int64
+        page:
+          type: string
+          description: Where you can read about it
+    ModpackReminder:
+      required:
+      - "on"
+      type: object
+      properties:
+        "on":
+          type: boolean
     Mods:
       required:
       - mods
@@ -734,6 +963,10 @@ components:
         version:
           type: string
           description: The newest if left out
+        modpack:
+          $ref: "#/components/schemas/ModpackChoice"
+          description: Decides about the kind and the version
+          type: object
         memory:
           type: integer
           format: int32
@@ -770,6 +1003,19 @@ components:
         seed:
           type: string
           description: Random if left out
+    NewerModpack:
+      required:
+      - number
+      - minecraft
+      - page
+      type: object
+      properties:
+        number:
+          type: string
+        minecraft:
+          type: string
+        page:
+          type: string
     NextVersion:
       required:
       - version
@@ -896,6 +1142,7 @@ components:
       - BEFORE_DELETING_WORLD
       - BEFORE_CHANGING_MODS
       - BEFORE_UPGRADE
+      - BEFORE_MODPACK_UPDATE
     Rhythm:
       type: string
       enum:
@@ -1026,6 +1273,67 @@ components:
             type: string
           description: Newest first. Empty if those who make this kind possible do
             not answer right now
+    ServerModpack:
+      required:
+      - source
+      - project
+      - name
+      - number
+      - page
+      - installed
+      - mods
+      - leftOut
+      - missing
+      - reminder
+      type: object
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        project:
+          type: string
+        name:
+          type: string
+        number:
+          type: string
+          description: What its makers call the version that the server has
+        page:
+          type: string
+          description: Where you can read about that version
+        installed:
+          type: boolean
+          description: Whether the server has it. Otherwise it gets it with its first
+            start
+        mods:
+          type: integer
+          format: int32
+          description: How many of its mods the server loads
+        leftOut:
+          type: array
+          items:
+            type: string
+          description: "The names of the mods that the server goes without, because\
+            \ they only do something in the game of a player"
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingFile"
+          description: What you have to download yourself before the server can have
+            it
+        newer:
+          $ref: "#/components/schemas/NewerModpack"
+          description: A newer version that nobody has asked for yet
+          type: object
+        reminder:
+          type: boolean
+          description: Whether Chunkyard tells you about that one
+        last:
+          $ref: "#/components/schemas/LastModpackUpdate"
+          description: "The last update, as long as you can undo it"
+          type: object
+        setback:
+          $ref: "#/components/schemas/UpgradeSetback"
+          description: Why the last update did not work out
+          type: object
     ServerOptions:
       required:
       - kinds
@@ -1181,6 +1489,11 @@ components:
         value:
           type: string
           description: "Always as text, such as \"true\" or \"20\""
+    Source:
+      type: string
+      enum:
+      - MODRINTH
+      - CURSEFORGE
     TextFile:
       required:
       - path
@@ -1212,6 +1525,14 @@ components:
             examples:
             - 2022-03-10T16:15:50Z
           description: "When it was changed here, newest first"
+    Topic:
+      type: string
+      enum:
+      - ALL
+      - ADVENTURE
+      - BUILDING
+      - MAGIC
+      - MACHINES
     UUID:
       type: string
       format: uuid
@@ -1263,10 +1584,10 @@ components:
         "on":
           type: boolean
     UpgradeSetback:
+      type: object
       required:
       - version
       - why
-      type: object
       properties:
         version:
           type: string
@@ -1325,9 +1646,11 @@ components:
     What:
       type: string
       enum:
+      - MODPACK
       - BACK_UP
       - CHANGE
       - TAKE_BACK
+      - LEAVE_OUT
       - MINECRAFT
       - JAVA
       - INSTALL
@@ -1421,6 +1744,108 @@ paths:
                 $ref: "#/components/schemas/BackupSettings"
         "400":
           description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/catalog/modpacks:
+    get:
+      summary: "Find modpacks that a server can have, up to 20 at a time"
+      operationId: searchModpacks
+      parameters:
+      - name: skip
+        in: query
+        schema:
+          description: How many you have seen already
+          format: int32
+          type: integer
+          default: 0
+      - name: source
+        in: query
+        schema:
+          allOf:
+          - $ref: "#/components/schemas/Source"
+          - default: MODRINTH
+      - name: topic
+        in: query
+        schema:
+          allOf:
+          - $ref: "#/components/schemas/Topic"
+          - default: ALL
+      - name: words
+        in: query
+        schema:
+          description: "What to look for. Without it, you get what most people use"
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModpackOffer"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/catalog/modpacks/{source}/{project}:
+    get:
+      summary: What a new server with the newest version of a modpack would be
+      operationId: getModpack
+      parameters:
+      - name: project
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: source
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Source"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Modpack"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/catalog/modpacks/{source}/{project}/picture:
+    get:
+      summary: The picture of a modpack
+      operationId: getModpackPicture
+      parameters:
+      - name: project
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: source
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Source"
+      responses:
+        "200":
+          description: OK
+          content:
+            image/*:
+              schema:
+                format: binary
+                type: string
         default:
           description: Any failure
           content:
@@ -1557,7 +1982,8 @@ paths:
   /api/v1/join/{key}/pack:
     get:
       summary: "All mods that friends need, in one file for their launcher"
-      description: "In the format of Modrinth, which most launchers understand."
+      description: "In the format of Modrinth, which most launchers understand. With\
+        \ a modpack, it has that inside."
       operationId: getPack
       parameters:
       - name: key
@@ -1708,8 +2134,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
     post:
       summary: Create a server
-      description: Answers at once. The status of the server then says how far it
-        is with its first start.
+      description: "Answers at once. The status of the server then says how far it\
+        \ is with its first start. With a modpack, it only starts if you do not have\
+        \ to download any of its files yourself."
       operationId: createServer
       requestBody:
         content:
@@ -2194,6 +2621,194 @@ paths:
       responses:
         "204":
           description: Uploaded
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack:
+    get:
+      summary: The modpack of a server
+      description: There is nothing here if somebody has chosen the mods of the server
+        one by one.
+      operationId: getServerModpack
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerModpack"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack/files:
+    post:
+      summary: Bring a file that the modpack needs and only you can download
+      description: "Its content tells which one it is, so its name does not matter."
+      operationId: bringModpackFile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: name
+        in: query
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerModpack"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack/update:
+    post:
+      summary: Update a server to the newest version of its modpack
+      description: "Answers at once. Whoever is playing gets a warning. Then the server\
+        \ is backed up, gets everything it needs and starts. If it does not start,\
+        \ it goes back on its own."
+      operationId: updateModpack
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    get:
+      summary: What the update to the newest version would change
+      operationId: checkModpackUpdate
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModpackCheck"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack/update/news:
+    get:
+      summary: What is new in the newest version
+      operationId: getModpackNews
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModNews"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack/update/reminder:
+    put:
+      summary: Choose whether Chunkyard tells you about the newest version
+      operationId: remindOfModpackUpdate
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModpackReminder"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerModpack"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/modpack/update/undo:
+    post:
+      summary: Take a server back to the moment right before the last update of its
+        modpack
+      description: "Answers at once. The current state is backed up before, so that\
+        \ you can come back to it."
+      operationId: undoModpackUpdate
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
         default:
           description: Any failure
           content:

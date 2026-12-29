@@ -19,7 +19,9 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
 import chunkyard.core.mod.OpenPack;
+import chunkyard.core.mod.OpenPack.ModpackForFriends;
 import chunkyard.core.mod.OpenPack.PackContent;
+import chunkyard.core.mod.Source;
 import chunkyard.core.server.JoinKey;
 import chunkyard.core.server.JoinPage;
 import chunkyard.core.server.OpenJoinPage;
@@ -58,7 +60,7 @@ class JoinResource {
     @APIResponse(responseCode = "200", description = "OK",
             content = @Content(mediaType = PACK, schema = @Schema(type = SchemaType.STRING, format = "binary")))
     @Operation(operationId = "getPack", summary = "All mods that friends need, in one file for their launcher",
-            description = "In the format of Modrinth, which most launchers understand.")
+            description = "In the format of Modrinth, which most launchers understand. With a modpack, it has that inside.")
     public Response pack(@PathParam("key") String key) {
         JoinKey friend = new JoinKey(key);
         String address = addresses.forPort(openJoinPage.open(friend).port());
@@ -77,13 +79,30 @@ class JoinResource {
             @Schema(description = "Left out if the normal game is all that friends can use") PackView pack) {
     }
 
-    @Schema(name = "FriendPack", requiredProperties = {"needed", "extras", "changed"})
-    record PackView(@Schema(description = "The mods without which nobody can join") List<String> needed,
+    @Schema(name = "FriendPack", requiredProperties = {"needed", "extras"})
+    record PackView(
+            @Schema(description = "The mods without which nobody can join. With a modpack, only those added to it")
+            List<String> needed,
             @Schema(description = "The mods that make it nicer") List<String> extras,
-            @Schema(description = "Whoever has an older one should get it again") Instant changed) {
+            @Schema(description = "Whoever has an older one should get it again") Instant changed,
+            @Schema(description = "The modpack that friends need as well") FriendModpackView modpack) {
 
         private static PackView of(PackContent content) {
-            return new PackView(content.needed(), content.extras(), content.changed());
+            return new PackView(content.needed(), content.extras(), content.changed().orElse(null),
+                    content.modpack().map(FriendModpackView::of).orElse(null));
+        }
+    }
+
+    @Schema(name = "FriendModpack", requiredProperties = {"source", "project", "release", "name", "number", "page", "whole"})
+    record FriendModpackView(Source source, String project, @Schema(description = "Which version friends need") String release,
+            String name, @Schema(description = "What its makers call that version") String number,
+            @Schema(description = "Where friends get that version") String page,
+            @Schema(description = "Whether that is all they need, because nobody has added or turned off a mod")
+            boolean whole) {
+
+        private static FriendModpackView of(ModpackForFriends modpack) {
+            return new FriendModpackView(modpack.source(), modpack.project(), modpack.release(), modpack.name(),
+                    modpack.number(), modpack.page(), modpack.whole());
         }
     }
 }

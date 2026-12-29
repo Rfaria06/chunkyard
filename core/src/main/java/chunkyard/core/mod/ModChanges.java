@@ -17,6 +17,7 @@ import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.backup.BackupId;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.mod.ModShelf.Trial;
+import chunkyard.core.mod.ModpackRepair.Cure;
 import chunkyard.core.mod.port.ModCatalog;
 import chunkyard.core.server.Exchange;
 import chunkyard.core.server.LogLine;
@@ -31,8 +32,9 @@ import chunkyard.core.setting.SettingMove;
 import chunkyard.core.world.WorldShelf;
 
 /**
- * Changes the mods of a server when it starts, or its version of Minecraft together with them, and brings back everything
- * as it was if it does not get through that start. The world goes back as well, because it may already have changed.
+ * Changes the mods of a server when it starts, or its version of Minecraft or of its modpack together with them, and brings
+ * back everything as it was if it does not get through that start. The world goes back as well, because it may already have
+ * changed.
  *
  * <p>As long as nobody could join, there is a note about the trial in the server's folder. So whatever happens to
  * Chunkyard or the computer in the middle, the next start begins with taking back what may only be half done.
@@ -40,6 +42,9 @@ import chunkyard.core.world.WorldShelf;
 public final class ModChanges implements StartChanges {
 
     private static final Logger LOG = System.getLogger(ModChanges.class.getName());
+
+    /** Whoever puts more than that into a modpack for servers has probably never tried it on one. */
+    private static final int MOST_CURES = 15;
 
     private final ModShelf shelf;
     private final ModCatalog catalog;
@@ -51,9 +56,14 @@ public final class ModChanges implements StartChanges {
     private final InstantSource clock;
     /** Not written down, so that no server gets another version long after somebody asked for it. */
     private final Map<ServerId, Upgrade> upgrades = new ConcurrentHashMap<>();
+    private final ModpackInstaller installer;
+    private final ModpackRepair repair;
+    /** How often a server was helped through the start that it is trying right now. */
+    private final Map<ServerId, Integer> cured = new ConcurrentHashMap<>();
+    private final Map<ServerId, Cure> cures = new ConcurrentHashMap<>();
 
     public ModChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders, SafetyNet net,
-            WorldShelf worlds, SettingMove settings, InstantSource clock) {
+            WorldShelf worlds, SettingMove settings, ModpackInstaller installer, InstantSource clock) {
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
@@ -61,11 +71,13 @@ public final class ModChanges implements StartChanges {
         this.net = net;
         this.worlds = worlds;
         this.settings = settings;
+        this.installer = installer;
+        this.repair = new ModpackRepair(shelf, catalog, folders, clock);
         this.clock = clock;
     }
 
     /**
-     * Another version of Minecraft for the next start.
+     * Another version of Minecraft or of its modpack for the next start.
      *
      * @return false if somebody else already wants one
      */
@@ -85,21 +97,65 @@ public final class ModChanges implements StartChanges {
 
     @Override
     public Server make(Server server, Progress progress) {
+        Optional<ModpackWish> wish = shelf.wish(server.id());
+        if (wish.isPresent()) {
+            return firstModpack(server, wish.get(), progress);
+        }
         Optional<Upgrade> upgrade = Optional.ofNullable(upgrades.remove(server.id()));
         Optional<Trial> trial = shelf.trial(server.id());
+        boolean goesOn = trial.flatMap(Trial::modpack).isPresent()
+                && (cured.containsKey(server.id()) || trial.flatMap(Trial::backup).isEmpty());
+        if (goesOn) {
+            return server;
+        }
         Server now = server;
         if (trial.isPresent()) {
             now = goBack(server, false, progress);
             upgrade = upgradeAgain(now, trial.get());
         }
         if (upgrade.isPresent()) {
-            return upgrade(now, upgrade.get(), progress);
+            return upgrade.get().modpack().isPresent()
+                    ? updateModpack(now, upgrade.get(), upgrade.get().modpack().get(), progress)
+                    : upgrade(now, upgrade.get(), progress);
         }
         Changes changes = shelf.changes(server.id());
         if (!changes.isEmpty() && !changes.stopped()) {
             changeMods(now, changes, progress);
         }
         return now;
+    }
+
+    /** Without its modpack, the server would be something else than what somebody wanted, so it does not start then. */
+    private Server firstModpack(Server server, ModpackWish wish, Progress progress) {
+        ModpackMove move = installer.prepare(server, wish, progress.with(Step.What.MODPACK));
+        carryOut(server, move.next(), move.changes(), Optional.of(move), progress);
+        shelf.forgetWish(server.id());
+        return move.next();
+    }
+
+    private Server updateModpack(Server server, Upgrade upgrade, ModpackRelease release, Progress progress) {
+        try {
+            ModpackMove move = installer.prepare(server, release, progress.with(Step.What.MODPACK));
+            carryOut(server, move.next(), move.changes().by(upgrade.by()), Optional.of(move), progress);
+            return move.next();
+        } catch (ChunkyardException e) {
+            LOG.log(Level.WARNING, "The server " + server.name() + " keeps the version of its modpack", e);
+            Server now = endTrialAfter(e, server, progress);
+            shelf.setBackModpack(server.id(), new UpgradeSetback(release.number(), new Setback(e.code(), false, List.of())));
+            return now;
+        }
+    }
+
+    /** What could not be carried out at all leaves the server as it was, unless it stopped halfway. */
+    private Server endTrialAfter(ChunkyardException problem, Server server, Progress progress) {
+        if (shelf.trial(server.id()).isEmpty()) {
+            return server;
+        }
+        if (problem.code() == ErrorCode.STOPPED_HALFWAY) {
+            return goBack(server, false, progress);
+        }
+        shelf.endTrial(server.id(), true, false);
+        return server;
     }
 
     /** The server was ended before anybody could join, so nobody knows yet whether it would have worked. */
@@ -118,18 +174,11 @@ public final class ModChanges implements StartChanges {
 
     private Server upgrade(Server server, Upgrade upgrade, Progress progress) {
         try {
-            carryOut(server, upgrade.next(), upgrade.mods().changes().by(upgrade.by()), progress);
+            carryOut(server, upgrade.next(), upgrade.mods().changes().by(upgrade.by()), Optional.empty(), progress);
             return upgrade.next();
         } catch (ChunkyardException e) {
             LOG.log(Level.WARNING, "The server " + server.name() + " keeps its version of Minecraft", e);
-            Server now = server;
-            if (shelf.trial(server.id()).isPresent()) {
-                if (e.code() == ErrorCode.STOPPED_HALFWAY) {
-                    now = goBack(server, false, progress);
-                } else {
-                    shelf.endTrial(server.id(), true, false);
-                }
-            }
+            Server now = endTrialAfter(e, server, progress);
             shelf.setBack(server.id(),
                     new UpgradeSetback(upgrade.next().version(), new Setback(e.code(), false, List.of())));
             return now;
@@ -138,27 +187,26 @@ public final class ModChanges implements StartChanges {
 
     private void changeMods(Server server, Changes changes, Progress progress) {
         try {
-            carryOut(server, server, changes, progress);
+            carryOut(server, server, changes, Optional.empty(), progress);
         } catch (ChunkyardException e) {
             LOG.log(Level.WARNING, "The server " + server.name() + " starts without the changes to its mods", e);
-            if (shelf.trial(server.id()).isPresent()) {
-                if (e.code() == ErrorCode.STOPPED_HALFWAY) {
-                    goBack(server, false, progress);
-                } else {
-                    shelf.endTrial(server.id(), true, false);
-                }
-            }
+            endTrialAfter(e, server, progress);
             shelf.setBack(server.id(), new Setback(e.code(), false, List.of()));
         }
     }
 
-    /** @param next the server as it is afterwards, which can have another version of Minecraft */
-    private void carryOut(Server server, Server next, Changes changes, Progress progress) {
+    /**
+     * @param next    the server as it is afterwards, which can have another version of Minecraft
+     * @param modpack what else changes, if it gets a modpack or another version of it
+     */
+    private void carryOut(Server server, Server next, Changes changes, Optional<ModpackMove> modpack, Progress progress) {
         Optional<String> version = Optional.of(next.version()).filter(other -> !other.equals(server.version()));
         // A server without a world has nothing to lose, and nothing to go back to either.
         Optional<BackupId> backup = worlds.hasBeenPlayed(server.id())
                 ? Optional.of(net.saveBefore(server,
-                        version.isPresent() ? Reason.BEFORE_UPGRADE : Reason.BEFORE_CHANGING_MODS, changes.by(),
+                        modpack.isPresent() ? Reason.BEFORE_MODPACK_UPDATE
+                                : version.isPresent() ? Reason.BEFORE_UPGRADE : Reason.BEFORE_CHANGING_MODS,
+                        changes.by(),
                         progress.with(Step.What.BACK_UP, version)::accept))
                 : Optional.empty();
         List<Mod> installed = shelf.installed(server);
@@ -167,17 +215,32 @@ public final class ModChanges implements StartChanges {
             Optional<Mod> now = installed.stream().filter(mod -> mod.file().equals(file)).findFirst();
             now.ifPresent(mod -> exchange.remove(ModShelf.pathOf(server, mod)));
             wish.ifPresent(mod -> exchange.put(ModShelf.pathOf(server, mod), mod.sha1(), mod.size(),
-                    () -> content(server, now, mod)));
+                    modpack.map(ModpackMove::jars).map(jars -> jars.get(mod.file()))
+                            .orElse(() -> content(server, now, mod))));
         });
-        Runnable noteBuild = version.isPresent() ? programs.bringUpToDate(next, exchange)
+        modpack.ifPresent(move -> {
+            move.files().forEach((path, file) -> exchange.put(path, file.checksum(), file.size(), file.source()));
+            move.gone().forEach(exchange::remove);
+        });
+        Runnable noteBuild = modpack.isPresent()
+                ? programs.bringTo(next, modpack.get().build(), modpack.get().pack().number(), exchange)
+                : version.isPresent() ? programs.bringUpToDate(next, exchange)
                 : changes.software() ? bringUpToDate(server, exchange) : () -> {
                 };
-        shelf.startTrial(server.id(), changes, backup, version);
+        cured.remove(server.id());
+        shelf.startTrial(server.id(), changes, backup, version, modpack.map(move -> move.pack().number()));
         exchange.carryOut(folders, server.id(), clock, progress.with(Step.What.CHANGE, version));
         noteBuild.run();
         version.ifPresent(other -> settings.carryOver(server, other));
-        if (server.kind().extras().isPresent()) {
-            noteMods(server, changes.madeTo(installed));
+        modpack.ifPresent(move -> {
+            settings.adopt(next, move.settings());
+            shelf.install(next.id(), move.pack());
+            shelf.forgetBrought(next.id());
+            installer.tidyUp(next.id());
+        });
+        if (next.kind().extras().isPresent()) {
+            noteMods(next, changes.madeTo(installed));
+            shelf.installed(next);
         }
     }
 
@@ -186,6 +249,8 @@ public final class ModChanges implements StartChanges {
         Map<String, Instant> written = folders.files(server.id()).stream()
                 .collect(Collectors.toMap(ServerFile::path, ServerFile::modified));
         shelf.install(server.id(), mods.stream()
+                // What a modpack brings and nobody knows says itself what it is, now that it is here.
+                .filter(mod -> !mod.packed() || mod.release().isPresent())
                 .map(mod -> mod.modified(written.getOrDefault(ModShelf.pathOf(server, mod), mod.modified())))
                 .toList());
     }
@@ -219,6 +284,8 @@ public final class ModChanges implements StartChanges {
         if (trial.isPresent()) {
             shelf.endTrial(id, false, false);
             shelf.forgetSetback(id);
+            cured.remove(id);
+            trial.get().modpack().ifPresent(_ -> shelf.forgetModpackSetback(id));
             trial.get().version().ifPresent(_ -> shelf.forgetUpgradeSetback(id));
         } else if (shelf.changes(id).isEmpty()) {
             shelf.forgetSetback(id);
@@ -228,12 +295,19 @@ public final class ModChanges implements StartChanges {
     @Override
     public boolean failed(Server server, List<LogLine> log) {
         Optional<Trial> trial = shelf.trial(server.id());
+        Optional<String> modpack = trial.flatMap(Trial::modpack);
+        if (modpack.isPresent() && canBeCured(server, log)) {
+            return true;
+        }
+        cured.remove(server.id());
         Optional<String> version = trial.flatMap(Trial::version);
         boolean canGoBack = trial.flatMap(Trial::backup).isPresent();
         List<String> reasons = new StartFailure(log).reasons();
-        if (canGoBack && version.isPresent()) {
-            ErrorCode problem = reasons.isEmpty() ? ErrorCode.SERVER_CRASHED : ErrorCode.MODS_KEEP_IT_DOWN;
-            shelf.setBack(server.id(), new UpgradeSetback(version.get(), new Setback(problem, true, reasons)));
+        if (canGoBack && (modpack.isPresent() || version.isPresent())) {
+            Setback setback = new Setback(reasons.isEmpty() ? ErrorCode.SERVER_CRASHED : ErrorCode.MODS_KEEP_IT_DOWN, true,
+                    reasons);
+            modpack.ifPresentOrElse(number -> shelf.setBackModpack(server.id(), new UpgradeSetback(number, setback)),
+                    () -> shelf.setBack(server.id(), new UpgradeSetback(version.get(), setback)));
         } else if (canGoBack || !reasons.isEmpty()) {
             shelf.setBack(server.id(), new Setback(ErrorCode.MODS_KEEP_IT_DOWN, canGoBack, reasons));
         }
@@ -244,8 +318,26 @@ public final class ModChanges implements StartChanges {
         return canGoBack;
     }
 
+    private boolean canBeCured(Server server, List<LogLine> log) {
+        int before = cured.getOrDefault(server.id(), 0);
+        if (before >= MOST_CURES) {
+            return false;
+        }
+        Optional<Cure> cure = repair.find(server, log);
+        cure.ifPresent(found -> {
+            cured.put(server.id(), before + 1);
+            cures.put(server.id(), found);
+        });
+        return cure.isPresent();
+    }
+
     @Override
     public Server takeBack(Server server, Progress progress) {
+        Cure cure = cures.remove(server.id());
+        if (cure != null) {
+            repair.carryOut(server, cure, progress.with(Step.What.LEAVE_OUT));
+            return server;
+        }
         return goBack(server, true, progress);
     }
 

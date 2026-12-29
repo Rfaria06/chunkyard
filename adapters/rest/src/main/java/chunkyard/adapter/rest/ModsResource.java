@@ -214,12 +214,15 @@ class ModsResource {
         }
     }
 
-    @Schema(name = "Mod", requiredProperties = {"id", "file", "name", "number", "friends", "on", "outdated", "neededBy"})
+    @Schema(name = "Mod", requiredProperties = {"id", "file", "name", "number", "friends", "on", "outdated", "packed",
+            "neededBy"})
     record ModView(@Schema(description = "Another one after an update") UUID id, String file, String name,
             @Schema(description = "Its version. Empty if nobody knows") String number, Friends friends, boolean on,
             @Schema(description = """
                     Whether it was turned off because it has no version for this Minecraft yet. Its next update turns it on \
                     again""") boolean outdated,
+            @Schema(description = "Whether it belongs to the modpack of the server, and changes together with it")
+            boolean packed,
             @Schema(description = "Left out if the catalog does not know this file") String project,
             @Schema(description = "Where you can read about it") String page,
             @Schema(description = "What happens to it with the next start") ModNow.Waiting waiting,
@@ -230,7 +233,7 @@ class ModsResource {
         private static ModView of(ModNow now) {
             Mod mod = now.mod();
             return new ModView(now.id().value(), mod.file(), mod.name(), mod.number(), now.friends(), mod.on(),
-                    mod.outdated(),
+                    mod.outdated(), mod.packed(),
                     mod.release().map(Release::project).orElse(null),
                     mod.release().map(Release::page).filter(page -> !page.isEmpty()).orElse(null),
                     now.waiting().orElse(null), now.next().orElse(null), now.update().map(UpdateView::of).orElse(null),

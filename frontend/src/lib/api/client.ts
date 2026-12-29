@@ -27,6 +27,10 @@ export type TextFile = components['schemas']['TextFile'];
 export type Upgrades = components['schemas']['Upgrades'];
 export type NextVersion = components['schemas']['NextVersion'];
 export type ModFit = components['schemas']['ModFit'];
+export type Source = components['schemas']['Source'];
+export type ModpackOffer = components['schemas']['ModpackOffer'];
+export type ServerModpack = components['schemas']['ServerModpack'];
+export type ModpackCheck = components['schemas']['ModpackCheck'];
 type ApiError = components['schemas']['ApiError'];
 
 /** How long to wait before asking again, in milliseconds. */

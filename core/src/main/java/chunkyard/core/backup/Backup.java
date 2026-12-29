@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.world.WorldId;
 
 /**
@@ -35,15 +36,18 @@ public record Backup(BackupId id, ServerId server, Instant at, Reason reason, Us
         /** Taken so that the server can go back if it does not like its new mods or plugins. */
         BEFORE_CHANGING_MODS,
         /** Taken so that the server can go back to the version of Minecraft that it had. */
-        BEFORE_UPGRADE
+        BEFORE_UPGRADE,
+        /** Taken so that the server can go back to the version of its modpack that it had. */
+        BEFORE_MODPACK_UPDATE
     }
 
     /**
      * @param version of Minecraft
+     * @param modpack which version of its modpack the server had, if it had one
      * @param played  how long somebody had played on the server until then, all in all. Zero in the first backups, which did
      *                not say it
      */
-    public record ServerThen(String version, int java, Duration played) {
+    public record ServerThen(ServerKind kind, String version, int java, Duration played, Optional<String> modpack) {
     }
 
     /** @param name as it was then, or empty for a first world that nobody had named */

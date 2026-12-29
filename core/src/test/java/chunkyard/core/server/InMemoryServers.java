@@ -49,8 +49,8 @@ public final class InMemoryServers implements Servers {
     }
 
     @Override
-    public void setVersion(ServerId id, String version, int java) {
-        change(id, server -> server.onVersion(version, java));
+    public void setVersion(ServerId id, ServerKind kind, String version, int java) {
+        change(id, server -> server.madeOf(kind, version, java));
     }
 
     @Override

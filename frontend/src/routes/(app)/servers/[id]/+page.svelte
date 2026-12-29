@@ -59,7 +59,15 @@
 			</Button>
 		</Tile>
 	{/if}
-	{#if upgrades}
+	{#if data.modpack}
+		{const { name, number, newer } = $derived(data.modpack)}
+		<Tile name={t.server.modpack} value={number}>
+			<p class="muted">{name}. {t.server.modpackMinecraft(server.version)}.</p>
+			<Button quiet href="{pageOf(server)}/mods">
+				{newer ? t.server.modpackNewer(newer.number) : t.attention.look}
+			</Button>
+		</Tile>
+	{:else if upgrades}
 		<Tile
 			name={nextVersion ? t.server.nextVersion : t.server.minecraft}
 			value={nextVersion ?? server.version}

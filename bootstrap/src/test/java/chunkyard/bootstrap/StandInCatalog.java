@@ -58,23 +58,34 @@ class StandInCatalog implements ModCatalog {
                         checksum("SHA-512", content), content.length));
     }
 
-    /** What a real one has to have as well. */
+    /** Says about itself what real ones for Fabric and for NeoForge do. */
     static byte[] jar(String project, int number) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            ZipEntry entry = new ZipEntry("fabric.mod.json");
-            entry.setTime(0);
-            zip.putNextEntry(entry);
-            zip.write("""
-                    {"schemaVersion": 1, "id": "%s", "name": "My %s", "version": "1.%d"}
-                    """.formatted(project, project, number).getBytes(StandardCharsets.UTF_8));
+            add(zip, "fabric.mod.json", """
+                    {"schemaVersion": 1, "id": "%s", "name": "My %1$s", "version": "1.%d"}
+                    """.formatted(project, number));
+            add(zip, "META-INF/neoforge.mods.toml", """
+                    [[mods]]
+                    modId = "%s"
+                    displayName = "My %1$s"
+                    version = "1.%d"
+                    """.formatted(project, number));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         return bytes.toByteArray();
     }
 
-    private static String checksum(String algorithm, byte[] content) {
+    /** Always comes to the same bytes. */
+    static void add(ZipOutputStream zip, String path, String content) throws IOException {
+        ZipEntry entry = new ZipEntry(path);
+        entry.setTime(0);
+        zip.putNextEntry(entry);
+        zip.write(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String checksum(String algorithm, byte[] content) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(content));
         } catch (NoSuchAlgorithmException e) {
@@ -109,11 +120,12 @@ class StandInCatalog implements ModCatalog {
                 release.page(), new Jar("broken-glass.jar", jar.address(), jar.sha1(), jar.sha512(), jar.size()));
     }
 
-    /** Also knows the first version of the backpacks. */
+    /** Also knows the first version of the backpacks, and shaders, which are only in a modpack. */
     @Override
     public Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s) {
         Map<String, Release> found = new HashMap<>();
-        Stream.concat(NEWEST.stream(), Stream.of(release("backpacks", 1, Friends.NEED_IT, List.of("library"))))
+        Stream.concat(NEWEST.stream(), Stream.of(release("backpacks", 1, Friends.NEED_IT, List.of("library")),
+                        release("shaders", 1, Friends.ONLY_THEY_USE_IT, List.of())))
                 .filter(release -> sha1s.contains(release.jar().sha1()))
                 .forEach(release -> found.put(release.jar().sha1(), release));
         return found;

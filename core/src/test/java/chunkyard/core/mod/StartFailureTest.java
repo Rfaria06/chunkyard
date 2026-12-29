@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import chunkyard.core.mod.StartFailure.Missing;
 import chunkyard.core.server.LogLine;
 import chunkyard.core.server.LogLine.Kind;
 
@@ -50,6 +51,32 @@ class StartFailureTest {
         assertThat(reasons("""
                 net.minecraftforge.fml.common.LoaderExceptionModCrash: Caught exception from Trinkets and Baubles (xat)"""))
                 .containsExactly("Caught exception from Trinkets and Baubles (xat)");
+    }
+
+    @Test
+    void knowsWhichModsLookForTheGameOfAPlayer() {
+        assertThat(new StartFailure(log("""
+                \tCIT Resewn (citresewn) has failed to load correctly
+                java.lang.NoClassDefFoundError: net/minecraft/client/renderer/texture/atlas/SpriteSource
+                \tMagic (magic) has failed to load correctly
+                java.lang.NullPointerException: null""")).onlyForPlayers()).containsExactly("citresewn");
+        assertThat(new StartFailure(log("""
+                java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'zoom' at 'a.B'!
+                \tat net.fabricmc.loader.impl.entrypoint.EntrypointUtils.lambda$invoke0$0(EntrypointUtils.java:51)
+                Caused by: java.lang.RuntimeException: Cannot load class net.minecraft.class_310 in environment type SERVER"""))
+                .onlyForPlayers()).containsExactly("zoom");
+    }
+
+    @Test
+    void knowsWhichModsMissWhat() {
+        assertThat(new StartFailure(log("""
+                \t - Mod 'FancyMenu' (fancymenu) 3.9.14 requires version 1.0.6 or later of melody, which is missing!
+                \t - Mod 'Riding' (immortal_riding) 1.0.0+1.20.1 requires any version of necronomicon, which is missing!
+                \tMod ID: 'core', Requested by: 'backpacks', Expected range: '[1.5.56,)', Actual version: '[MISSING]'
+                \tMod ID: 'minecraft', Requested by: 'old', Expected range: '[1.20]', Actual version: '1.21.1'
+                net.minecraftforge.fml.common.MissingModsException: Mod botania (Botania) requires [baubles@[1.5.2,)]"""))
+                .missing()).containsExactly(new Missing("melody", "fancymenu"), new Missing("necronomicon", "immortal_riding"),
+                        new Missing("core", "backpacks"), new Missing("baubles", "botania"));
     }
 
     @Test

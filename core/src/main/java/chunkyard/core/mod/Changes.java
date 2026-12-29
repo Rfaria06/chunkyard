@@ -58,14 +58,19 @@ record Changes(Map<String, Optional<Mod>> wishes, boolean software, Optional<Str
         return new Changes(wishes, software, by, stopped);
     }
 
+    /** Which file a mod has now, by the one that it has after its next start. */
+    String fileBefore(String file) {
+        return wishes.entrySet().stream()
+                .filter(wish -> wish.getValue().filter(mod -> mod.file().equals(file)).isPresent())
+                .map(Map.Entry::getKey)
+                .findFirst().orElse(file);
+    }
+
     /** Both together, where the later ones may be about files that only these changes have brought. */
     Changes then(Changes later) {
         Map<String, Optional<Mod>> both = new LinkedHashMap<>(wishes);
         later.wishes().forEach((file, wish) -> {
-            String before = wishes.entrySet().stream()
-                    .filter(earlier -> earlier.getValue().filter(mod -> mod.file().equals(file)).isPresent())
-                    .map(Map.Entry::getKey)
-                    .findFirst().orElse(file);
+            String before = fileBefore(file);
             if (wish.isEmpty() && before.equals(file) && wishes.containsKey(file)) {
                 both.remove(file);
             } else {

@@ -112,7 +112,8 @@ public final class UpgradeWatch implements OtherTasks {
                 Optional.of(version));
     }
 
+    /** A modpack only works with the version of Minecraft that it is made for, so those servers wait for the modpack. */
     private Stream<Server> servers() {
-        return fleet.all().stream().map(ServerNow::server);
+        return fleet.all().stream().map(ServerNow::server).filter(server -> !shelf.hasModpack(server.id()));
     }
 }

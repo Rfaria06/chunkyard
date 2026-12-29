@@ -25,7 +25,7 @@ public final class BackupTestVault {
     public BackupTestVault(Playground ground, BackupVault vault, WorldShelf shelf, ZoneId zone) {
         this.vault = vault;
         runner = new JobRunner(jobs, ground.threads, () -> ground.runtime.now);
-        net = new SafetyNet(vault, shelf, () -> ground.runtime.now);
+        net = new SafetyNet(vault, shelf, ground.programs, () -> ground.runtime.now);
         new BackupWork(ground.fleet, vault, net, shelf, zone).teach(runner);
     }
 

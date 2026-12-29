@@ -14,6 +14,8 @@ export function describe(backup: Backup) {
 			return t.world.beforeChangingMods;
 		case 'BEFORE_UPGRADE':
 			return t.world.beforeUpgrade(backup.version);
+		case 'BEFORE_MODPACK_UPDATE':
+			return t.world.beforeModpackUpdate(backup.modpack);
 		case 'ASKED':
 			return t.world.asked(backup.madeBy ?? t.app);
 		case 'PLAYED':

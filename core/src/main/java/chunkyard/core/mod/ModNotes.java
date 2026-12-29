@@ -26,6 +26,7 @@ final class ModNotes {
         put(start + "on", String.valueOf(mod.on()));
         put(start + "outdated", String.valueOf(mod.outdated()));
         put(start + "chosen", String.valueOf(mod.chosen()));
+        put(start + "packed", String.valueOf(mod.packed()));
         put(start + "sha1", mod.sha1());
         put(start + "size", String.valueOf(mod.size()));
         put(start + "modified", mod.modified().toString());
@@ -39,6 +40,7 @@ final class ModNotes {
         return Optional.of(new Mod(get(start + "file"), get(start + "name"), get(start + "number"),
                 Friends.valueOf(get(start + "friends")), Boolean.parseBoolean(get(start + "on")),
                 Boolean.parseBoolean(get(start + "outdated")), Boolean.parseBoolean(get(start + "chosen")),
+                Boolean.parseBoolean(get(start + "packed")),
                 get(start + "sha1"), Long.parseLong(get(start + "size")), Instant.parse(get(start + "modified")), readRelease(start + "release.")));
     }
 
@@ -73,7 +75,7 @@ final class ModNotes {
     }
 
     /** A mod can write into the folder of its server, but must not lead people anywhere it likes. */
-    private static String link(String page) {
+    static String link(String page) {
         return page.startsWith("https://") ? page : "";
     }
 

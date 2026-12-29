@@ -83,6 +83,17 @@ class LocalServerFoldersTest {
         assertThat(uploads.resolve("upload-new")).exists();
     }
 
+    @Test
+    void unpacksEverythingOfAModpack() throws IOException {
+        folders.unpack(server, ".chunkyard/modpack", zip("overrides/config/a.toml", "server-overrides/mods/b.jar"));
+
+        assertThat(folders.read(server, ".chunkyard/modpack/overrides/config/a.toml")).contains("overrides/config/a.toml");
+        assertThat(folders.read(server, ".chunkyard/modpack/server-overrides/mods/b.jar")).isPresent();
+        assertThatExceptionOfType(ChunkyardException.class)
+                .isThrownBy(() -> folders.unpack(server, "other", zip("overrides/../../../../escaped.txt")))
+                .extracting(ChunkyardException::code).isEqualTo(ErrorCode.UPLOAD_BROKEN);
+    }
+
     private void assertUploadRefused(ErrorCode code, InputStream zip) {
         assertThatExceptionOfType(ChunkyardException.class).isThrownBy(() -> folders.unpackWorld(server, "one", zip))
                 .extracting(ChunkyardException::code).isEqualTo(code);

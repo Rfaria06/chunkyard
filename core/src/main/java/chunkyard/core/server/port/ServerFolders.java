@@ -38,6 +38,14 @@ public interface ServerFolders {
      */
     void unpackWorld(ServerId server, String folder, InputStream zip);
 
+    /**
+     * Unpacks a zip with whatever is in it. The folder only shows up once it is complete.
+     *
+     * @param folder does not exist yet
+     * @throws chunkyard.core.ChunkyardException with {@code UPLOAD_BROKEN} or {@code DISK_FULL}
+     */
+    void unpack(ServerId server, String folder, InputStream zip);
+
     /** Every file of the server, without links. */
     List<ServerFile> files(ServerId server);
 
@@ -60,7 +68,11 @@ public interface ServerFolders {
     /** Collects new files next to the server's own, so that nothing has changed if one of them cannot be read. */
     interface Replacement extends AutoCloseable {
 
-        /** @throws chunkyard.core.ChunkyardException with {@code DISK_FULL} */
+        /**
+         * Can be called for several files at the same time.
+         *
+         * @throws chunkyard.core.ChunkyardException with {@code DISK_FULL}
+         */
         void add(ServerFile file, InputStream content);
 
         /** Puts the collected files in their place and deletes the others that are given, and what is empty around them. */

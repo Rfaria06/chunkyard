@@ -16,17 +16,23 @@
 		{ kind: 'VANILLA', name: words.vanilla, text: words.vanillaText, picture: 'MEADOW' },
 		{ kind: 'PAPER', name: words.plugins, text: words.pluginsText, picture: 'DESERT' },
 		{ kind: 'MODS', name: words.mods, text: words.modsText, picture: 'SNOW' },
-		{ kind: undefined, name: words.modpack, text: words.modpackText, picture: 'CRYSTAL' }
+		{ kind: 'MODPACK', name: words.modpack, text: words.modpackText, picture: 'CRYSTAL' }
 	] as const;
+	type Card = (typeof kinds)[number]['kind'];
 	/** Most mods are only made for one of these. */
 	const loaders = ['FABRIC', 'NEOFORGE', 'FORGE'] as const;
 
-	let chosen = $state<'VANILLA' | 'PAPER' | 'MODS'>('VANILLA');
+	let chosen = $derived<Card>(data.modpack ? 'MODPACK' : 'VANILLA');
 	let loader = $state<(typeof loaders)[number]>('FABRIC');
-	const kind = $derived<Server['kind']>(chosen === 'MODS' ? loader : chosen);
+	/** Decides about everything that somebody could choose otherwise. */
+	const modpack = $derived(chosen === 'MODPACK' ? data.modpack : undefined);
+	const kind = $derived<Server['kind']>(
+		chosen === 'MODS' ? loader : chosen === 'MODPACK' ? 'VANILLA' : chosen
+	);
 	const versionsOf = (kind: Server['kind']) =>
 		data.options.kinds.find((options) => options.kind === kind)?.versions ?? [];
-	const canRun = (card: 'VANILLA' | 'PAPER' | 'MODS') =>
+	const canRun = (card: Card) =>
+		card === 'MODPACK' ||
 		(card === 'MODS' ? loaders : [card]).some((kind) => versionsOf(kind).length);
 	const versions = $derived(versionsOf(kind));
 	const newestName = $derived(
@@ -34,14 +40,15 @@
 			? t.newServer.newest(versions[0]!)
 			: t.newServer.newestReady(versions[0]!)
 	);
-	const start = $derived(chosen !== 'MODS');
+	const start = $derived(chosen !== 'MODS' && !modpack?.missing.length);
+	const suggestedMemory = $derived(modpack?.memory ?? data.options.suggestedMemory);
 	const amounts = $derived(
-		[2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64]
+		[2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 24, 32, 48, 64]
 			.map((gigabytes) => gigabytes * 1024)
 			.filter((amount) => amount >= data.options.minMemory && amount <= data.options.maxMemory)
 	);
 
-	let name = $state('');
+	let name = $derived(data.modpack?.name.slice(0, 40) ?? '');
 	let licenceAccepted = $state(false);
 	// Undefined means that Chunkyard chooses, also if a newer version comes out before the form is sent.
 	let version = $state<string>();
@@ -50,12 +57,21 @@
 	let creating = $state(false);
 	let problem = $state('');
 
+	function choose(card: Card) {
+		version = undefined;
+		memory = undefined;
+		if (card === 'MODPACK' && !data.modpack) goto('/modpacks');
+	}
+
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
 		creating = true;
 		problem = '';
 		try {
-			const body = { name, kind, version, memory, start, licenceAccepted };
+			const { source, project } = modpack ?? {};
+			const body = project
+				? { name, modpack: { source, project }, memory, licenceAccepted }
+				: { name, kind, version, memory, start, licenceAccepted };
 			const server = await ask(api.POST('/api/v1/servers', { body }));
 			live.add(server);
 			await goto(start ? pageOf(server) : `${pageOf(server)}/mods`);
@@ -66,12 +82,16 @@
 	}
 </script>
 
-<Page icon="servers" name={t.servers.new} title={t.newServer.title}>
+{#snippet browse()}
+	<Button href="/modpacks">{t.newServer.browse}</Button>
+{/snippet}
+
+<Page icon="servers" name={t.servers.new} title={t.newServer.title} action={browse}>
 	<form onsubmit={create}>
 		<fieldset>
 			<legend>{t.newServer.kind}</legend>
 			{#each kinds as { kind: value, name, text, picture } (picture)}
-				{const missing = $derived(!value ? words.later : canRun(value) ? '' : words.unreachable)}
+				{const missing = $derived(canRun(value) ? '' : words.unreachable)}
 				<label class={['kind', { later: missing }]} style:--glow={worlds[picture].glow}>
 					<span class="picture">
 						<World {picture} width={130} />
@@ -80,7 +100,7 @@
 							name="kind"
 							{value}
 							bind:group={chosen}
-							onchange={() => (version = undefined)}
+							onchange={() => choose(value)}
 							disabled={missing !== ''}
 						/>
 					</span>
@@ -120,9 +140,21 @@
 				</label>
 				<div class="send">
 					<Button main submit disabled={creating}>
-						{start ? t.newServer.create : t.newServer.createAndChoose}
+						{start
+							? t.newServer.create
+							: modpack
+								? t.newServer.createWithFiles
+								: t.newServer.createAndChoose}
 					</Button>
-					<p class="muted">{start ? t.newServer.wait : t.newServer.waitForMods}</p>
+					<p class="muted">
+						{#if modpack}
+							{start
+								? t.newServer.waitForModpack
+								: t.newServer.waitForFiles(modpack.missing.length)}
+						{:else}
+							{start ? t.newServer.wait : t.newServer.waitForMods}
+						{/if}
+					</p>
 				</div>
 				{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 			</div>
@@ -135,6 +167,12 @@
 					{/if}
 				</header>
 				<dl>
+					{#if modpack}
+						<div>
+							<dt>{t.newServer.modpack}</dt>
+							<dd>{modpack.name} {modpack.number}</dd>
+						</div>
+					{/if}
 					{#if chosen === 'MODS'}
 						<div>
 							<dt><label for="loader">{t.newServer.modsFor}</label></dt>
@@ -157,7 +195,9 @@
 					<div>
 						<dt><label for="version">{t.newServer.version}</label></dt>
 						<dd>
-							{#if changing}
+							{#if modpack}
+								{t.newServer.decidedByModpack(modpack.minecraft)}
+							{:else if changing}
 								<select id="version" bind:value={version}>
 									<option value={undefined}>{newestName}</option>
 									{#each versions.slice(1) as older (older)}
@@ -179,18 +219,19 @@
 							{#if changing}
 								<select
 									id="memory"
-									bind:value={
-										() => memory ?? data.options.suggestedMemory, (chosen) => (memory = chosen)
-									}
+									bind:value={() => memory ?? suggestedMemory, (chosen) => (memory = chosen)}
 								>
 									{#each amounts as amount (amount)}
 										<option value={amount}>{t.server.gigabytes(amount)}</option>
 									{/each}
 								</select>
 							{:else}
-								{t.server.gigabytes(data.options.suggestedMemory)}
+								{t.server.gigabytes(suggestedMemory)}
 							{/if}
 						</dd>
+						{#if modpack?.fit === 'TIGHT'}
+							<p class="tight">{t.newServer.memoryTight}</p>
+						{/if}
 					</div>
 					<div>
 						<dt>{t.newServer.whoCanJoin}</dt>
@@ -325,7 +366,8 @@
 		gap: 12px 16px;
 	}
 
-	.problem {
+	.problem,
+	.tight {
 		color: var(--warning);
 	}
 

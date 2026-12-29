@@ -115,9 +115,84 @@ export const en = {
 		upgradeWaitingText: 'You will hear from Chunkyard when everything is ready.',
 		upgradeSetBack: (server: string, version: string) =>
 			`${server} could not move to Minecraft ${version}.`,
+		modpackUpdate: (server: string, number: string) =>
+			`Version ${number} of the modpack on ${server} is out.`,
+		modpackUpdateText: 'A backup is made first, and you can undo it.',
+		modpackSetBack: (server: string, number: string) =>
+			`${server} could not get version ${number} of its modpack.`,
 		besideWorlds: 'Backups are on the same disk as your worlds.',
 		besideWorldsText: 'If that disk fails, both are gone.',
 		choosePlace: 'Choose a place'
+	},
+
+	modpacks: {
+		page: 'Modpacks',
+		title: 'Pick a modpack',
+		text: 'Chunkyard installs it, updates it and tells friends what to download.',
+		search: 'Search',
+		searchExample: 'Name, or something like magic or factories',
+		topic: 'What it is about',
+		topics: {
+			ALL: 'All',
+			ADVENTURE: 'Adventure',
+			BUILDING: 'Building',
+			MAGIC: 'Magic',
+			MACHINES: 'Machines'
+		},
+		needs: (minecraft: string | undefined, memory: number | undefined) =>
+			[
+				minecraft ? `Minecraft ${minecraft}` : 'Minecraft',
+				memory && `needs about ${memory / 1024} GB`
+			]
+				.filter(Boolean)
+				.join(', '),
+		fits: { FITS: 'Fits this computer', TIGHT: 'Tight on this computer' },
+		use: 'Use this pack',
+		nothing: 'Nothing fits that. Try another word.',
+		more: 'Show more'
+	},
+
+	/** The one that a server is made from. */
+	modpack: {
+		label: 'Modpack',
+		text: (mods: number) =>
+			`${mods} mods are part of this pack and change together with it. You can still add your own.`,
+		notYet: 'The server gets it with its first start.',
+		leftOut: (names: string[]) =>
+			`The server goes without ${list(names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} others`] : names)}, because ${names.length === 1 ? 'that only does' : 'those only do'} something in the game of a player.`,
+		done: (by: string, from: string, moment: string) =>
+			`${by} updated it from ${from}, ${moment}. The backup from right before is still there.`,
+		undo: 'Undo the update',
+		update: (number: string) => `Update to ${number}`,
+		stay: (number: string) => `Stay on ${number}`,
+		missing: (count: number) =>
+			count === 1
+				? 'One file has to come from you, because its author wants that you download it yourself:'
+				: `${count} files have to come from you, because their authors want that you download them yourself:`,
+		bring: 'Choose the files you downloaded',
+		updating: {
+			title: (name: string, number: string) => `Update ${name} to ${number}?`,
+			text: 'The server is backed up, gets everything it needs and starts again. If it does not start, it goes back on its own.',
+			minecraft: (before: string, after: string) =>
+				`With it, the server moves from Minecraft ${before} to ${after}.`,
+			left: (names: string[]) =>
+				names.length === 1
+					? `${names[0]}, which you have added, has no version for that. It is turned off, and what it added disappears from the world.`
+					: `${list(names)}, which you have added, have no version for that. They are turned off, and what they added disappears from the world.`,
+			friends: (number: string) =>
+				`From then on, friends need version ${number} of the pack as well.`
+		},
+		undoing: {
+			title: (number: string) => `Go back to ${number}?`,
+			friends: (number: string) => `Friends need version ${number} of the pack again.`
+		},
+		setback: {
+			takenBack: (server: string, number: string, now: string) =>
+				`${server} did not start with version ${number} of its modpack, so it went back to ${now}.`,
+			notMade: (server: string, now: string) =>
+				`${server} stays on version ${now} of its modpack for now.`,
+			close: 'Alright'
+		}
 	},
 
 	newServer: {
@@ -132,7 +207,6 @@ export const en = {
 			modsText: 'You choose new things for the game. Friends install the same mods.',
 			modpack: 'A modpack',
 			modpackText: 'A ready-made adventure. Friends install one pack.',
-			later: 'Comes later',
 			unreachable: 'Not possible right now'
 		},
 		name: 'Name',
@@ -142,6 +216,16 @@ export const en = {
 			link: 'Minecraft licence terms',
 			after: '. Mojang asks this of everyone who runs a server.'
 		},
+		browse: 'Browse modpacks',
+		modpack: 'Modpack',
+		decidedByModpack: (version: string) => `${version}, as the pack needs it`,
+		memoryTight: 'This computer does not have more to spare, so it may not run well.',
+		createWithFiles: 'Create and get the files',
+		waitForFiles: (count: number) =>
+			count === 1
+				? 'One file has to come from you. The next page shows which.'
+				: `${count} files have to come from you. The next page shows which.`,
+		waitForModpack: 'Ready to join in a few minutes. Large packs take longer.',
 		create: 'Create and start',
 		wait: 'Ready to join in about a minute.',
 		createAndChoose: 'Create and choose mods',
@@ -196,6 +280,9 @@ export const en = {
 			java: (version: number) => `Get Java ${version}`,
 			install: (software: string) => `Set up ${software}`,
 			start: 'Start the server',
+			modpack: 'Get the modpack',
+			modpackMods: 'Get its mods and Minecraft',
+			leaveOut: 'It did not start, so leave out what only works for players',
 			backUp: 'Back up the server',
 			change: 'Make the changes',
 			takeBack: 'It did not start, so bring back what it had',
@@ -225,6 +312,9 @@ export const en = {
 		joinPage: 'Join page',
 		joinPageValue: 'For friends',
 		joinPageText: 'The page shows how to join and needs no sign-in.',
+		modpack: 'Modpack',
+		modpackNewer: (number: string) => `${number} is out`,
+		modpackMinecraft: (version: string) => `For Minecraft ${version}`,
 		friendsNeed: (versions: string[]) =>
 			versions.length === 1
 				? `Friends need Minecraft ${versions[0]}.`
@@ -352,6 +442,8 @@ export const en = {
 		beforeDeletingWorld: 'Before a world was deleted',
 		beforeChangingMods: 'Before mods or plugins were changed',
 		beforeUpgrade: (version: string) => `Before the upgrade from ${version}`,
+		beforeModpackUpdate: (number: string | undefined) =>
+			`Before the modpack was updated${number ? ` from ${number}` : ''}`,
 		beforeGoingBack: (moment: string) => `Before going back to ${moment}`,
 		kept: 'Kept forever',
 		damaged: 'Damaged',
@@ -509,6 +601,7 @@ export const en = {
 		updateReady: 'Update ready',
 		current: 'Up to date',
 		unknown: 'Not on Modrinth, so without updates',
+		packed: 'Part of the modpack',
 		turnedOff: 'Turned off',
 		outdated: (version: string) => `Waits for a version for ${version}`,
 		tryAnyway: 'Try it anyway',
@@ -842,6 +935,10 @@ export const en = {
 			`Minecraft ${version} with everything ${server} needs, in one file.`,
 		packChanged: (day: string) => `It changed ${day}. Get it again if yours is older.`,
 		getPack: 'Get the pack',
+		modpackText: (name: string, number: string) =>
+			`This server plays ${name}. You need exactly version ${number}.`,
+		modpackAdded: (names: string[]) =>
+			`Someone has added ${list(names)}, which is in the file as well.`,
 		howTo: 'How to',
 		packSteps: [
 			'Get the Modrinth App, or use another launcher that opens .mrpack files, such as Prism.',

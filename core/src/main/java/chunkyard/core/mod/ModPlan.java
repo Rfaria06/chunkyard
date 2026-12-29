@@ -135,6 +135,8 @@ final class ModPlan {
      * Gets everything ready for another version of Minecraft, which is the one of the target. What cannot come along is
      * turned off and stays as it is, so that it can follow later.
      *
+     * <p>What belongs to a modpack is as it has to be already.
+     *
      * @param fitting what the catalog has for that version, by project
      * @return how it looks for each mod that was turned on
      */
@@ -143,7 +145,8 @@ final class ModPlan {
         List<Mod> all = mods();
         Map<Mod, ModFit> missing = new LinkedHashMap<>();
         all.stream()
-                .filter(mod -> mod.on() && mod.release().isPresent() && !fitting.containsKey(projectOf(mod)))
+                .filter(mod -> mod.on() && !mod.packed() && mod.release().isPresent()
+                        && !fitting.containsKey(projectOf(mod)))
                 .forEach(mod -> missing.put(mod, new ModFit(mod, Fit.NO_VERSION)));
         // One that is missing can be the reason for the next one, so all of it is tried until nothing new comes up.
         Optional<ModFit> next;
@@ -153,7 +156,7 @@ final class ModPlan {
             next = tryToMove(all.stream().filter(mod -> !missing.containsKey(mod)).toList(), fitting, missing.keySet());
             next.ifPresent(fit -> missing.put(fit.mod(), fit));
         } while (next.isPresent());
-        return all.stream().filter(Mod::on)
+        return all.stream().filter(mod -> mod.on() && !mod.packed())
                 .map(mod -> Optional.ofNullable(missing.get(mod))
                         .orElseGet(() -> new ModFit(mod, mod.release().isPresent() ? Fit.READY : Fit.UNKNOWN)))
                 .toList();
@@ -185,7 +188,7 @@ final class ModPlan {
                 return Optional.of(new ModFit(mod, Fit.NO_VERSION));
             }
         }
-        return some.stream().filter(Mod::on).flatMap(mod -> find(projectOf(mod)).stream()
+        return some.stream().filter(mod -> mod.on() && !mod.packed()).flatMap(mod -> find(projectOf(mod)).stream()
                 .map(moved -> new ModFit(mod, Fit.CONFLICT, conflictsOf(List.of(moved)).stream().map(Mod::name).toList())))
                 .filter(fit -> !fit.others().isEmpty())
                 .findFirst();
@@ -198,6 +201,9 @@ final class ModPlan {
 
     /** Also removes what only this one needed. */
     void remove(Mod mod) {
+        if (mod.packed()) {
+            throw new ChunkyardException(ErrorCode.MOD_PACKED);
+        }
         requireNobodyNeeds(mod);
         wish(mod, Optional.empty());
         removeLeftOvers(other -> mod.needs(other));
@@ -239,7 +245,7 @@ final class ModPlan {
     private void removeLeftOvers(Predicate<Mod> candidate) {
         Optional<Mod> leftOver = mods().stream()
                 .filter(candidate)
-                .filter(mod -> !mod.chosen() && mods().stream().noneMatch(other -> other.needs(mod)))
+                .filter(mod -> !mod.chosen() && !mod.packed() && mods().stream().noneMatch(other -> other.needs(mod)))
                 .findFirst();
         if (leftOver.isPresent()) {
             wish(leftOver.get(), Optional.empty());
@@ -311,12 +317,8 @@ final class ModPlan {
 
     /** @param mod as it would be without this wish */
     private void wish(Mod mod, Optional<Mod> wish) {
-        String file = changes.wishes().entrySet().stream()
-                .filter(entry -> entry.getValue().filter(wanted -> wanted.file().equals(mod.file())).isPresent())
-                .map(Map.Entry::getKey)
-                .findFirst().orElse(mod.file());
         // Something new that is not wanted anymore was never there.
-        changes = changes.with(file, wish, installed);
+        changes = changes.with(changes.fileBefore(mod.file()), wish, installed);
     }
 
     private String freeName(Release release) {

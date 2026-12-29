@@ -65,6 +65,9 @@ class MinecraftServersTest {
     @Inject
     ControlServer controlServer;
 
+    @Inject
+    StandInModpacks modpacks;
+
     private Visitor visitor;
 
     @BeforeEach
@@ -447,8 +450,8 @@ class MinecraftServersTest {
         look.getByRole(AriaRole.BUTTON).click();
         assertThat(look).containsText("Found 1");
         link(page, "Servers").first().click();
-        assertThat(page.getByText("Snowfall has an update.")).isVisible();
-        link(page, "Have a look").click();
+        page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions().setHasText("Snowfall has an update."))
+                .getByRole(AriaRole.LINK).click();
         assertThat(heading(page, "3 mods 1 has an update")).hasCount(0);
         assertThat(heading(page, "2 mods 1 has an update")).isVisible();
         button(page, "More for Backpacks").click();
@@ -535,6 +538,98 @@ class MinecraftServersTest {
     }
 
     @Test
+    void aServerIsMadeFromAModpackAndFollowsIt() throws Exception {
+        modpacks.reset();
+        Page page = visitor.signIn("alex", "/servers/new");
+        page.getByText("A ready-made adventure.").click();
+        assertThat(heading(page, "Pick a modpack")).isVisible();
+        page.getByText("Magic", new Page.GetByTextOptions().setExact(true)).click();
+        assertThat(page.getByText("Nothing fits that. Try another word.")).isVisible();
+        page.getByText("All", new Page.GetByTextOptions().setExact(true)).click();
+        page.getByRole(AriaRole.SEARCHBOX, new Page.GetByRoleOptions().setName("Search")).fill("sky");
+        assertThat(page.getByRole(AriaRole.ARTICLE)).hasCount(1);
+        assertThat(page.getByRole(AriaRole.ARTICLE)).containsText("Minecraft 26.4, needs about 4 GB");
+        link(page, "Use this pack").click();
+        assertThat(name(page)).hasValue("Skyforge");
+        assertThat(page.getByText("26.4, as the pack needs it")).isVisible();
+        createServer(page, "Cloudhome");
+
+        link(page, "Mods").click();
+        assertThat(page.getByText("2 mods are part of this pack")).isVisible();
+        assertThat(page.getByText("The server goes without Shaders, because that only does something in the game")).isVisible();
+        assertThat(row(page, "Backpacks")).containsText("Part of the modpack");
+        String joinPage = page.request().get("/api/v1/servers").text().replaceAll(".*\"joinPage\":\"([^\"]+)\".*", "$1");
+        try (Visitor friend = new Visitor(app)) {
+            friend.page().navigate(joinPage);
+            assertThat(friend.page().getByText("This server plays Skyforge. You need exactly version 1.1.")).isVisible();
+            assertThat(link(friend.page(), "Get the pack")).hasAttribute("href", "https://packs.example.com/skyforge/1");
+
+            page.locator("#file").setInputFiles(
+                    new FilePayload("tools.jar", "application/java-archive", StandInCatalog.jar("tools", 1)));
+            assertThat(row(page, "My tools")).isVisible();
+            button(page, "Restart now").click();
+            assertThat(page.getByText("1 change counts"))
+                    .hasCount(0, new LocatorAssertions.HasCountOptions().setTimeout(PATIENCE));
+            waitForState(page, "Online");
+            friend.page().reload();
+            assertThat(friend.page().getByText("Someone has added My tools, which is in the file as well.")).isVisible();
+            Download pack = friend.page().waitForDownload(() -> link(friend.page(), "Get the pack").click());
+            try (ZipFile zip = new ZipFile(pack.path().toFile())) {
+                assertThat(zip.stream().map(ZipEntry::getName)).contains("overrides/config/skyforge.toml",
+                        "client-overrides/mods/tools.jar");
+                assertThat(new String(zip.getInputStream(zip.getEntry("modrinth.index.json")).readAllBytes(),
+                        StandardCharsets.UTF_8)).contains("mods/backpacks-1.1.jar", "mods/shaders-1.1.jar");
+            }
+        }
+
+        modpacks.publish();
+        link(page, "Scheduled tasks").click();
+        Locator look = page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText("Look for updates"))
+                .filter(new Locator.FilterOptions().setHasText("Cloudhome"));
+        look.getByRole(AriaRole.BUTTON).click();
+        assertThat(look).containsText("Found 1");
+        link(page, "Servers").first().click();
+        page.getByRole(AriaRole.LISTITEM).filter(new Locator.FilterOptions()
+                .setHasText("Version 1.2 of the modpack on Cloudhome is out.")).getByRole(AriaRole.LINK).click();
+        button(page, "What is new").click();
+        assertThat(page.getByText("• Bigger islands")).isVisible();
+        button(page, "Close").click();
+        button(page, "Update to 1.2").click();
+        assertThat(page.getByText("From then on, friends need version 1.2 of the pack as well.")).isVisible();
+        button(page, "Update").click();
+        assertThat(page.getByText("alex updated it from 1.1")).isVisible(
+                new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+        assertThat(row(page, "Backpacks")).containsText("1.2");
+        assertThat(row(page, "My tools")).isVisible();
+        button(page, "Undo the update").click();
+        button(page, "Go back").click();
+        assertThat(button(page, "Update to 1.2")).isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        waitForState(page, "Online");
+        assertThat(row(page, "Backpacks")).containsText("1.1");
+    }
+
+    @Test
+    void whatAnAuthorDoesNotLetOthersDownloadIsBroughtByHand() {
+        Page page = visitor.signIn("alex", "/modpacks");
+        page.getByRole(AriaRole.ARTICLE).filter(new Locator.FilterOptions().setHasText("Handmade"))
+                .getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Use this pack")).click();
+        page.getByLabel("I accept the Minecraft licence terms").check();
+        assertThat(page.getByText("One file has to come from you. The next page shows which.")).isVisible();
+        button(page, "Create and get the files").click();
+
+        assertThat(link(page, "maps-1.1.jar")).hasAttribute("href", "https://example.com/maps");
+        page.locator("#modpack-files").setInputFiles(
+                new FilePayload("maps-1.1.jar", "application/java-archive", StandInCatalog.jar("glass", 1)));
+        assertThat(page.getByText("The modpack does not need this file")).isVisible();
+        page.locator("#modpack-files").setInputFiles(
+                new FilePayload("maps (1).jar", "application/java-archive", StandInCatalog.jar("maps", 1)));
+        button(page, "Start now").click();
+        waitForState(page, "Online");
+        assertThat(row(page, "Maps")).containsText("Part of the modpack");
+    }
+
+    @Test
     void aConfigFileIsChangedWithoutBreakingIt() {
         Page page = visitor.signIn("alex", "/servers/new");
         page.getByText("With plugins").click();
@@ -615,7 +710,11 @@ class MinecraftServersTest {
             assertThat(robin.request().get("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
             assertThat(robin.request().post("/api/v1/servers/" + id + "/upgrades/undo").text()).contains("admin_only");
-            for (String part : List.of("upgrades", "upgrades/26.4.1", "players", "settings", "settings/changes", "worlds", "mods", "mods/search",
+            assertThat(robin.request().post("/api/v1/servers/" + id + "/modpack/update").text()).contains("admin_only");
+            for (String path : List.of("", "/MODRINTH/skyforge", "/MODRINTH/skyforge/picture")) {
+                assertThat(robin.request().get("/api/v1/catalog/modpacks" + path).text()).contains("admin_only");
+            }
+            for (String part : List.of("modpack", "modpack/update", "modpack/update/news", "upgrades", "upgrades/26.4.1", "players", "settings", "settings/changes", "worlds", "mods", "mods/search",
                     "files", "files/text?path=server.properties", "files/download?path=server.properties")) {
                 assertThat(robin.request().get("/api/v1/servers/" + id + "/" + part).text()).contains("admin_only");
             }

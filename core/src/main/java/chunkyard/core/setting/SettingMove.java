@@ -25,6 +25,13 @@ public final class SettingMove {
         this.shelf = shelf;
     }
 
+    /** What a modpack wants to have, for a server that nobody has set up yet. */
+    public void adopt(Server server, Map<String, String> values) {
+        Map<String, String> open = new HashMap<>(values);
+        open.keySet().removeIf(name -> properties.get(server.id(), name).isPresent());
+        properties.change(server.id(), open);
+    }
+
     /** Every world gets them, because until now they counted for all worlds of the server. */
     public void carryOver(Server server, String version) {
         MinecraftVersion before = new MinecraftVersion(server.version());

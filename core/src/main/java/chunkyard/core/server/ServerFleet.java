@@ -161,7 +161,7 @@ public final class ServerFleet {
         return live.now();
     }
 
-    ServerNow start(ServerId id) {
+    public ServerNow start(ServerId id) {
         LiveServer live = get(id);
         if (!startIfOff(live) && Set.of(ServerState.STOPPING, ServerState.GOING_BACK).contains(live.now().status().state())) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
@@ -211,6 +211,12 @@ public final class ServerFleet {
     public ServerNow restartForVersion(ServerId id, String version) {
         LiveServer live = get(id);
         return startIfOff(live) ? live.now() : restart(id, "changesVersion", version);
+    }
+
+    /** The same for another version of its modpack. */
+    public ServerNow restartForModpack(ServerId id, String number) {
+        LiveServer live = get(id);
+        return startIfOff(live) ? live.now() : restart(id, "changesModpack", number);
     }
 
     /** @param about what the warning needs to know besides the seconds */
@@ -446,9 +452,9 @@ public final class ServerFleet {
     /** Its files belong to this version of Minecraft now. */
     private void adopt(LiveServer live, Server changed) {
         Server now = live.server();
-        if (!changed.version().equals(now.version()) || changed.java() != now.java()) {
-            servers.setVersion(now.id(), changed.version(), changed.java());
-            live.update(server -> server.onVersion(changed.version(), changed.java()));
+        if (!changed.version().equals(now.version()) || changed.java() != now.java() || changed.kind() != now.kind()) {
+            servers.setVersion(now.id(), changed.kind(), changed.version(), changed.java());
+            live.update(server -> server.madeOf(changed.kind(), changed.version(), changed.java()));
         }
     }
 
@@ -514,7 +520,7 @@ public final class ServerFleet {
             Server before = live.server();
             Set<String> playing = live.players();
             boolean tryAgain = !live.wasOnline() && live.now().status().state() == ServerState.STARTING
-                    && changes.failed(before, live.log());
+                    && changes.failed(before, live.logOfRun());
             ServerState state = live.ended(end, clock.instant(), tryAgain);
             rememberWhoPlayed(live, before, playing, live.server().lastPlayed());
             if (state == ServerState.OFF && live.server().wanted()) {

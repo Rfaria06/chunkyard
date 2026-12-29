@@ -17,6 +17,7 @@ import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.backup.Backup.ServerThen;
 import chunkyard.core.backup.Backup.UsedWorld;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 
 class KeepRuleTest {
 
@@ -74,6 +75,7 @@ class KeepRuleTest {
     private static Backup backup(Instant at) {
         return new Backup(new BackupId(UUID.randomUUID()), SERVER, at, Reason.PLAYED,
                 new UsedWorld("world", Optional.empty()), 1, Optional.empty(),
-                Optional.empty(), Optional.empty(), 0, false, new ServerThen("26.4.1", 25, Duration.ZERO));
+                Optional.empty(), Optional.empty(), 0, false, new ServerThen(ServerKind.VANILLA, "26.4.1", 25, Duration.ZERO,
+                Optional.empty()));
     }
 }

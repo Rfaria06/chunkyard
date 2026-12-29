@@ -39,6 +39,15 @@
 		if (kind === 'UPGRADE_SET_BACK') {
 			return { title: t.attention.upgradeSetBack(name, version), text: undefined };
 		}
+		if (kind === 'MODPACK_UPDATE') {
+			return {
+				title: t.attention.modpackUpdate(name, version),
+				text: t.attention.modpackUpdateText
+			};
+		}
+		if (kind === 'MODPACK_SET_BACK') {
+			return { title: t.attention.modpackSetBack(name, version), text: undefined };
+		}
 		if (kind === 'UPDATES') {
 			return {
 				title: t.attention.updates(name, count ?? 0),

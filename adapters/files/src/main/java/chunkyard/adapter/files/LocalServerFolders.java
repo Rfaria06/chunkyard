@@ -107,7 +107,13 @@ class LocalServerFolders implements ServerFolders {
 
     @Override
     public void unpackWorld(ServerId server, String folder, InputStream zip) {
-        new UploadedWorld(folderOf(server)).unpack(zip, resolve(server, folder));
+        new UploadedZip(folderOf(server)).unpack(zip, resolve(server, folder), UploadedWorld::folderIn,
+                UploadedWorld::isWorthKeeping);
+    }
+
+    @Override
+    public void unpack(ServerId server, String folder, InputStream zip) {
+        new UploadedZip(folderOf(server)).unpack(zip, resolve(server, folder), _ -> "", _ -> true);
     }
 
     @Override

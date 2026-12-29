@@ -7,6 +7,7 @@ import java.util.List;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 
 public interface Servers {
 
@@ -24,7 +25,7 @@ public interface Servers {
 
     void setMemory(ServerId id, int memory);
 
-    void setVersion(ServerId id, String version, int java);
+    void setVersion(ServerId id, ServerKind kind, String version, int java);
 
     /** @param all how long somebody has played until then, all in all */
     void setPlayed(ServerId id, Instant last, Duration all);

@@ -20,14 +20,19 @@ public final class ModMover {
 
     /** What somebody wants to change with the next start comes along, unless the server did not start with it. */
     public ModMove look(Server server, String version) {
+        return look(server, new Target(server.kind(), version));
+    }
+
+    /** What belongs to a modpack is left alone, because that brings along its own. */
+    ModMove look(Server server, Target target) {
         if (server.kind().extras().isEmpty()) {
             return ModMove.NOTHING;
         }
         List<Mod> installed = shelf.installed(server);
         Changes waiting = shelf.changes(server.id());
-        Target target = new Target(server.kind(), version);
         ModPlan plan = new ModPlan(catalog, target, installed, waiting.stopped() ? Changes.NONE : waiting);
-        List<Release> releases = plan.mods().stream().flatMap(mod -> mod.release().stream()).toList();
+        List<Release> releases = plan.mods().stream().filter(mod -> !mod.packed())
+                .flatMap(mod -> mod.release().stream()).toList();
         List<ModFit> fits = plan.move(releases.isEmpty() ? Map.of() : catalog.fitting(target, releases));
         return new ModMove(fits, plan.changes());
     }

@@ -8,10 +8,12 @@ export const load: PageLoad = async ({ params, parent, depends }) => {
 	if (server.kind === 'VANILLA') {
 		redirect(307, `/servers/${params.id}`);
 	}
+	const path = { params: { path: { id: params.id } } };
+	const modpack = await api.GET('/api/v1/servers/{id}/modpack', path);
 	return {
+		// There is none if somebody has chosen the mods one by one.
+		modpack: modpack.data,
 		// Asked again if the layout went on without them, because then the answer says why.
-		list:
-			mods ??
-			(await show(api.GET('/api/v1/servers/{id}/mods', { params: { path: { id: params.id } } })))
+		list: mods ?? (await show(api.GET('/api/v1/servers/{id}/mods', path)))
 	};
 };

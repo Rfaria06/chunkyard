@@ -12,6 +12,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Find from '#lib/mods/Find.svelte';
+	import ServerModpack from '#lib/modpacks/ServerModpack.svelte';
 	import ModPicture from '#lib/mods/ModPicture.svelte';
 	import { plain } from '#lib/mods/news.ts';
 	import { moment } from '#lib/time.svelte.ts';
@@ -210,18 +211,21 @@
 			if (mod.outdated && !mod.update) {
 				items.push({ name: t.mods.tryAnyway, icon: 'off', run: () => turn(mod, true) });
 			}
-			items.push({ name: t.mods.remove, icon: 'delete', run: () => askToRemove(mod) });
+			if (!mod.packed) {
+				items.push({ name: t.mods.remove, icon: 'delete', run: () => askToRemove(mod) });
+			}
 		}
 		return items;
 	}
 
-	function versionOf({ waiting, next, update, on, outdated, project }: Mod) {
+	function versionOf({ waiting, next, update, on, outdated, packed, project }: Mod) {
 		if (waiting) {
 			return waiting === 'UPDATE' ? t.mods.waiting.UPDATE(next ?? '') : t.mods.waiting[waiting];
 		}
 		if (outdated && !update) return t.mods.outdated(server.version);
 		if (!on && !outdated) return t.mods.turnedOff;
 		if (update) return t.mods.updateReady;
+		if (packed) return t.mods.packed;
 		return project ? t.mods.current : t.mods.unknown;
 	}
 
@@ -250,7 +254,9 @@
 				{#if updates}<span>{t.mods.haveUpdates(updates)}</span>{/if}
 			</h1>
 			<p class="muted">
-				{#if !count}
+				{#if !count && data.modpack}
+					{t.modpack.notYet}
+				{:else if !count}
 					{t.mods.noneText}
 				{:else if !updates && list.lookedAt && !list.waiting}
 					{t.mods.upToDate(moment(list.lookedAt))}
@@ -267,6 +273,10 @@
 	</header>
 
 	{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+
+	{#if data.modpack}
+		<ServerModpack {server} modpack={data.modpack} onchange={() => invalidate('app:mods')} />
+	{/if}
 
 	{#if list.setback}
 		{const setback = $derived(list.setback)}
@@ -341,7 +351,7 @@
 		</section>
 	{/if}
 
-	<Find {server} suggest={!list.mods.length} {there} {adding} onadd={add} />
+	<Find {server} suggest={!list.mods.length && !data.modpack} {there} {adding} onadd={add} />
 
 	<div class="upload">
 		<input

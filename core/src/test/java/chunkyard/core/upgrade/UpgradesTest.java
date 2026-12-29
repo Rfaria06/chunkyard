@@ -40,6 +40,9 @@ import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModNow;
 import chunkyard.core.mod.ModShelf;
 import chunkyard.core.mod.ModUpdates;
+import chunkyard.core.mod.ModpackCatalogs;
+import chunkyard.core.mod.ModpackInstaller;
+import chunkyard.core.mod.ModpackNews;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Setback;
 import chunkyard.core.mod.UpgradeSetback;
@@ -70,6 +73,8 @@ class UpgradesTest {
     private static final String OLD = "1.21.8";
     private static final String NEW = "26.4.1";
 
+    private static final ModpackCatalogs NO_MODPACKS = new ModpackCatalogs(List.of());
+
     private final FakeCatalog catalog = new FakeCatalog();
     private ModShelf shelf;
     private WorldShelf worlds;
@@ -86,7 +91,7 @@ class UpgradesTest {
             vault.net, vault.runner, friends, () -> ground.runtime.now);
     private final ManageMods mods = new ManageMods(ground.fleet, shelf, catalog, ground.programs);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, catalog, ground.programs,
-            () -> ground.runtime.now);
+            new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
 
     UpgradesTest() {
         watch.teach(vault.runner);
@@ -100,8 +105,9 @@ class UpgradesTest {
         worlds = new WorldShelf(ground.folders, ground.properties);
         backups = new BackupVault(new InMemoryStorage(), ground.folders);
         changes = new ModChanges(shelf, catalog, ground.programs, ground.folders,
-                new SafetyNet(backups, worlds, () -> ground.runtime.now), worlds,
-                new SettingMove(ground.properties, worlds), () -> ground.runtime.now);
+                new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
+                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, catalog, shelf,
+                        ground.programs, ground.folders, worlds), () -> ground.runtime.now);
         return changes;
     }
 

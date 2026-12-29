@@ -95,7 +95,7 @@ class TasksResource {
             @Schema(description = """
                     How many updates there are, or how many mods or plugins are not ready for a new version of Minecraft. Zero \
                     if the software that loads them is not ready""") Integer count,
-            @Schema(description = "The new version of Minecraft it is about") String version) {
+            @Schema(description = "The new version of Minecraft or of the modpack it is about") String version) {
 
         private static final Set<Attention.Kind> COUNTED = Set.of(Attention.Kind.UPDATES, Attention.Kind.UPGRADE_WAITING);
 

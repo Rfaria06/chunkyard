@@ -48,8 +48,18 @@ public enum ErrorCode {
     MOD_CONFLICT,
     /** Others do not work without it. */
     MOD_NEEDED,
+    /** It belongs to the modpack of the server, so it can be turned off but not removed. */
+    MOD_PACKED,
     /** What was uploaded is no mod or plugin for this kind of server. */
     MOD_FILE_WRONG,
+    /** There is no such modpack, or no version of it that a server could have. */
+    MODPACK_NOT_FOUND,
+    /** Some of its files have to be downloaded by a person, and are not there yet. */
+    MODPACK_FILES_MISSING,
+    /** What was uploaded is none of the files that the modpack still needs. */
+    MODPACK_FILE_WRONG,
+    /** The modpack is made for something that Chunkyard cannot run. */
+    MODPACK_IMPOSSIBLE,
     /** Something on the server has no version for that Minecraft yet. */
     UPGRADE_NOT_READY,
     /** The last changes may still be taken back, as nobody could join since then. */

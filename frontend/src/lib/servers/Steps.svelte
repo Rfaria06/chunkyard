@@ -18,6 +18,21 @@
 	let changing = $state(false);
 	/** The other version of Minecraft that it is about, if the server gets one. */
 	let version = $state<string>();
+	/** Whether the server gets a modpack or another version of it, and whether it is backed up for that. */
+	let packing = $state<'NEW' | 'UPDATE'>();
+	/** It goes on without a mod, and only has to start. */
+	let leavingOut = $state(false);
+	$effect(() => {
+		if (!step) return;
+		if (step.what === 'MODPACK') {
+			packing = 'NEW';
+		} else if (step.what === 'BACK_UP' && packing) {
+			packing = 'UPDATE';
+		} else if (step.what === 'TAKE_BACK' || step.what === 'LEAVE_OUT') {
+			packing = undefined;
+		}
+		leavingOut = step.what === 'LEAVE_OUT' || (leavingOut && step.what === 'MINECRAFT');
+	});
 	$effect(() => {
 		if (step?.what === 'BACK_UP' || step?.what === 'CHANGE') {
 			changing = true;
@@ -30,6 +45,17 @@
 	const names = $derived.by(() => {
 		if (goingBack) return [t.server.steps.saveCurrent, t.server.steps.goBack, t.server.steps.start];
 		if (step?.what === 'TAKE_BACK') return [t.server.steps.takeBack, t.server.steps.start];
+		if (leavingOut) return [t.server.steps.leaveOut, t.server.steps.start];
+		if (packing) {
+			return [
+				t.server.steps.modpack,
+				...(packing === 'UPDATE' ? [t.server.steps.backUp] : []),
+				t.server.steps.modpackMods,
+				t.server.steps.javaForIt,
+				...install,
+				t.server.steps.start
+			];
+		}
 		if (version) {
 			return [
 				t.server.steps.backUp,
@@ -56,6 +82,11 @@
 		if (goingBack) return restored < 50 ? 0 : 1;
 		if (server.status.state === 'STARTING') return names.length - 1;
 		if (step?.what === 'INSTALL') return names.length - 2;
+		if (packing) {
+			const mods = packing === 'UPDATE' ? 2 : 1;
+			if (step?.what === 'JAVA' || step?.what === 'MINECRAFT') return mods + 1;
+			return step?.what === 'CHANGE' ? mods : step?.what === 'BACK_UP' ? 1 : 0;
+		}
 		if (version && (step?.what === 'MINECRAFT' || step?.what === 'JAVA')) return 2;
 		return step?.what === 'JAVA' || step?.what === 'CHANGE' ? 1 : 0;
 	});

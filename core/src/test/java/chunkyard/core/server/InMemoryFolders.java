@@ -3,6 +3,7 @@ package chunkyard.core.server;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -12,8 +13,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
+import chunkyard.core.ChunkyardException;
+import chunkyard.core.ErrorCode;
 import chunkyard.core.server.port.ServerFolders;
 
 public final class InMemoryFolders implements ServerFolders {
@@ -61,6 +67,19 @@ public final class InMemoryFolders implements ServerFolders {
     }
 
     @Override
+    public synchronized void unpack(ServerId server, String folder, InputStream zip) {
+        try (ZipInputStream entries = new ZipInputStream(zip)) {
+            for (ZipEntry entry = entries.getNextEntry(); entry != null; entry = entries.getNextEntry()) {
+                put(server, folder + "/" + entry.getName(), entries.readAllBytes(), Instant.ofEpochMilli(++writes));
+            }
+            // What comes after the last one is part of the checksum as well.
+            zip.transferTo(OutputStream.nullOutputStream());
+        } catch (IOException e) {
+            throw new ChunkyardException(ErrorCode.UPLOAD_BROKEN, e);
+        }
+    }
+
+    @Override
     public synchronized List<ServerFile> files(ServerId server) {
         return folder(server).entrySet().stream()
                 .map(file -> new ServerFile(file.getKey(), file.getValue().content().length, file.getValue().modified()))
@@ -83,7 +102,7 @@ public final class InMemoryFolders implements ServerFolders {
 
     @Override
     public Replacement replaceFiles(ServerId server) {
-        Map<String, Entry> collected = new HashMap<>();
+        Map<String, Entry> collected = new ConcurrentHashMap<>();
         return new Replacement() {
             @Override
             public void add(ServerFile file, InputStream content) {

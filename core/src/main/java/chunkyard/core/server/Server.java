@@ -36,6 +36,11 @@ public record Server(ServerId id, String name, Picture picture, ServerKind kind,
 
     /** The same server with another version of Minecraft. */
     public Server onVersion(String version, int java) {
+        return madeOf(kind, version, java);
+    }
+
+    /** The same server with something else to load its mods, because a modpack wants that. */
+    public Server madeOf(ServerKind kind, String version, int java) {
         return new Server(id, name, picture, kind, version, java, memory, port, joinKey, owner, wanted, lastPlayed, played);
     }
 

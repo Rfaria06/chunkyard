@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
@@ -29,6 +30,7 @@ final class LocalReplacement implements Replacement {
     private final Path folder;
     private final Path collected;
     private final Map<Path, Path> targets = new LinkedHashMap<>();
+    private final AtomicInteger started = new AtomicInteger();
 
     LocalReplacement(Path folder) {
         this.folder = folder;
@@ -44,11 +46,13 @@ final class LocalReplacement implements Replacement {
     @Override
     public void add(ServerFile file, InputStream content) {
         Path target = inside(file.path());
-        Path waiting = collected.resolve(String.valueOf(targets.size()));
+        Path waiting = collected.resolve(String.valueOf(started.getAndIncrement()));
         try {
             Files.copy(content, waiting);
             Files.setLastModifiedTime(waiting, FileTime.from(file.modified()));
-            targets.put(waiting, target);
+            synchronized (targets) {
+                targets.put(waiting, target);
+            }
         } catch (IOException e) {
             throw LocalServerFolders.isFull(folder) ? new ChunkyardException(ErrorCode.DISK_FULL, e) : new UncheckedIOException(e);
         }

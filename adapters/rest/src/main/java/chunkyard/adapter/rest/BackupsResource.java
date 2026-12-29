@@ -112,13 +112,14 @@ class BackupsResource {
             @Schema(description = "A backup with a name is kept until you delete it") String name,
             @Schema(description = "In bytes") long size,
             @Schema(description = "Some of its files are broken, so nobody can go back to it") boolean damaged,
-            @Schema(description = "The version of Minecraft that the server had, and gets again") String version) {
+            @Schema(description = "The version of Minecraft that the server had, and gets again") String version,
+            @Schema(description = "The version of its modpack that the server had, if it had one") String modpack) {
 
         private static BackupView of(Backup backup) {
             return new BackupView(backup.id().value(), backup.at(), backup.reason(), backup.world().id().value(),
                     backup.world().name().orElse(null), backup.playing(),
                     backup.madeBy().orElse(null), backup.wentTo().orElse(null), backup.name().orElse(null),
-                    backup.size(), backup.damaged(), backup.then().version());
+                    backup.size(), backup.damaged(), backup.then().version(), backup.then().modpack().orElse(null));
         }
     }
 }

@@ -37,6 +37,9 @@ import chunkyard.core.mod.ModChanges;
 import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
 import chunkyard.core.mod.ModUpdates;
+import chunkyard.core.mod.ModpackCatalogs;
+import chunkyard.core.mod.ModpackInstaller;
+import chunkyard.core.mod.ModpackNews;
 import chunkyard.core.player.PlayerBook;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
@@ -94,8 +97,8 @@ class ArchitectureTest {
             .that().resideInAPackage("chunkyard.adapter..")
             .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
                     Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
-                    ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, UpgradeScout.class,
-                    UpgradeWatch.class);
+                    ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, ModpackCatalogs.class,
+                    ModpackInstaller.class, ModpackNews.class, UpgradeScout.class, UpgradeWatch.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()

@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.port.Servers;
 
 @ApplicationScoped
@@ -90,8 +91,10 @@ class DatabaseServers implements Servers {
 
     @Override
     @Transactional
-    public void setVersion(ServerId id, String version, int java) {
-        entityManager.createStatement("update ServerEntity set version = :version, java = :java where id = :id")
+    public void setVersion(ServerId id, ServerKind kind, String version, int java) {
+        entityManager.createStatement(
+                "update ServerEntity set kind = :kind, version = :version, java = :java where id = :id")
+                .setParameter("kind", kind)
                 .setParameter("version", version)
                 .setParameter("java", java)
                 .setParameter("id", id.value())

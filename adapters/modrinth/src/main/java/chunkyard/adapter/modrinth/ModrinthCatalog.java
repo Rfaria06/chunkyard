@@ -42,8 +42,8 @@ import tools.jackson.databind.ObjectMapper;
 @ApplicationScoped
 class ModrinthCatalog implements ModCatalog {
 
-    private static final URI SERVICE = URI.create("https://api.modrinth.com/v2/");
-    private static final URI FILES = URI.create("https://cdn.modrinth.com/");
+    static final URI SERVICE = URI.create("https://api.modrinth.com/v2/");
+    static final URI FILES = URI.create("https://cdn.modrinth.com/");
     private static final String PAGES = "https://modrinth.com/project/";
     /** What a server of each kind can load, the best first. */
     private static final Map<ServerKind, List<String>> LOADERS = Map.of(
@@ -59,6 +59,8 @@ class ModrinthCatalog implements ModCatalog {
      */
     private static final String FABRIC_API = "P7dR8mSH";
     private static final int MOST_OFFERS = 20;
+    /** Their names have to fit into one address. */
+    private static final int MOST_AT_ONCE = 200;
     /** Far more than any picture has. */
     private static final int MOST_BYTES = 1 << 20;
 
@@ -215,9 +217,10 @@ class ModrinthCatalog implements ModCatalog {
                 .map(version -> version.required("project_id").asString())
                 .distinct()
                 .toList();
-        if (unknown.size() > 1) {
-            // One question for all of them. Afterwards each is known.
-            web.read(service.resolve("projects?ids=" + encode(texts(unknown)))).valueStream()
+        for (int from = 0; from < unknown.size() && unknown.size() > 1; from += MOST_AT_ONCE) {
+            // One question for many of them. Afterwards each is known.
+            List<String> some = unknown.subList(from, Math.min(unknown.size(), from + MOST_AT_ONCE));
+            web.read(service.resolve("projects?ids=" + encode(texts(some)))).valueStream()
                     .map(project -> Project.of(project.required("id").asString(), project))
                     .forEach(project -> projects.put(project.id(), Optional.of(project)));
         }
@@ -272,11 +275,11 @@ class ModrinthCatalog implements ModCatalog {
                 .toList();
     }
 
-    private static Maturity maturity(JsonNode version) {
+    static Maturity maturity(JsonNode version) {
         return Maturity.valueOf(version.required("version_type").asString().toUpperCase(Locale.ROOT));
     }
 
-    private static Instant published(JsonNode version) {
+    static Instant published(JsonNode version) {
         return Instant.parse(version.required("date_published").asString());
     }
 
@@ -318,27 +321,29 @@ class ModrinthCatalog implements ModCatalog {
     }
 
     /** As a list in JSON. None of the texts has quotation marks in it. */
-    private static String texts(List<String> texts) {
+    static String texts(List<String> texts) {
         return list(texts.stream().map(text -> '"' + text + '"'));
     }
 
-    private static String list(Stream<String> parts) {
+    static String list(Stream<String> parts) {
         return parts.collect(Collectors.joining(",", "[", "]"));
     }
 
-    private static String encode(String text) {
+    static String encode(String text) {
         return URLEncoder.encode(text, StandardCharsets.UTF_8);
     }
 
-    private static <T> T ask(Memory<T> memory, String about, Memory.Question<T> question) {
+    static <T> T ask(Memory<T> memory, String about, Memory.Question<T> question) {
         return ask(() -> memory.get(about, question));
     }
 
-    private static <T> T ask(Memory.Question<T> question) {
+    static <T> T ask(Memory.Question<T> question) {
         try {
             return question.ask();
         } catch (IOException e) {
-            throw new ChunkyardException(ErrorCode.MODS_UNREACHABLE, e);
+            // It did answer, and that was the problem.
+            throw e.getCause() instanceof ChunkyardException known ? known
+                    : new ChunkyardException(ErrorCode.MODS_UNREACHABLE, e);
         }
     }
 

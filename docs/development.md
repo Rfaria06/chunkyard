@@ -35,7 +35,7 @@ prints what Minecraft would print, keeps the same lists of people, and knows com
 | `adapters/persistence` | Postgres |
 | `adapters/docker` | Runs the Minecraft servers in Docker |
 | `adapters/papermc`, `adapters/fabric`, `adapters/forge` | What makes Minecraft take plugins or mods. The last one is for NeoForge as well |
-| `adapters/modrinth` | Plugins, mods and their updates, and the pack for friends |
+| `adapters/modrinth` | Plugins, mods, modpacks and their updates, and the pack for friends |
 | `adapters/formats` | Reads what a mod says about itself, and finds mistakes in config files |
 | `adapters/files` | The folder of each server, and the backups, on disk |
 | `adapters/s3` | The backups in an S3 storage |
@@ -85,6 +85,15 @@ calls `StartChanges`: `ModChanges` makes a backup, exchanges all files at once, 
 ends before it is online. Whatever else has to be tried out with a start belongs in there as well. What is known about the
 mods of a server is in its folder, so it goes back in time with them. A mod can write into that folder, so nothing in there
 is trusted: downloads only come from Modrinth, whatever the notes say.
+
+A modpack is a wish in that folder too, until the server starts. `ModpackInstaller` then works out what the modpack brings
+along, and hands it to `ModChanges` as one more change. It leaves out what only does something in the game of a player, and
+what a modpack has no business with, such as the list of operators. Its mods are marked as `packed`, so they only change
+together. If the very first start fails, `ModpackRepair` reads from the log which mod is to blame and leaves that one out.
+`chunkyard-modpack.properties` says which version a server has, and the checksums of its files. So an update only touches
+files that the makers of the modpack have changed. `ModpackNews` knows whether there is a newer version, and forgets it with
+the next restart of Chunkyard, because not every source allows to keep it. To add a source, add it to `Source` and
+implement the port `ModpackCatalog`.
 
 Another version of Minecraft takes the same way, together with the mods for it. `UpgradeScout` finds out which version a
 server could get, and `ModPlan.move` what becomes of its mods. `ManageUpgrades` hands the result to `ModChanges` and lets the

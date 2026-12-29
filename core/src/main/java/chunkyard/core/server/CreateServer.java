@@ -58,6 +58,22 @@ public final class CreateServer {
     /** Returns at once, also if the server is still being prepared and started. */
     public ServerNow create(Actor actor, NewServer wish) {
         actor.requireAdmin();
+        return create(actor, wish, versions(wish.kind()));
+    }
+
+    /** For a modpack, which knows itself which software it needs. That can also be one that is not finished. */
+    public ServerNow createForModpack(Actor actor, NewServer wish) {
+        actor.requireAdmin();
+        return create(actor, wish, versions(ServerKind.VANILLA));
+    }
+
+    /** The versions of Minecraft that a server can have, whatever loads its mods. */
+    public List<String> versions(Actor actor) {
+        actor.requireAdmin();
+        return versions(ServerKind.VANILLA);
+    }
+
+    private ServerNow create(Actor actor, NewServer wish, List<String> versions) {
         String name = wish.name().strip();
         if (!NAME.matcher(name).matches()) {
             throw new ChunkyardException(ErrorCode.SERVER_NAME_INVALID);
@@ -65,7 +81,6 @@ public final class CreateServer {
         if (!wish.licenceAccepted()) {
             throw new ChunkyardException(ErrorCode.LICENCE_NOT_ACCEPTED);
         }
-        List<String> versions = versions(wish.kind());
         String version = wish.version().or(() -> versions.stream().findFirst())
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.VERSION_UNKNOWN));
         if (!versions.contains(version)) {

@@ -33,6 +33,8 @@ public final class ServerPrograms {
     private static final String FILES = "files";
     private static final String ARGUMENTS = "arguments";
     private static final String PROGRAM = "program";
+    /** Which version of a modpack wants this build. Then no other one takes its place. */
+    private static final String MODPACK = "modpack";
     /** What Java has to be told to run an installer, as long as it has not done its work. */
     private static final String INSTALLER = "installer";
     private static final String SIGN = "installer-sign";
@@ -127,10 +129,15 @@ public final class ServerPrograms {
         return Optional.ofNullable(files.read(server, NOTES).getProperty(name));
     }
 
-    /** The newest build, if the server has another one. */
+    /** Which version of its modpack the server has, if that decides about its software. */
+    public Optional<String> modpack(ServerId server) {
+        return noted(server, MODPACK);
+    }
+
+    /** The newest build, if the server has another one. A modpack brings along the one that it was made with. */
     public Optional<String> newerBuild(Server server) {
         Optional<String> now = build(server.id());
-        return now.isEmpty()
+        return now.isEmpty() || modpack(server.id()).isPresent()
                 ? Optional.empty()
                 : Optional.of(software.get(server.kind()).newest(server.version()).name())
                         .filter(newest -> !newest.equals(now.get()));
@@ -143,6 +150,22 @@ public final class ServerPrograms {
      * @return notes that the server has this build now. Has to be called right after the exchange
      */
     public Runnable bringUpToDate(Server server, Exchange exchange) {
+        Optional<String> modpack = modpack(server.id());
+        Optional<String> build = modpack.isPresent() ? build(server.id()) : Optional.empty();
+        return bringTo(server, build, modpack, exchange);
+    }
+
+    /**
+     * The same for the build that a modpack wants.
+     *
+     * @param modpack which version of it
+     */
+    public Runnable bringTo(Server server, String build, String modpack, Exchange exchange) {
+        return bringTo(server, Optional.of(build), Optional.of(modpack), exchange);
+    }
+
+    /** @param name of the build. Empty for the newest */
+    private Runnable bringTo(Server server, Optional<String> name, Optional<String> modpack, Exchange exchange) {
         ServerProgram minecraft = releases.program(server.version());
         folders.files(server.id()).stream()
                 .map(ServerFile::path)
@@ -150,10 +173,11 @@ public final class ServerPrograms {
                 .forEach(exchange::remove);
         if (server.kind() == ServerKind.VANILLA) {
             exchange.put(MINECRAFT_PROGRAM, minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
-            return () -> note(server, Optional.empty());
+            return () -> note(server, Optional.empty(), Optional.empty());
         }
         ServerSoftware source = software.get(server.kind());
-        Build build = source.newest(server.version());
+        Build build = name.map(wanted -> source.build(server.version(), wanted))
+                .orElseGet(() -> source.newest(server.version()));
         boolean sameVersion = noted(server.id(), MINECRAFT).filter(server.version()::equals).isPresent();
         if (!sameVersion || !folders.contains(server.id(), build.minecraft())) {
             exchange.put(build.minecraft(), minecraft.sha1(), minecraft.size(), () -> releases.download(minecraft));
@@ -161,12 +185,13 @@ public final class ServerPrograms {
         Stream.concat(build.parts().stream(), build.installer().map(Installer::part).stream()).forEach(part ->
                 exchange.put(part.path(), part.checksum(), part.size(), () -> source.download(part)));
         listed(server.id(), FILES).stream().filter(path -> !path.equals(build.minecraft())).forEach(exchange::remove);
-        return () -> note(server, Optional.of(build));
+        return () -> note(server, Optional.of(build), modpack);
     }
 
     /** @param software empty for the normal game */
-    private void note(Server server, Optional<Build> software) {
+    private void note(Server server, Optional<Build> software, Optional<String> modpack) {
         Properties notes = new Properties();
+        modpack.ifPresent(number -> notes.setProperty(MODPACK, number));
         notes.setProperty(MINECRAFT, server.version());
         software.ifPresent(build -> {
             notes.setProperty(BUILD, build.name());

@@ -14,12 +14,15 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
+import chunkyard.core.mod.ManageModpacks;
+import chunkyard.core.mod.Source;
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.NewServer;
 import chunkyard.core.server.NewServerOptions;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerKind;
+import chunkyard.core.server.ServerNow;
 import chunkyard.core.server.ViewServers;
 
 @Path("/api/v1/servers")
@@ -28,14 +31,16 @@ class ServersResource {
     private final ViewServers viewServers;
     private final CreateServer createServer;
     private final ControlServer controlServer;
+    private final ManageModpacks modpacks;
     private final CurrentActor actor;
     private final Addresses addresses;
 
-    ServersResource(ViewServers viewServers, CreateServer createServer, ControlServer controlServer, CurrentActor actor,
-            Addresses addresses) {
+    ServersResource(ViewServers viewServers, CreateServer createServer, ControlServer controlServer,
+            ManageModpacks modpacks, CurrentActor actor, Addresses addresses) {
         this.viewServers = viewServers;
         this.createServer = createServer;
         this.controlServer = controlServer;
+        this.modpacks = modpacks;
         this.actor = actor;
         this.addresses = addresses;
     }
@@ -48,9 +53,15 @@ class ServersResource {
 
     @POST
     @Operation(operationId = "createServer", summary = "Create a server",
-            description = "Answers at once. The status of the server then says how far it is with its first start.")
+            description = """
+                    Answers at once. The status of the server then says how far it is with its first start. With a modpack, it \
+                    only starts if you do not have to download any of its files yourself.""")
     public ServerView create(Wish wish) {
-        return ServerView.of(createServer.create(actor.get(), wish.toNewServer()), addresses);
+        ServerNow created = wish.modpack() == null || wish.modpack().project() == null
+                ? createServer.create(actor.get(), wish.toNewServer())
+                : modpacks.create(actor.get(), wish.toNewServer(),
+                        wish.modpack().source() == null ? Source.MODRINTH : wish.modpack().source(), wish.modpack().project());
+        return ServerView.of(created, addresses);
     }
 
     @GET
@@ -102,6 +113,7 @@ class ServersResource {
     record Wish(String name,
             @Schema(description = "The normal game if left out") ServerKind kind,
             @Schema(description = "The newest if left out") String version,
+            @Schema(description = "Decides about the kind and the version") ModpackChoice modpack,
             @Schema(description = "In megabytes, chosen for you if left out") Integer memory,
             @Schema(description = """
                     Whether to start it right away, which it does if this is left out. A world is made with the mods that \
@@ -114,6 +126,11 @@ class ServersResource {
                     Optional.ofNullable(version), memory == null ? OptionalInt.empty() : OptionalInt.of(memory),
                     !Boolean.FALSE.equals(start), Boolean.TRUE.equals(licenceAccepted));
         }
+    }
+
+    @Schema(name = "ModpackChoice", requiredProperties = {"project"})
+    record ModpackChoice(@Schema(description = "Modrinth if left out") Source source,
+            @Schema(description = "As the search names it") String project) {
     }
 
     @Schema(name = "ServerOptions", requiredProperties = {"kinds", "suggestedMemory", "minMemory", "maxMemory"})

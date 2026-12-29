@@ -42,6 +42,8 @@ import chunkyard.core.world.WorldShelf;
 
 class ModsTest {
 
+    private static final ModpackCatalogs NO_MODPACKS = new ModpackCatalogs(List.of());
+
     private final FakeCatalog catalog = new FakeCatalog();
     private ModShelf shelf;
     private WorldShelf worlds;
@@ -49,7 +51,7 @@ class ModsTest {
     private final Playground ground = new Playground(this::changes);
     private final BackupTestVault vault = new BackupTestVault(ground, backups, worlds, ZoneOffset.UTC);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, catalog, ground.programs,
-            () -> ground.runtime.now);
+            new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
     private final ManageMods mods = new ManageMods(ground.fleet, shelf, catalog, ground.programs);
 
     ModsTest() {
@@ -61,8 +63,9 @@ class ModsTest {
         worlds = new WorldShelf(ground.folders, ground.properties);
         backups = new BackupVault(new InMemoryStorage(), ground.folders);
         return new ModChanges(shelf, catalog, ground.programs, ground.folders,
-                new SafetyNet(backups, worlds, () -> ground.runtime.now), worlds,
-                new SettingMove(ground.properties, worlds), () -> ground.runtime.now);
+                new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
+                new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, catalog, shelf,
+                        ground.programs, ground.folders, worlds), () -> ground.runtime.now);
     }
 
     /** Everything is a mod except for what says that it is not. */
@@ -384,7 +387,8 @@ class ModsTest {
     void friendsGetEverythingTheyNeedInOnePack() throws IOException {
         ServerId server = playedServer();
         List<Pack> packs = new ArrayList<>();
-        OpenPack open = new OpenPack(ground.fleet, shelf, ground.programs, ground.folders, (pack, _) -> packs.add(pack));
+        OpenPack open = new OpenPack(ground.fleet, shelf, ground.programs, ground.folders, NO_MODPACKS,
+                (pack, _) -> packs.add(pack));
         JoinKey key = ground.fleet.now(server).server().joinKey();
         catalog.offers("speed", 1, Friends.NOTHING, List.of(), List.of());
         install(server, "speed");

@@ -12,8 +12,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,16 +37,16 @@ class ModrinthPackTest {
     void namesWhatModrinthHasAndBringsTheRest() throws IOException {
         Release release = new Release("maps", "2", "Maps", "1.2", Maturity.RELEASE, Instant.EPOCH, Friends.NEED_IT,
                 List.of(), List.of(), "", new Jar("maps.jar", "https://cdn.modrinth.com/maps.jar", "aa", "bb", 7));
-        Mod known = new Mod("maps-2.jar", "Maps", "1.2", Friends.NEED_IT, true, false, true, "aa", 7, Instant.ofEpochSecond(5),
+        Mod known = new Mod("maps-2.jar", "Maps", "1.2", Friends.NEED_IT, true, false, true, false, "aa", 7, Instant.ofEpochSecond(5),
                 Optional.of(release));
-        Mod own = new Mod("own.jar", "Own", "", Friends.CAN_ADD_IT, true, false, true, "cc", 3, Instant.ofEpochSecond(9),
+        Mod own = new Mod("own.jar", "Own", "", Friends.CAN_ADD_IT, true, false, true, false, "cc", 3, Instant.ofEpochSecond(9),
                 Optional.empty());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         new ModrinthPack(json).write(new Pack("Frostbite", "26.3", ServerKind.FABRIC, "0.20.1", "play.example.com",
                 List.of(new Pack.Part(known, true, InputStream::nullInputStream),
                         new Pack.Part(own, false, () -> new ByteArrayInputStream("own work".getBytes(
-                                StandardCharsets.UTF_8))))), out);
+                                StandardCharsets.UTF_8)))), Optional.empty()), out);
 
         Map<String, byte[]> files = unzip(out.toByteArray());
         assertThat(files).containsOnlyKeys("client-overrides/mods/own.jar", "client-overrides/servers.dat",
@@ -60,6 +62,45 @@ class ModrinthPackTest {
                    "env": {"client": "required", "server": "required"},
                    "downloads": ["https://cdn.modrinth.com/maps.jar"], "fileSize": 7}],
                  "dependencies": {"minecraft": "26.3", "fabric-loader": "0.20.1"}}"""));
+    }
+
+    @Test
+    void addsToAModpackAndLeavesOutWhatTheServerDoesWithout() throws IOException {
+        ByteArrayOutputStream modpack = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(modpack)) {
+            for (String path : List.of("overrides/config/a.toml", "overrides/mods/turned-off.jar",
+                    "client-overrides/servers.dat")) {
+                zip.putNextEntry(new ZipEntry(path));
+                zip.write(path.getBytes(StandardCharsets.UTF_8));
+            }
+            zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+            zip.write("""
+                    {"formatVersion": 1, "name": "Skyforge", "versionId": "7", "dependencies": {"minecraft": "26.3"},
+                     "files": [{"path": "mods/kept.jar", "env": {"client": "required"}}, {"path": "mods/gone.jar"}]}"""
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        Release release = new Release("maps", "2", "Maps", "1.2", Maturity.RELEASE, Instant.EPOCH, Friends.NEED_IT,
+                List.of(), List.of(), "", new Jar("maps.jar", "https://cdn.modrinth.com/maps.jar", "aa", "bb", 7));
+        Mod added = new Mod("maps-2.jar", "Maps", "1.2", Friends.NEED_IT, true, false, true, false, "aa", 7, Instant.ofEpochSecond(5),
+                Optional.of(release));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        new ModrinthPack(json).write(new Pack("Frostbite", "26.3", ServerKind.NEOFORGE, "26.3.0.7", "play.example.com",
+                List.of(new Pack.Part(added, true, InputStream::nullInputStream)),
+                Optional.of(new Pack.Base(() -> new ByteArrayInputStream(modpack.toByteArray()),
+                        Set.of("mods/gone.jar", "mods/turned-off.jar")))), out);
+
+        Map<String, byte[]> files = unzip(out.toByteArray());
+        assertThat(files).containsOnlyKeys("overrides/config/a.toml", "client-overrides/servers.dat", "modrinth.index.json");
+        assertThat(files.get("overrides/config/a.toml")).asString().isEqualTo("overrides/config/a.toml");
+        assertThat(files.get("client-overrides/servers.dat")).asString().contains("play.example.com");
+        JsonNode index = json.readTree(files.get("modrinth.index.json"));
+        assertThat(index.get("name").asString()).isEqualTo("Frostbite");
+        assertThat(index.get("dependencies")).isEqualTo(json.readTree("""
+                {"minecraft": "26.3", "neoforge": "26.3.0.7"}"""));
+        assertThat(index.get("files").valueStream().map(file -> file.get("path").asString()))
+                .containsExactly("mods/kept.jar", "mods/maps-2.jar");
+        assertThat(index.get("files").get(0).get("env").get("client").asString()).isEqualTo("required");
     }
 
     private static Map<String, byte[]> unzip(byte[] content) throws IOException {

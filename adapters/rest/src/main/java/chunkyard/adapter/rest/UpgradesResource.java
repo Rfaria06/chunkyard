@@ -132,7 +132,7 @@ class UpgradesResource {
     @Schema(name = "UpgradeSetback", requiredProperties = {"version", "why"})
     record UpgradeSetbackView(@Schema(description = "The one it should have got") String version, SetbackView why) {
 
-        private static UpgradeSetbackView of(UpgradeSetback setback) {
+        static UpgradeSetbackView of(UpgradeSetback setback) {
             return new UpgradeSetbackView(setback.version(), SetbackView.of(setback.setback()));
         }
     }
@@ -158,7 +158,7 @@ class UpgradesResource {
             @Schema(description = "Where you can read about it") String page, ModFit.Fit fit,
             @Schema(description = "The names of those that are in its way") List<String> others) {
 
-        private static FitView of(ModFit fit) {
+        static FitView of(ModFit fit) {
             Optional<Release> release = fit.mod().release();
             return new FitView(fit.mod().name(), fit.mod().friends(), release.map(Release::project).orElse(null),
                     release.map(Release::page).filter(page -> !page.isEmpty()).orElse(null), fit.fit(), fit.others());

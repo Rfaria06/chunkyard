@@ -13,7 +13,7 @@ import chunkyard.core.server.ServerId;
  * @param problem why that task failed, only for {@link Kind#TASK_FAILED}
  * @param count   how many updates there are for {@link Kind#UPDATES}, and how many mods or plugins are not ready for
  *                {@link Kind#UPGRADE_WAITING}. Zero if the server's own software is not
- * @param version of Minecraft, if it is about another one
+ * @param version of Minecraft or of the modpack, if it is about another one
  */
 public record Attention(Kind kind, Optional<ServerId> server, Optional<ScheduledTask> task, Optional<ErrorCode> problem,
         int count, Optional<String> version) {
@@ -32,6 +32,10 @@ public record Attention(Kind kind, Optional<ServerId> server, Optional<Scheduled
         MODS_SET_BACK,
         /** There are newer versions of some mods or plugins. */
         UPDATES,
+        /** There is a newer version of the modpack of a server. */
+        MODPACK_UPDATE,
+        /** The server did not start with another version of its modpack, and went back to the one it had. */
+        MODPACK_SET_BACK,
         /** The server did not start with another version of Minecraft, and went back to the one it had. */
         UPGRADE_SET_BACK,
         /** There is a newer version of Minecraft, and the server can move to it. */

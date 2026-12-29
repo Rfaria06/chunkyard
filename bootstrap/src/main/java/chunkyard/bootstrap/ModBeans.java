@@ -10,20 +10,29 @@ import jakarta.inject.Singleton;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.file.ManageFiles;
 import chunkyard.core.file.port.SyntaxCheck;
+import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
+import chunkyard.core.mod.ManageModpacks;
 import chunkyard.core.mod.ManageMods;
 import chunkyard.core.mod.ModChanges;
+import chunkyard.core.mod.ModMover;
 import chunkyard.core.mod.ModShelf;
 import chunkyard.core.mod.ModUpdates;
+import chunkyard.core.mod.ModpackCatalogs;
+import chunkyard.core.mod.ModpackInstaller;
+import chunkyard.core.mod.ModpackNews;
 import chunkyard.core.mod.OpenPack;
 import chunkyard.core.mod.port.JarReader;
 import chunkyard.core.mod.port.ModCatalog;
+import chunkyard.core.mod.port.ModpackCatalog;
 import chunkyard.core.mod.port.PackFormat;
+import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerFolders;
+import chunkyard.core.server.port.ServerRuntime;
 import chunkyard.core.server.port.ServerSoftware;
 import chunkyard.core.setting.SettingMove;
 import chunkyard.core.world.WorldShelf;
@@ -46,17 +55,48 @@ class ModBeans {
         return new ModShelf(folders, catalog, jars);
     }
 
+    /** Every adapter says itself which place it is for. */
     @Produces
     @Singleton
-    ModChanges modChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders,
-            SafetyNet net, WorldShelf worlds, ServerProperties properties) {
-        return new ModChanges(shelf, catalog, programs, folders, net, worlds, new SettingMove(properties, worlds), clock);
+    ModpackCatalogs modpackCatalogs(@Any Instance<ModpackCatalog> catalogs) {
+        return new ModpackCatalogs(catalogs.stream().toList());
     }
 
     @Produces
     @Singleton
-    ModUpdates modUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalog catalog, ServerPrograms programs) {
-        return new ModUpdates(fleet, jobs, shelf, catalog, programs, clock);
+    ModpackInstaller modpackInstaller(ModpackCatalogs catalogs, ModCatalog mods, ModShelf shelf, ServerPrograms programs,
+            ServerFolders folders, WorldShelf worlds) {
+        return new ModpackInstaller(catalogs, mods, shelf, programs, folders, worlds);
+    }
+
+    @Produces
+    @Singleton
+    ModpackNews modpackNews(ModShelf shelf, ModpackCatalogs catalogs, ServerFolders folders) {
+        return new ModpackNews(shelf, catalogs, folders);
+    }
+
+    @Produces
+    @Singleton
+    ManageModpacks manageModpacks(ServerFleet fleet, ServerRuntime runtime, CreateServer createServer,
+            ServerPrograms programs, ServerFolders folders, ModpackCatalogs catalogs, ModpackInstaller installer,
+            ModpackNews news, ModShelf shelf, ModMover mover, ModChanges changes, SafetyNet net, JobRunner runner) {
+        return new ManageModpacks(fleet, runtime, createServer, programs, folders, catalogs, installer, news, shelf, mover,
+                changes, net, runner, clock);
+    }
+
+    @Produces
+    @Singleton
+    ModChanges modChanges(ModShelf shelf, ModCatalog catalog, ServerPrograms programs, ServerFolders folders,
+            SafetyNet net, WorldShelf worlds, ServerProperties properties, ModpackInstaller installer) {
+        return new ModChanges(shelf, catalog, programs, folders, net, worlds, new SettingMove(properties, worlds), installer,
+                clock);
+    }
+
+    @Produces
+    @Singleton
+    ModUpdates modUpdates(ServerFleet fleet, Jobs jobs, ModShelf shelf, ModCatalog catalog, ServerPrograms programs,
+            ModpackNews modpacks) {
+        return new ModUpdates(fleet, jobs, shelf, catalog, programs, modpacks, clock);
     }
 
     @Produces
@@ -68,8 +108,8 @@ class ModBeans {
     @Produces
     @Singleton
     OpenPack openPack(ServerFleet fleet, ModShelf shelf, ServerPrograms programs, ServerFolders folders,
-            PackFormat format) {
-        return new OpenPack(fleet, shelf, programs, folders, format);
+            ModpackCatalogs catalogs, PackFormat format) {
+        return new OpenPack(fleet, shelf, programs, folders, catalogs, format);
     }
 
     @Produces

@@ -96,15 +96,22 @@ with the newer version has to wait until the server has that version again.
 
 ## Plugins and mods
 
-A server with plugins runs on [Paper](https://papermc.io), and one with mods on [Fabric](https://fabricmc.net). Paper is
-ready for a new version of Minecraft a few weeks later than Fabric, and Chunkyard only offers versions with a stable build.
+A server with plugins runs on [Paper](https://papermc.io), and one with mods on [Fabric](https://fabricmc.net),
+[NeoForge](https://neoforged.net) or [Forge](https://minecraftforge.net). Most mods are only made for one of these three, so
+look at what the mods you want need before you create the server. "Change" on the page for a new server lets you choose. Forge
+is there for older versions of Minecraft. Paper is ready for a new version of Minecraft a few weeks later than Fabric, and
+Chunkyard only offers versions with a stable build.
+
+NeoForge and Forge change Minecraft itself. That happens on your computer and takes a few minutes before the first start, and
+again whenever one of them gets a newer build.
 
 Every change counts from the next start of the server. Then Chunkyard backs it up, makes all changes together and starts it.
 If the server ends before anybody could join, it gets back everything from that backup, the world included, and starts as
 it was. Chunkyard shows what the server said, and tries the changes again when you say so. The very first start is
 different, because there is nothing to go back to yet.
 
-Chunkyard looks for updates every 6 hours. Whenever you add or update something, Paper or Fabric gets its newest build too.
+Chunkyard looks for updates every 6 hours. Whenever you add or update something, Paper, Fabric, NeoForge or
+Forge gets its newest build too.
 
 You can also put files into `plugins` or `mods` by hand while the server is off. Chunkyard finds out what they are by
 their checksum. A file that Modrinth does not know works as well, but has no updates. One that you turned off has `.disabled`
@@ -114,8 +121,32 @@ Friends only need something for a server with mods. The join page then has a fil
 Modrinth App, Prism and other launchers install the game with all the mods from it, and the server is in the list already.
 
 For all this, Chunkyard talks to `fill.papermc.io`, `fill-data.papermc.io`, `meta.fabricmc.net`, `maven.fabricmc.net`,
-`api.modrinth.com` and `cdn.modrinth.com`. They learn which plugins and mods you use, but nothing about you or your
-friends. If one of them does not answer, your servers still start.
+`maven.neoforged.net`, `files.minecraftforge.net`, `maven.minecraftforge.net`, `api.modrinth.com` and `cdn.modrinth.com`.
+They learn which plugins and mods you use, but nothing about you or your friends. If one of them does not answer, your
+servers still start.
+
+## Modpacks
+
+A modpack is a set of mods that somebody has put together, with settings that make them fit. A server made from one follows
+it: the modpack decides about the version of Minecraft, the software that loads the mods, and the mods themselves. Chunkyard
+offers new versions of the modpack in place of new versions of Minecraft.
+
+Modpacks are made for the game of a player, so many of them have mods that a server cannot load. Chunkyard leaves out those
+that Modrinth knows about. If the server still ends during its very first start because a mod looks for a screen, Chunkyard
+leaves that one out as well and tries again, up to 15 times. The page "Mods" lists what the server goes without.
+
+You can add mods of your own, turn off mods of the modpack, and change its settings. An update keeps the settings that you
+changed, as long as the modpack does not change the same file. Like every change, it begins with a backup and is taken back
+if the server does not start. Mods of your own that have no version for the new Minecraft are turned off.
+
+Friends need exactly the version of the modpack that the server has, and the join page leads them to it. Once you add or
+turn off a mod that friends need, the join page has a changed copy of the modpack for them instead.
+
+Modpacks need a lot of memory. Chunkyard suggests 4 GB, and 1 GB more for every 70 mods, up to 12 GB. If your computer cannot
+give a server that much, it says so before you create the server.
+
+Some modpacks also name files on `github.com` or `gitlab.com`, and Chunkyard gets them from there. If a file is anywhere
+else, it asks you to download it.
 
 ## Backups
 
