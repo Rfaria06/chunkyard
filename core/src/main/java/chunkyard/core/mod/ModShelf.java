@@ -515,6 +515,11 @@ public final class ModShelf {
         return folders.open(server, UPLOADS + mod.file());
     }
 
+    /** Whether it is this file, and not only one with the same name. */
+    boolean isUploaded(ServerId server, Mod mod) {
+        return sha1(server, UPLOADS + mod.file()).filter(mod.sha1()::equalsIgnoreCase).isPresent();
+    }
+
     Optional<Label> labelOfUploaded(Server server, Mod mod) {
         return label(server, UPLOADS + mod.file());
     }

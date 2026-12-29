@@ -35,7 +35,7 @@ final class ModFetch {
     List<Mod> byHand(Server server, Changes changes) {
         return news(changes).stream()
                 .filter(mod -> mod.release().filter(Release::isByHand).isPresent())
-                .filter(mod -> shelf.uploaded(server.id(), mod).isEmpty())
+                .filter(mod -> !shelf.isUploaded(server.id(), mod))
                 .toList();
     }
 

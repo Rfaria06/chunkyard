@@ -122,7 +122,8 @@ public final class ModpackInstaller {
 
     /** What somebody still has to download by hand. */
     List<Item> missing(ServerId server, ModpackContent content) {
-        return content.missing().stream().filter(item -> shelf.brought(server, item.file()).isEmpty()).toList();
+        return content.missing().stream().filter(item -> shelf.sha1OfBrought(server, item.file())
+                .filter(item.checksum()::equalsIgnoreCase).isEmpty()).toList();
     }
 
     private void unpack(ServerId server, ModpackCatalog catalog, ModpackRelease release, IntConsumer progress) {
