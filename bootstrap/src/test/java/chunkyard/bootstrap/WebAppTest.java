@@ -138,7 +138,7 @@ class WebAppTest {
         page.keyboard().type("sched");
         page.keyboard().press("Enter");
 
-        assertThat(heading(page, "Scheduled tasks")).isVisible();
+        assertThat(page).hasURL(Pattern.compile("/scheduled-tasks$"));
     }
 
     @Test

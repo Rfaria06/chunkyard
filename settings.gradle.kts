@@ -14,6 +14,7 @@ include(
     "adapters:mojang",
     "adapters:persistence",
     "adapters:rest",
+    "adapters:s3",
     "frontend",
     "bootstrap",
     "stand-in-server",

@@ -19,6 +19,8 @@ import java.util.TreeSet;
 public final class StandInServer {
 
     private static final int PORT = 25565;
+    /** All that there is in its world. */
+    private static final Path BUILDINGS = Path.of("world", "buildings.txt");
 
     private final Set<String> players = new TreeSet<>();
     private final List<ByteBuffer> leak = new ArrayList<>();
@@ -28,6 +30,10 @@ public final class StandInServer {
 
     public static void main(String... args) throws IOException {
         Files.createDirectories(Path.of("logs"));
+        Files.createDirectories(BUILDINGS.getParent());
+        if (!Files.exists(BUILDINGS)) {
+            Files.writeString(BUILDINGS, "a tree");
+        }
         try (ServerSocket _ = new ServerSocket(PORT)) {
             Runtime.getRuntime().addShutdownHook(new Thread(StandInServer::save));
             print("INFO", "Starting minecraft server version stand-in");
@@ -58,6 +64,17 @@ public final class StandInServer {
                 }
                 case "lag" -> print("WARN", "Can't keep up! Is the server overloaded? Running 2034ms or 40 ticks behind");
                 case "look" -> look();
+                case "save-off" -> chat("Automatic saving is now disabled");
+                case "save-on" -> chat("Automatic saving is now enabled");
+                case "save-all" -> {
+                    chat("Saving the game (this may take a moment!)");
+                    chat("Saved the game");
+                }
+                case "build" -> {
+                    Files.writeString(BUILDINGS, Files.readString(BUILDINGS) + ", " + rest);
+                    chat("Built " + rest);
+                }
+                case "buildings" -> chat("Here stands " + Files.readString(BUILDINGS));
                 case "crash" -> {
                     print("ERROR", "Encountered an unexpected exception");
                     Runtime.getRuntime().halt(1);

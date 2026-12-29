@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import java.time.InstantSource;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -65,7 +66,7 @@ public final class CreateServer {
         }
         int java = JavaChoice.atLeast(releases.program(version).java());
         return fleet.add(port -> new Server(new ServerId(UUID.randomUUID()), name, nextWorld(), version, java, memory,
-                port, JoinKey.random(), actor.name(), true), actor.id(), clock.instant());
+                port, JoinKey.random(), actor.name(), true, Optional.empty()), actor.id(), clock.instant());
     }
 
     private List<String> versions() {

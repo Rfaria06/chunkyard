@@ -1,0 +1,6 @@
+package chunkyard.core.job;
+
+/** Everything that takes longer than a person waits for an answer. */
+public enum JobKind {
+    BACK_UP, GO_BACK, CLEAN_UP, CHECK
+}

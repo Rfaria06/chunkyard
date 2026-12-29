@@ -1,19 +1,32 @@
 <script lang="ts">
 	import type { Server } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
+	import { live } from '#lib/live.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let { server }: { server: Server } = $props();
 
-	const names = $derived([
-		t.server.steps.minecraft(server.version),
-		t.server.steps.java(server.java),
-		t.server.steps.start
-	]);
-	const download = $derived(server.status.download);
-	const current = $derived(
-		server.status.state === 'STARTING' ? 2 : download?.what === 'JAVA' ? 1 : 0
+	const goingBack = $derived(server.status.state === 'GOING_BACK');
+	const names = $derived(
+		goingBack
+			? [t.server.steps.saveCurrent, t.server.steps.goBack, t.server.steps.start]
+			: [
+					t.server.steps.minecraft(server.version),
+					t.server.steps.java(server.java),
+					t.server.steps.start
+				]
 	);
+	const download = $derived(server.status.download);
+	/** The first half of this job saves the current world, and the second replaces it. */
+	const restored = $derived(
+		live.jobs.find((job) => job.kind === 'GO_BACK' && job.server === server.id)?.percent ?? 0
+	);
+	const percent = $derived(goingBack ? (restored * 2) % 100 : download?.percent);
+	const current = $derived.by(() => {
+		if (goingBack) return restored < 50 ? 0 : 1;
+		if (server.status.state === 'STARTING') return 2;
+		return download?.what === 'JAVA' ? 1 : 0;
+	});
 </script>
 
 <ol aria-label={t.server.steps.label}>
@@ -27,9 +40,9 @@
 				{/if}
 			</span>
 			{name}
-			{#if index === current && download}
-				<progress max="100" value={download.percent} aria-label={name}></progress>
-				<span class="mono">{t.server.steps.percent(download.percent)}</span>
+			{#if index === current && percent !== undefined}
+				<progress max="100" value={percent} aria-label={name}></progress>
+				<span class="mono">{t.server.steps.percent(percent)}</span>
 			{/if}
 		</li>
 	{/each}

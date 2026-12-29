@@ -1,5 +1,6 @@
 package chunkyard.adapter.rest;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,13 +19,14 @@ record ServerView(UUID id, String name, World world, String version, int java,
         @Schema(description = "In megabytes") int memory,
         @Schema(description = "What friends type into Minecraft") String address,
         @Schema(description = "Path of the page for friends, which needs no sign-in") String joinPage,
+        @Schema(description = "When somebody joined or left for the last time") Instant lastPlayed,
         Status status) {
 
     static ServerView of(ServerNow now, Addresses addresses) {
         Server server = now.server();
         return new ServerView(server.id().value(), server.name(), server.world(), server.version(), server.java(),
                 server.memory(), addresses.forPort(server.port()), "/join/" + server.joinKey().value(),
-                Status.of(now.status()));
+                server.lastPlayed().orElse(null), Status.of(now.status()));
     }
 
     @Schema(name = "ServerStatus", requiredProperties = {"state", "players", "maxPlayers"})

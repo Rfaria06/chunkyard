@@ -4,7 +4,8 @@ Chunkyard runs Minecraft Java servers for a group of friends, and the person hos
 server works.
 
 It is at the start of its way: you can create Minecraft servers, start and stop them, use their console and send
-your friends a page that explains how to join. Backups, players, settings and mods come next.
+your friends a page that explains how to join. Every server is backed up while people play, and can go back to any of
+these moments with one click. Players, settings and mods come next.
 
 ## Run it
 
@@ -17,6 +18,9 @@ Keycloak, Authelia or authentik.
 4. For friends outside your home, let port 25565 through your router. Every further server uses the next port.
 
 Your Minecraft servers go on while Chunkyard is updated or stopped.
+
+Backups start on the same disk as your worlds. [Put them on another one](docs/configuration.md#backups) as soon as you
+can.
 
 To start servers, Chunkyard needs the Docker socket, which gives control over the whole computer. So put it behind
 HTTPS if it can be reached from the internet, and keep it up to date.

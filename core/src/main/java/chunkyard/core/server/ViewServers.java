@@ -3,8 +3,6 @@ package chunkyard.core.server;
 import java.util.List;
 import java.util.Optional;
 
-import chunkyard.core.ChunkyardException;
-import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
 
@@ -24,7 +22,7 @@ public final class ViewServers {
 
     public ServerNow one(Actor actor, ServerId id) {
         actor.requireAdmin();
-        return fleet.find(id).orElseThrow(() -> new ChunkyardException(ErrorCode.SERVER_NOT_FOUND));
+        return fleet.now(id);
     }
 
     /**

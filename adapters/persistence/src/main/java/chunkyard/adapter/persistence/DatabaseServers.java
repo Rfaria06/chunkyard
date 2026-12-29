@@ -67,4 +67,13 @@ class DatabaseServers implements Servers {
                 .setParameter("id", id.value())
                 .execute();
     }
+
+    @Override
+    @Transactional
+    public void setLastPlayed(ServerId id, Instant time) {
+        entityManager.createStatement("update ServerEntity set lastPlayed = :time where id = :id")
+                .setParameter("time", time)
+                .setParameter("id", id.value())
+                .execute();
+    }
 }

@@ -2,6 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import ServerCard from '#lib/servers/ServerCard.svelte';
+	import NeedsYou from '#lib/tasks/NeedsYou.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
@@ -30,6 +31,7 @@
 				<ServerCard {server} />
 			{/each}
 		</div>
+		<NeedsYou />
 	{:else}
 		<section style:--glow={worlds.MEADOW.glow}>
 			<div class="words">

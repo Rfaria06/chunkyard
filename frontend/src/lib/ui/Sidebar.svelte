@@ -27,6 +27,10 @@
 			icon: 'servers' as const
 		}))
 	]);
+	const counts: Record<string, number> = $derived({
+		'/': live.servers.length,
+		'/scheduled-tasks': live.tasks.length
+	});
 	const here = $derived(page.url.pathname === '/servers/new' ? '/' : page.url.pathname);
 	const toggleName = $derived(minimized ? t.nav.expand : t.nav.minimize);
 	const commandKey = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
@@ -65,9 +69,7 @@
 			{#each pages as { href, name, icon } (href)}
 				<a {href} title={name} aria-label={name} aria-current={here === href ? 'page' : undefined}>
 					<Icon name={icon} /><span class="word">{name}</span>
-					{#if href === '/' && live.servers.length}
-						<span class="mono word count">{live.servers.length}</span>
-					{/if}
+					{#if counts[href]}<span class="mono word count">{counts[href]}</span>{/if}
 				</a>
 			{/each}
 		</nav>

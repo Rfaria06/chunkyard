@@ -1,12 +1,70 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { api, ask } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
+	import Copy from '#lib/ui/Copy.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import Page from '#lib/ui/Page.svelte';
 
 	let { data } = $props();
+
+	let problem = $state('');
+	let choosing: Dialog;
+
+	const example = $derived(t.settings.choosing.diskExample(data.backups.place));
+
+	async function backUpEvery(hours: number) {
+		problem = '';
+		try {
+			await ask(api.PUT('/api/v1/backup-settings/hours', { body: { hours } }));
+			live.refresh();
+		} catch (failure) {
+			problem = (failure as Error).message;
+		}
+		await invalidateAll();
+	}
 </script>
 
 <Page icon="settings" name={t.settings.page}>
+	<Card title={t.settings.backups}>
+		{#if problem}<p class="warning" role="alert">{problem}</p>{/if}
+		<dl>
+			<div>
+				<dt>{t.settings.place}</dt>
+				<dd class="muted">
+					{#if data.backups.besideWorlds}
+						<span class="warning">{t.settings.placeBesideWorlds}</span>
+					{:else}
+						{data.backups.place}
+					{/if}
+				</dd>
+				<Button main={data.backups.besideWorlds} onclick={() => choosing.open()}>
+					{t.settings.choosePlace}
+				</Button>
+			</div>
+			<div>
+				<dt><label for="interval">{t.settings.interval}</label></dt>
+				<dd class="muted">{t.settings.intervalText}</dd>
+				<select
+					id="interval"
+					value={data.backups.hours}
+					onchange={(event) => backUpEvery(Number(event.currentTarget.value))}
+				>
+					{#each data.backups.possibleHours as hours (hours)}
+						<option value={hours}>{t.settings.every(hours)}</option>
+					{/each}
+				</select>
+			</div>
+			<div>
+				<dt>{t.settings.kept}</dt>
+				<dd class="muted">{t.settings.keptText}</dd>
+			</div>
+		</dl>
+	</Card>
+
 	<Card title={t.settings.about}>
 		<dl>
 			<div>
@@ -21,12 +79,28 @@
 	</Card>
 </Page>
 
+<Dialog bind:this={choosing} title={t.settings.choosing.title}>
+	<h3>{t.settings.choosing.disk}</h3>
+	<p class="muted">{t.settings.choosing.diskText}</p>
+	<div class="example"><code>{example}</code><Copy text={example} /></div>
+	<h3>{t.settings.choosing.bucket}</h3>
+	<p class="muted">{t.settings.choosing.bucketText}</p>
+	<p>{t.settings.choosing.old}</p>
+	{#snippet actions()}
+		<Button main onclick={() => choosing.close()}>{t.dialog.close}</Button>
+	{/snippet}
+</Dialog>
+
 <style>
 	dl {
 		margin: 14px 0 -6px;
 	}
 
 	dl div {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		gap: 0 24px;
 		padding: 16px 0;
 		border-top: 1px solid var(--line);
 	}
@@ -36,7 +110,55 @@
 	}
 
 	dd {
+		grid-row: 2;
 		margin: 0;
 		font-size: 13px;
+	}
+
+	dl :global(button),
+	select {
+		grid-row: 1 / 3;
+		grid-column: 2;
+	}
+
+	h3 {
+		margin: 8px 0 0;
+		font-size: 14px;
+		font-weight: 500;
+	}
+
+	.warning {
+		color: var(--warning);
+	}
+
+	.example {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 6px 6px 6px 14px;
+		border-radius: 12px;
+		background: #141414;
+	}
+
+	code {
+		font: 13px var(--mono);
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 760px) {
+		dl div {
+			grid-template-columns: 1fr;
+			gap: 4px;
+		}
+
+		dl :global(button),
+		select {
+			grid-row: 3;
+			grid-column: 1;
+			justify-self: start;
+			margin-top: 8px;
+		}
 	}
 </style>

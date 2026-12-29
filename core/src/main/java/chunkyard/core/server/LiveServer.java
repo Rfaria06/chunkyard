@@ -1,11 +1,16 @@
 package chunkyard.core.server;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 
 import chunkyard.core.ErrorCode;
@@ -21,11 +26,14 @@ final class LiveServer {
     private final Set<ServerWatcher> consoleWatchers = new LinkedHashSet<>();
     private final Deque<LogLine> log = new ArrayDeque<>();
     private final Set<String> players = new LinkedHashSet<>();
+    private final Lock files = new ReentrantLock();
 
     private Server server;
     private ServerStatus status;
     private int maxPlayers;
-    private boolean restarting;
+    /** What it becomes once it has stopped. */
+    private ServerState afterStop = ServerState.OFF;
+    private int saves;
     private boolean wasOnline;
     private boolean crashed;
     private boolean outOfMemory;
@@ -54,8 +62,46 @@ final class LiveServer {
     synchronized void become(ServerStatus next) {
         if (!status.equals(next)) {
             status = next;
+            notifyAll();
             publish();
         }
+    }
+
+    /** Held by whoever needs the files of the server to stand still, or is about to change them. */
+    Lock files() {
+        return files;
+    }
+
+    /** Returns whether it was in one of these states before the patience ran out. */
+    synchronized boolean await(Set<ServerState> states, Duration patience) throws InterruptedException {
+        return await(() -> states.contains(status.state()), patience);
+    }
+
+    /** Returns whether it has saved more often than before. It cannot anymore once it has ended. */
+    synchronized boolean awaitSave(int before, Duration patience) throws InterruptedException {
+        await(() -> saves > before || !isUp(), patience);
+        return saves > before;
+    }
+
+    private boolean await(BooleanSupplier condition, Duration patience) throws InterruptedException {
+        long end = System.nanoTime() + patience.toNanos();
+        while (!condition.getAsBoolean()) {
+            long left = end - System.nanoTime();
+            if (left <= 0) {
+                return false;
+            }
+            TimeUnit.NANOSECONDS.timedWait(this, left);
+        }
+        return true;
+    }
+
+    synchronized int saves() {
+        return saves;
+    }
+
+    /** Whether it listens to its console. */
+    synchronized boolean isUp() {
+        return status.state() == ServerState.ONLINE || status.state() == ServerState.STOPPING;
     }
 
     /** Changes the state only if it is one of the given ones, so that two people cannot start the same thing twice. */
@@ -67,13 +113,18 @@ final class LiveServer {
         return true;
     }
 
-    synchronized boolean stopToRestart() {
-        restarting = changeFrom(Set.of(ServerState.ONLINE), ServerState.STOPPING);
-        return restarting;
+    /** Returns false if it is not online, and then nothing changes. */
+    synchronized boolean stopToBecome(ServerState next) {
+        if (!changeFrom(Set.of(ServerState.ONLINE), ServerState.STOPPING)) {
+            return false;
+        }
+        afterStop = next;
+        return true;
     }
 
-    synchronized boolean isRestarting() {
-        return restarting;
+    /** Whether it only stops to be started again. */
+    synchronized boolean comesBack() {
+        return afterStop != ServerState.OFF;
     }
 
     synchronized boolean isSomeonePlaying() {
@@ -97,9 +148,17 @@ final class LiveServer {
         crashed |= LogReader.isCrash(line);
         outOfMemory |= LogReader.isOutOfMemory(line);
 
-        LogReader.whoJoined(line).ifPresent(players::add);
-        LogReader.whoLeft(line).ifPresent(players::remove);
-        players.addAll(LogReader.whoIsListed(line));
+        if (LogReader.isSaved(line)) {
+            saves++;
+            notifyAll();
+        }
+
+        boolean played = LogReader.whoJoined(line).map(players::add).isPresent()
+                | LogReader.whoLeft(line).map(players::remove).isPresent()
+                | players.addAll(LogReader.whoIsListed(line));
+        if (played) {
+            server = server.playedAt(at);
+        }
         boolean online = status.state() == ServerState.ONLINE
                 || status.state() == ServerState.STARTING && (LogReader.isOnline(line) || !players.isEmpty());
         if (online) {
@@ -122,13 +181,17 @@ final class LiveServer {
     }
 
     synchronized ServerState ended(RunEnd end) {
+        if (!players.isEmpty() && !log.isEmpty()) {
+            server = server.playedAt(log.getLast().at());
+        }
         players.clear();
         boolean expected = status.state() == ServerState.STOPPING
                 // Somebody typed "stop" into the console or into the chat.
                 || end == RunEnd.FINISHED && wasOnline && !crashed;
-        if (restarting) {
-            restarting = false;
-            become(ServerStatus.of(ServerState.PREPARING));
+        if (comesBack()) {
+            ServerState next = afterStop;
+            afterStop = ServerState.OFF;
+            become(ServerStatus.of(next));
         } else if (expected) {
             become(ServerStatus.of(ServerState.OFF));
         } else if (end == RunEnd.OUT_OF_MEMORY || outOfMemory) {
@@ -141,7 +204,7 @@ final class LiveServer {
 
     synchronized void failed(ErrorCode problem) {
         players.clear();
-        restarting = false;
+        afterStop = ServerState.OFF;
         become(ServerStatus.failed(problem));
     }
 

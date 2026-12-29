@@ -2,6 +2,7 @@ package chunkyard.core.server;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -16,14 +17,20 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.server.port.ServerRuntime;
 
-/** Its servers only know the command "stop". A test says what they print and how else they end. */
-final class FakeRuntime implements ServerRuntime {
+/** Its servers only know how to stop and to save. A test says what else they print and how else they end. */
+public final class FakeRuntime implements ServerRuntime {
 
-    final Map<ServerId, Run> runs = new ConcurrentHashMap<>();
+    public final Map<ServerId, Run> runs = new ConcurrentHashMap<>();
     final Set<Integer> portsOfOtherPrograms = new HashSet<>();
     int memory = 16_000;
     boolean reachable = true;
-    boolean serversHang;
+    volatile boolean serversHang;
+    /** When everything is printed. */
+    public volatile Instant now = Instant.EPOCH;
+
+    public void serversHang(boolean hang) {
+        serversHang = hang;
+    }
 
     @Override
     public int memory() {
@@ -44,7 +51,7 @@ final class FakeRuntime implements ServerRuntime {
             throw new ChunkyardException(ErrorCode.PORT_TAKEN);
         }
         progress.accept(100);
-        runs.put(launch.server(), new Run(launch));
+        runs.put(launch.server(), new Run(launch, () -> now));
     }
 
     @Override
@@ -55,6 +62,9 @@ final class FakeRuntime implements ServerRuntime {
     @Override
     public void type(ServerId server, String line) {
         runs.get(server).typed.add(line);
+        if (line.equals("save-all flush") && !serversHang) {
+            runs.get(server).prints("[12:00:00] [Server thread/INFO]: Saved the game");
+        }
         if (line.equals("stop") && !serversHang) {
             runs.get(server).end(RunEnd.FINISHED);
         }
@@ -73,23 +83,25 @@ final class FakeRuntime implements ServerRuntime {
         }
     }
 
-    static final class Run {
+    public static final class Run {
 
         final Launch launch;
-        final List<String> typed = Collections.synchronizedList(new ArrayList<>());
+        public final List<String> typed = Collections.synchronizedList(new ArrayList<>());
         private final List<String> printed = new ArrayList<>();
+        private final InstantSource clock;
         private RunEnd end;
 
-        Run(Launch launch) {
+        Run(Launch launch, InstantSource clock) {
             this.launch = launch;
+            this.clock = clock;
         }
 
-        synchronized void prints(String... lines) {
+        public synchronized void prints(String... lines) {
             printed.addAll(List.of(lines));
             notifyAll();
         }
 
-        synchronized void end(RunEnd how) {
+        public synchronized void end(RunEnd how) {
             end = how;
             notifyAll();
         }
@@ -110,7 +122,7 @@ final class FakeRuntime implements ServerRuntime {
                     }
                     line = printed.get(next);
                 }
-                output.accept(Instant.EPOCH, line);
+                output.accept(clock.instant(), line);
             }
         }
     }

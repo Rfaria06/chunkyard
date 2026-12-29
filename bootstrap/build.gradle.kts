@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":adapters:mojang"))
     implementation(project(":adapters:persistence"))
     implementation(project(":adapters:rest"))
+    implementation(project(":adapters:s3"))
     runtimeOnly(project(":frontend"))
 
     implementation(libs.quarkus.arc)

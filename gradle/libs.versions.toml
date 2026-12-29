@@ -3,6 +3,7 @@ archunit = "1.5.1"
 assertj = "3.27.7"
 playwright = "1.66.1"
 quarkus = "4.0.2"
+s3 = "2.61.8"
 
 [libraries]
 archunit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -12,9 +13,13 @@ quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quark
 docker-java = { module = "com.github.docker-java:docker-java-core" }
 docker-java-transport = { module = "com.github.docker-java:docker-java-transport-httpclient5" }
 
+s3 = { module = "software.amazon.awssdk:s3", version.ref = "s3" }
+s3-http = { module = "software.amazon.awssdk:url-connection-client", version.ref = "s3" }
+
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+testcontainers = { module = "org.testcontainers:testcontainers" }
 
 quarkus-agroal = { module = "io.quarkus:quarkus-agroal" }
 quarkus-arc = { module = "io.quarkus:quarkus-arc" }

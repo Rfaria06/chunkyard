@@ -19,6 +19,7 @@
 	const overview = $derived(pageOf(server));
 	const tabs = $derived([
 		{ href: overview, name: t.server.overview },
+		{ href: `${overview}/world`, name: t.server.world },
 		{ href: `${overview}/console`, name: t.server.console }
 	]);
 	const tab = $derived(tabs.find(({ href }) => href === page.url.pathname));
@@ -39,7 +40,7 @@
 			<div class="words">
 				<Status {server} />
 				<h1>{server.name} <span>{server.version}</span></h1>
-				{#if status.state === 'PREPARING' || status.state === 'STARTING'}
+				{#if ['PREPARING', 'STARTING', 'GOING_BACK'].includes(status.state)}
 					<Steps {server} />
 				{:else if status.problem}
 					<p class="problem">{status.problem.message}</p>
@@ -70,6 +71,7 @@
 			<p>{server.name} <span>{server.version}</span></p>
 			<Status {server} />
 		</div>
+		{#if status.state === 'GOING_BACK'}<Steps {server} />{/if}
 		<Controls {server} />
 	</div>
 {/if}

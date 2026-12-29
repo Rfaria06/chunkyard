@@ -12,7 +12,13 @@
 		signOut: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
 		add: 'M12 5v14M5 12h14',
 		copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
-		done: 'M5 12.5l4.5 4.5L19 7.5'
+		done: 'M5 12.5l4.5 4.5L19 7.5',
+		more: 'M4.5 12h1M11.5 12h1M18.5 12h1',
+		download: 'M12 4v11M7 10.5l5 5 5-5M4 20h16',
+		keep: 'M7 4h10v16l-5-4-5 4z',
+		edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+		delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+		warning: 'M12 4l9 16H3zM12 10v4M12 17v.01'
 	};
 
 	export type IconName = keyof typeof paths;

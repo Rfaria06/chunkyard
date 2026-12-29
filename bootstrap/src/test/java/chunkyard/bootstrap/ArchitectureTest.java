@@ -28,6 +28,9 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.backup.BackupVault;
+import chunkyard.core.backup.Timetable;
+import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.JoinKey;
 import chunkyard.core.server.ServerFleet;
 
@@ -74,11 +77,12 @@ class ArchitectureTest {
             .that().resideInAnyPackage(INBOUND_ADAPTERS)
             .should().dependOnClassesThat().resideInAPackage("chunkyard.core..port..");
 
-    /** The fleet checks no permissions, so whoever used it directly would get around them. */
+    /** These check no permissions, so whoever used them directly would get around them. */
     @ArchTest
-    static final ArchRule onlyUseCasesReachTheFleet = noClasses()
+    static final ArchRule adaptersOnlyReachTheirWorkThroughUseCases = noClasses()
             .that().resideInAPackage("chunkyard.adapter..")
-            .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class);
+            .should().dependOnClassesThat().belongToAnyOf(ServerFleet.class, JobRunner.class, BackupVault.class,
+                    Timetable.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()

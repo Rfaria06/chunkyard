@@ -4,14 +4,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -54,8 +61,9 @@ class LocalServerFolders implements ServerFolders {
     public void write(ServerId server, String path, String content) {
         try {
             Path file = resolve(server, path);
-            Files.createDirectories(file.getParent());
+            makeWay(folderOf(server), file.getParent());
             Path unfinished = unfinished(file);
+            Files.deleteIfExists(unfinished);
             Files.writeString(unfinished, content);
             Files.move(unfinished, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -68,7 +76,7 @@ class LocalServerFolders implements ServerFolders {
         Path file = resolve(server, path);
         Path unfinished = unfinished(file);
         try {
-            Files.createDirectories(file.getParent());
+            makeWay(folderOf(server), file.getParent());
             DigestInputStream download = new DigestInputStream(content, sha1());
             Files.copy(download, unfinished, StandardCopyOption.REPLACE_EXISTING);
             String received = HexFormat.of().formatHex(download.getMessageDigest().digest());
@@ -81,8 +89,83 @@ class LocalServerFolders implements ServerFolders {
         }
     }
 
+    @Override
+    public List<ServerFile> files(ServerId server) {
+        Path folder = folderOf(server);
+        List<ServerFile> files = new ArrayList<>();
+        if (!Files.exists(folder)) {
+            return files;
+        }
+        try {
+            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    if (attributes.isRegularFile()) {
+                        files.add(new ServerFile(folder.relativize(file).toString(), attributes.size(),
+                                Instant.ofEpochMilli(attributes.lastModifiedTime().toMillis())));
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
+                    if (e instanceof NoSuchFileException) {
+                        // The server has just deleted it.
+                        return FileVisitResult.CONTINUE;
+                    }
+                    throw e;
+                }
+            });
+            return files;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public Optional<InputStream> open(ServerId server, String path) {
+        Path folder = folderOf(server);
+        Path file = resolve(server, path);
+        try {
+            Path parent = file.getParent();
+            if (!parent.toRealPath().equals(folder.toRealPath().resolve(folder.relativize(parent)).normalize())) {
+                return Optional.empty();
+            }
+            return Optional.of(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS));
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
+        } catch (IOException e) {
+            if (Files.isSymbolicLink(file)) {
+                return Optional.empty();
+            }
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public Replacement replaceFiles(ServerId server) {
+        return new LocalReplacement(folderOf(server));
+    }
+
+    /** Creates the folders up to this one. A link among them could lead to another server, so it has to go. */
+    static void makeWay(Path folder, Path parent) throws IOException {
+        Files.createDirectories(folder);
+        Path way = folder;
+        for (Path next : folder.relativize(parent)) {
+            way = way.resolve(next);
+            if (!Files.isDirectory(way, LinkOption.NOFOLLOW_LINKS)) {
+                Files.deleteIfExists(way);
+                Files.createDirectory(way);
+            }
+        }
+    }
+
+    private Path folderOf(ServerId server) {
+        return servers.resolve(server.toString());
+    }
+
     private Path resolve(ServerId server, String path) {
-        Path folder = servers.resolve(server.toString());
+        Path folder = folderOf(server);
         Path file = folder.resolve(path).normalize();
         if (!file.startsWith(folder)) {
             throw new IllegalArgumentException(path + " leads out of the server's folder");

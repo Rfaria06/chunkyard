@@ -44,12 +44,13 @@
 		event.preventDefault();
 		problem = '';
 		atEnd = true;
+		// Emptied at once, because some people type the next command before this one has arrived.
+		const body = { command };
+		command = '';
 		try {
-			await ask(
-				api.POST('/api/v1/servers/{id}/console', { params: { path: { id } }, body: { command } })
-			);
-			command = '';
+			await ask(api.POST('/api/v1/servers/{id}/console', { params: { path: { id } }, body }));
 		} catch (failure) {
+			command ||= body.command;
 			problem = (failure as Error).message;
 		}
 	}

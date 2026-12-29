@@ -12,11 +12,21 @@ services:
       CHUNKYARD_OIDC_SCOPES: ${CHUNKYARD_OIDC_SCOPES:-profile,email}
       CHUNKYARD_ADMIN_GROUP: ${CHUNKYARD_ADMIN_GROUP:-chunkyard-admins}
       CHUNKYARD_FRIENDS_HOST: ${CHUNKYARD_FRIENDS_HOST:-}
+      CHUNKYARD_BACKUPS: ${CHUNKYARD_BACKUPS:-disk}
+      TZ: ${TZ:-UTC}
+      # Those without a value are only set if .env sets them.
+      CHUNKYARD_S3_ENDPOINT:
+      CHUNKYARD_S3_REGION:
+      CHUNKYARD_S3_BUCKET:
+      CHUNKYARD_S3_ACCESS_KEY:
+      CHUNKYARD_S3_SECRET_KEY:
     secrets:
       - CHUNKYARD_OIDC_CLIENT_SECRET
     volumes:
-      # The Minecraft servers with their worlds. Each server only gets to see its own folder in here.
+      # The Minecraft servers with their worlds, and the backups. Each server only gets to see its own folder in here.
       - data:/data
+      # Backups are safer on another disk. Put a folder of that disk in front of the colon:
+      #- /mnt/other-disk/chunkyard:/data/backups
       # Chunkyard starts every Minecraft server as a container of its own. Whoever can use this socket controls the
       # whole computer, so nobody else should get into Chunkyard's container.
       - /var/run/docker.sock:/var/run/docker.sock

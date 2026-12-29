@@ -1,0 +1,112 @@
+<script lang="ts">
+	import { api, ask, type Attention } from '#lib/api/client.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import Button from '#lib/ui/Button.svelte';
+	import Dot from '#lib/ui/Dot.svelte';
+	import { worlds } from '#lib/worlds/worlds.ts';
+	import { serverOf, targetOf } from './words.ts';
+
+	let problem = $state('');
+
+	const isRunning = ({ task }: Attention) =>
+		live.jobs.some((job) => job.kind === task?.kind && job.server === task?.server);
+
+	function describe({ kind, task, problem }: Attention) {
+		if (kind === 'BACKUPS_BESIDE_WORLDS' || !task) {
+			return { title: t.attention.besideWorlds, text: t.attention.besideWorldsText };
+		}
+		const target = targetOf(task);
+		if (kind === 'BACKUP_OVERDUE') {
+			return { title: t.attention.backupOverdue(target), text: t.attention.backupOverdueText };
+		}
+		const damaged = task.last?.end?.damaged;
+		if (damaged) {
+			return { title: t.attention.damaged(damaged), text: problem?.message };
+		}
+		const title =
+			task.kind === 'BACK_UP'
+				? t.attention.backupFailed(target)
+				: t.attention.taskFailed(t.tasks.names[task.kind]);
+		return { title, text: problem?.message };
+	}
+
+	async function run(task: string) {
+		problem = '';
+		try {
+			const path = { params: { path: { id: task } } };
+			live.putJob(await ask(api.POST('/api/v1/scheduled-tasks/{id}/run', path)));
+		} catch (failure) {
+			problem = (failure as Error).message;
+		}
+	}
+</script>
+
+{#if live.attention.length}
+	<section>
+		<h2>{t.attention.title} <span>{live.attention.length}</span></h2>
+		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+		<ul>
+			{#each live.attention as attention (attention.kind + attention.task?.id)}
+				{const { title, text } = $derived(describe(attention))}
+				{const server = $derived(serverOf(attention.task?.server))}
+				<li>
+					<Dot color={server ? worlds[server.world].dot : 'var(--warning)'} size={8} />
+					<div>
+						<p>{title}</p>
+						{#if text}<p class="muted">{text}</p>{/if}
+					</div>
+					{#if attention.task}
+						{const { id } = $derived(attention.task)}
+						<Button disabled={isRunning(attention)} onclick={() => run(id)}>
+							{attention.task.last?.end?.damaged ? t.attention.checkAgain : t.tasks.tryAgain}
+						</Button>
+					{:else}
+						<Button href="/settings">{t.attention.choosePlace}</Button>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+<style>
+	section {
+		padding: 20px 22px 6px;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+		background: var(--card);
+	}
+
+	h2 span {
+		color: var(--text-dim);
+	}
+
+	ul {
+		margin: 14px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 14px;
+		padding: 14px 0;
+		border-top: 1px solid var(--line);
+	}
+
+	div {
+		flex: 1 1 220px;
+	}
+
+	.muted {
+		font-size: 13px;
+	}
+
+	.problem {
+		margin-top: 10px;
+		color: var(--warning);
+	}
+</style>

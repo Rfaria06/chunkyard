@@ -9,6 +9,8 @@ public enum ServerState {
     STARTING,
     ONLINE,
     STOPPING,
+    /** Its files are being replaced with the ones from a backup. */
+    GOING_BACK,
     /** It should be running and is not. The problem in the status says why. */
     FAILED
 }

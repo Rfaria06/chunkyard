@@ -7,6 +7,11 @@ export type Me = components['schemas']['Me'];
 export type Server = components['schemas']['Server'];
 export type ServerOptions = components['schemas']['ServerOptions'];
 export type ConsoleLine = components['schemas']['ConsoleLine'];
+export type Backup = components['schemas']['Backup'];
+export type BackupSettings = components['schemas']['BackupSettings'];
+export type Job = components['schemas']['Job'];
+export type ScheduledTask = components['schemas']['ScheduledTask'];
+export type Attention = components['schemas']['Attention'];
 export type JoinPage = components['schemas']['JoinPage'];
 type ApiError = components['schemas']['ApiError'];
 

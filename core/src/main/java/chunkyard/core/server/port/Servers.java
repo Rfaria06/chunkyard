@@ -18,4 +18,6 @@ public interface Servers {
     void setWanted(ServerId id, boolean wanted);
 
     void setPort(ServerId id, int port);
+
+    void setLastPlayed(ServerId id, Instant time);
 }

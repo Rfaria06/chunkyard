@@ -13,9 +13,12 @@ if [ "$(id -u)" = 0 ]; then
     if [ -S "$socket" ]; then
         groups="$groups,$(stat -c %g "$socket")"
     fi
-    if [ -d /data ]; then
-        chown 10001:10001 /data
-    fi
+    # Backups can be on another disk, which is then mounted at /data/backups.
+    for folder in /data /data/backups; do
+        if [ -d "$folder" ]; then
+            chown 10001:10001 "$folder" || echo "Chunkyard may not be able to write to $folder"
+        fi
+    done
     exec setpriv --reuid 10001 --regid 10001 --groups "$groups" --inh-caps=-all --bounding-set=-all --no-new-privs "$0"
 fi
 exec java -XX:MaxRAMPercentage=70 -Dchunkyard.container=true \

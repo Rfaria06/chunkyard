@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Server } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
+	import { shortDay } from '#lib/time.svelte.ts';
 	import { pageOf } from '#lib/ui/navigation.ts';
 	import World from '#lib/worlds/World.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
@@ -12,6 +13,11 @@
 	let { server }: { server: Server } = $props();
 
 	const status = $derived(server.status);
+	const about = $derived(
+		status.state === 'OFF' && server.lastPlayed
+			? t.servers.lastPlayed(shortDay(server.lastPlayed))
+			: t.server.vanilla
+	);
 </script>
 
 <article style:--glow={worlds[server.world].glow}>
@@ -19,7 +25,7 @@
 		<div>
 			<Status {server} />
 			<h2><a href={pageOf(server)}>{server.name}</a> <span>{server.version}</span></h2>
-			<p class="muted">{status.problem?.message ?? t.server.vanilla}</p>
+			<p class="muted">{status.problem?.message ?? about}</p>
 		</div>
 		{#if status.state === 'ONLINE'}
 			<div class="players">
@@ -28,7 +34,7 @@
 					{status.players.length ? t.server.playingCount(status.players.length) : t.server.nobody}
 				</span>
 			</div>
-		{:else if status.state === 'PREPARING' || status.state === 'STARTING'}
+		{:else if ['PREPARING', 'STARTING', 'GOING_BACK'].includes(status.state)}
 			<Steps {server} />
 		{:else}
 			<Controls {server} />

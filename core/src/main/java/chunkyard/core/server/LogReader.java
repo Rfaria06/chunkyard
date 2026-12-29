@@ -20,6 +20,8 @@ final class LogReader {
     private static final Pattern LEFT = Pattern.compile("(\\w{1,16}) left the game");
     /** The answer to the command "list", which Chunkyard asks after it was away. */
     private static final Pattern PLAYER_LIST = Pattern.compile("There are \\d+.* players online:(.*)");
+    /** Minecraft 1.12 says "world". */
+    private static final Pattern SAVED = Pattern.compile("Saved the (?:game|world)");
     private static final Pattern CHAT = Pattern.compile("(?:<\\w+>|\\[[^\\]]+\\]|\\*) .*");
     private static final Pattern ADVANCEMENT = Pattern.compile(
             "\\w{1,16} has (?:made the advancement|completed the challenge|reached the goal) \\[.*\\]");
@@ -74,6 +76,10 @@ final class LogReader {
 
     static Optional<String> whoLeft(LogLine line) {
         return line.kind() == Kind.NORMAL ? firstGroup(LEFT, line) : Optional.empty();
+    }
+
+    static boolean isSaved(LogLine line) {
+        return line.kind() == Kind.NORMAL && SAVED.matcher(line.text()).matches();
     }
 
     static boolean isCrash(LogLine line) {

@@ -3,26 +3,18 @@ package chunkyard.core.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
-import java.util.function.UnaryOperator;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -33,10 +25,7 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
 import chunkyard.core.server.LogLine.Kind;
-import chunkyard.core.server.port.MinecraftReleases;
-import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
-import chunkyard.core.server.port.Servers;
 
 class ServersTest {
 
@@ -62,12 +51,12 @@ class ServersTest {
 
     private void startChunkyard() {
         threads = Executors.newVirtualThreadPerTaskExecutor();
-        var fleet = new ServerFleet(servers, runtime, folders, releases, threads, CLOCK, Duration.ofMillis(5));
+        var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, CLOCK);
         create = new CreateServer(fleet, runtime, releases, CLOCK);
         control = new ControlServer(fleet);
         view = new ViewServers(fleet);
         joinPage = new OpenJoinPage(fleet);
-        fleet.resume();
+        fleet.resume(Set.of());
     }
 
     @AfterEach
@@ -287,7 +276,7 @@ class ServersTest {
 
         await(() -> players(running).equals(List.of("mika")));
         assertThat(run(running)).isSameAs(runBefore);
-        assertThat(run(running).typed).containsExactly("list");
+        assertThat(run(running).typed).containsExactly("save-on", "list");
         await(() -> run(ended).end() == null);
         waitFor(ended, ServerState.STARTING);
         waitFor(off, ServerState.OFF);
@@ -417,91 +406,6 @@ class ServersTest {
         @Override
         public void line(LogLine line) {
             lines.add(line);
-        }
-    }
-
-    private static final class InMemoryServers implements Servers {
-
-        private final Map<ServerId, Server> byId = new LinkedHashMap<>();
-        final List<String> licences = new ArrayList<>();
-
-        @Override
-        public synchronized List<Server> all() {
-            return List.copyOf(byId.values());
-        }
-
-        @Override
-        public synchronized void add(Server server, AccountId createdBy, Instant licenceAcceptedAt) {
-            byId.put(server.id(), server);
-            licences.add(createdBy + " at " + licenceAcceptedAt);
-        }
-
-        @Override
-        public void setWanted(ServerId id, boolean wanted) {
-            change(id, server -> server.wanted(wanted));
-        }
-
-        @Override
-        public void setPort(ServerId id, int port) {
-            change(id, server -> server.onPort(port));
-        }
-
-        private synchronized void change(ServerId id, UnaryOperator<Server> change) {
-            byId.computeIfPresent(id, (same, server) -> change.apply(server));
-        }
-    }
-
-    private static final class InMemoryFolders implements ServerFolders {
-
-        private final Map<String, String> files = new HashMap<>();
-
-        @Override
-        public synchronized boolean contains(ServerId server, String path) {
-            return files.containsKey(server + path);
-        }
-
-        @Override
-        public synchronized Optional<String> read(ServerId server, String path) {
-            return Optional.ofNullable(files.get(server + path));
-        }
-
-        @Override
-        public synchronized void write(ServerId server, String path, String content) {
-            files.put(server + path, content);
-        }
-
-        @Override
-        public void save(ServerId server, String path, InputStream content, String sha1) {
-            try {
-                write(server, path, new String(content.readAllBytes()));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-    }
-
-    private static final class FakeReleases implements MinecraftReleases {
-
-        boolean offline;
-        int downloads;
-
-        @Override
-        public List<String> versions() {
-            return List.of("26.4.1", "1.17.1", "1.12.2", "1.12.1", "1.8.9");
-        }
-
-        @Override
-        public ServerProgram program(String version) {
-            return new ServerProgram("the program of " + version, "", 21, version.startsWith("26") ? 25 : 8);
-        }
-
-        @Override
-        public InputStream download(ServerProgram program) {
-            if (offline) {
-                throw new ChunkyardException(ErrorCode.DOWNLOAD_FAILED);
-            }
-            downloads++;
-            return new ByteArrayInputStream(program.address().getBytes());
         }
     }
 }

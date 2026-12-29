@@ -1,0 +1,114 @@
+package chunkyard.core.server;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+
+import chunkyard.core.server.port.ServerFolders;
+
+public final class InMemoryFolders implements ServerFolders {
+
+    private final Map<ServerId, Map<String, Entry>> folders = new HashMap<>();
+    private long writes;
+    /** Hears about every file before it is opened. */
+    public Consumer<String> beforeOpening = path -> {
+    };
+    public int opened;
+    public boolean breaksWhileFinishing;
+
+    @Override
+    public synchronized boolean contains(ServerId server, String path) {
+        return folder(server).containsKey(path);
+    }
+
+    @Override
+    public synchronized Optional<String> read(ServerId server, String path) {
+        return Optional.ofNullable(folder(server).get(path))
+                .map(entry -> new String(entry.content(), StandardCharsets.UTF_8));
+    }
+
+    /** Every write has a later time than the one before, as on a disk. */
+    @Override
+    public synchronized void write(ServerId server, String path, String content) {
+        put(server, path, content.getBytes(StandardCharsets.UTF_8), Instant.ofEpochMilli(++writes));
+    }
+
+    @Override
+    public void save(ServerId server, String path, InputStream content, String sha1) {
+        write(server, path, new String(readAll(content), StandardCharsets.UTF_8));
+    }
+
+    public synchronized void delete(ServerId server, String path) {
+        folder(server).remove(path);
+    }
+
+    @Override
+    public synchronized List<ServerFile> files(ServerId server) {
+        return folder(server).entrySet().stream()
+                .map(file -> new ServerFile(file.getKey(), file.getValue().content().length, file.getValue().modified()))
+                .toList();
+    }
+
+    @Override
+    public Optional<InputStream> open(ServerId server, String path) {
+        beforeOpening.accept(path);
+        synchronized (this) {
+            opened++;
+            return Optional.ofNullable(folder(server).get(path)).map(entry -> new ByteArrayInputStream(entry.content()));
+        }
+    }
+
+    @Override
+    public Replacement replaceFiles(ServerId server) {
+        Map<String, Entry> collected = new HashMap<>();
+        return new Replacement() {
+            @Override
+            public void add(ServerFile file, InputStream content) {
+                collected.put(file.path(), new Entry(readAll(content), file.modified()));
+            }
+
+            @Override
+            public void finish(Collection<String> delete) {
+                if (breaksWhileFinishing) {
+                    throw new IllegalStateException("The disk is broken");
+                }
+                delete.forEach(path -> InMemoryFolders.this.delete(server, path));
+                collected.forEach((path, entry) -> put(server, path, entry.content(), entry.modified()));
+            }
+
+            @Override
+            public void close() {
+                collected.clear();
+            }
+        };
+    }
+
+    private synchronized void put(ServerId server, String path, byte[] content, Instant modified) {
+        folder(server).put(path, new Entry(content, modified));
+    }
+
+    private Map<String, Entry> folder(ServerId server) {
+        return folders.computeIfAbsent(server, id -> new TreeMap<>());
+    }
+
+    private static byte[] readAll(InputStream content) {
+        try {
+            return content.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private record Entry(byte[] content, Instant modified) {
+    }
+}

@@ -12,6 +12,87 @@ components:
           type: string
         message:
           type: string
+    Attention:
+      required:
+      - kind
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/Kind1"
+        task:
+          $ref: "#/components/schemas/ScheduledTask"
+          description: The scheduled task it is about
+          type: object
+        problem:
+          $ref: "#/components/schemas/ApiError"
+          description: Why that task failed
+          type: object
+    Backup:
+      required:
+      - id
+      - at
+      - reason
+      - playing
+      - size
+      - damaged
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        at:
+          $ref: "#/components/schemas/Instant"
+        reason:
+          $ref: "#/components/schemas/Reason"
+        playing:
+          type: integer
+          format: int32
+          description: How many people were playing
+        madeBy:
+          type: string
+          description: "Who asked for it, or who went back to another backup right\
+            \ after"
+        wentTo:
+          $ref: "#/components/schemas/Instant"
+          description: Which moment the server went back to right after
+          type: string
+        name:
+          type: string
+          description: A backup with a name is kept until you delete it
+        size:
+          type: integer
+          format: int64
+          description: In bytes
+        damaged:
+          type: boolean
+          description: "Some of its files are broken, so nobody can go back to it"
+    BackupName:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "Up to 60 characters, or nothing to take the name away"
+    BackupSettings:
+      required:
+      - place
+      - besideWorlds
+      - hours
+      - possibleHours
+      type: object
+      properties:
+        place:
+          type: string
+          description: "A folder, or a bucket and its address"
+        besideWorlds:
+          type: boolean
+          description: Whether one broken disk would take the backups and the worlds
+        hours:
+          type: integer
+          format: int32
+        possibleHours:
+          type: array
+          items:
+            type: integer
+            format: int32
     Command:
       required:
       - command
@@ -43,6 +124,14 @@ components:
         percent:
           type: integer
           format: int32
+    Hours:
+      required:
+      - hours
+      type: object
+      properties:
+        hours:
+          type: integer
+          format: int32
     Installation:
       required:
       - version
@@ -58,6 +147,79 @@ components:
       format: date-time
       examples:
       - 2022-03-10T16:15:50Z
+    Job:
+      required:
+      - id
+      - kind
+      - startedAt
+      - percent
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        kind:
+          $ref: "#/components/schemas/JobKind"
+        server:
+          $ref: "#/components/schemas/UUID"
+          description: Empty if it is for all servers
+          type: string
+        target:
+          $ref: "#/components/schemas/UUID"
+          description: The backup to go back to
+          type: string
+        startedBy:
+          type: string
+          description: Empty if Chunkyard did it on its own
+        startedAt:
+          $ref: "#/components/schemas/Instant"
+        percent:
+          type: integer
+          format: int32
+        end:
+          $ref: "#/components/schemas/JobEnd"
+          description: Empty while it runs
+          type: object
+    JobEnd:
+      type: object
+      required:
+      - at
+      - outcome
+      - backups
+      - damaged
+      - bytes
+      - newBytes
+      properties:
+        at:
+          $ref: "#/components/schemas/Instant"
+        outcome:
+          $ref: "#/components/schemas/Outcome"
+        problem:
+          $ref: "#/components/schemas/ApiError"
+          description: Why it failed
+          type: object
+        backups:
+          type: integer
+          format: int32
+          description: How many backups were cleaned up or checked
+        damaged:
+          type: integer
+          format: int32
+          description: How many of them nobody can go back to
+        bytes:
+          type: integer
+          format: int64
+          description: "The size of the backup, or how much was freed"
+        newBytes:
+          type: integer
+          format: int64
+          description: How much of the backup was not stored before
+    JobKind:
+      type: string
+      enum:
+      - BACK_UP
+      - GO_BACK
+      - CLEAN_UP
+      - CHECK
     JoinPage:
       required:
       - server
@@ -94,6 +256,12 @@ components:
       - WARNING
       - ERROR
       - COMMAND
+    Kind1:
+      type: string
+      enum:
+      - TASK_FAILED
+      - BACKUP_OVERDUE
+      - BACKUPS_BESIDE_WORLDS
     Me:
       required:
       - id
@@ -125,6 +293,58 @@ components:
         licenceAccepted:
           type: boolean
           description: "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula"
+    Outcome:
+      type: string
+      enum:
+      - DONE
+      - FAILED
+      - STOPPED
+    Reason:
+      type: string
+      enum:
+      - PLAYED
+      - ASKED
+      - BEFORE_GOING_BACK
+    Rhythm:
+      type: string
+      enum:
+      - WHILE_PLAYED
+      - DAILY
+      - WEEKLY
+    ScheduledTask:
+      type: object
+      required:
+      - id
+      - kind
+      - rhythm
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/JobKind"
+        server:
+          $ref: "#/components/schemas/UUID"
+          description: Empty if it is for all servers
+          type: string
+        rhythm:
+          $ref: "#/components/schemas/Rhythm"
+        hours:
+          type: integer
+          format: int32
+          description: "The time between two runs, only while people play"
+        next:
+          $ref: "#/components/schemas/Instant"
+          description: Empty if it waits until somebody plays again. In the past if
+            it is about to start
+          type: string
+        running:
+          $ref: "#/components/schemas/Job"
+          description: The run that is going on right now
+          type: object
+        last:
+          $ref: "#/components/schemas/Job"
+          description: The last run that ended
+          type: object
     Server:
       required:
       - id
@@ -159,6 +379,10 @@ components:
         joinPage:
           type: string
           description: "Path of the page for friends, which needs no sign-in"
+        lastPlayed:
+          $ref: "#/components/schemas/Instant"
+          description: When somebody joined or left for the last time
+          type: string
         status:
           $ref: "#/components/schemas/ServerStatus"
     ServerOptions:
@@ -192,6 +416,7 @@ components:
       - STARTING
       - ONLINE
       - STOPPING
+      - GOING_BACK
       - FAILED
     ServerStatus:
       type: object
@@ -234,13 +459,75 @@ components:
       - DESERT
       - CRYSTAL
 paths:
+  /api/v1/attention:
+    get:
+      summary: Everything that needs somebody
+      operationId: listAttention
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Attention"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/backup-settings:
+    get:
+      summary: Where backups are kept and how often they are made
+      operationId: getBackupSettings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupSettings"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/backup-settings/hours:
+    put:
+      summary: Change how often a server is backed up while people play
+      operationId: backUpEvery
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Hours"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupSettings"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/events:
     get:
       summary: "Live events, as a stream of server-sent events"
       description: "Sends every server you may see as an event named \"server\", and\
-        \ again whenever it changes. With `console`, also the newest lines of that\
-        \ server's console as one event named \"console\", and every new line as an\
-        \ event named \"line\"."
+        \ again whenever it changes. Does the same for running jobs with events named\
+        \ \"job\", the last of which says how the job ended. With `console`, also\
+        \ the newest lines of that server's console as one event named \"console\"\
+        , and every new line as an event named \"line\"."
       operationId: watchEvents
       parameters:
       - name: console
@@ -269,6 +556,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Installation"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/jobs:
+    get:
+      summary: "Long work that is running, and then what has ended, newest first"
+      operationId: listJobs
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/jobs/{id}/stop:
+    post:
+      summary: Stop a job and leave everything as it was before
+      operationId: stopJob
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "204":
+          description: Stops soon
         default:
           description: Any failure
           content:
@@ -309,6 +634,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/scheduled-tasks:
+    get:
+      summary: Everything Chunkyard does again and again on its own
+      operationId: listTasks
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScheduledTask"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/scheduled-tasks/{id}/run:
+    post:
+      summary: Run a scheduled task now
+      operationId: runTask
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
         default:
           description: Any failure
           content:
@@ -394,6 +761,176 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Server"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/backups:
+    get:
+      summary: "Every backup of a server, newest first"
+      operationId: listBackups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Backup"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Back up a server
+      description: "Answers at once. The server stays online, and the backup is there\
+        \ when the job has ended."
+      operationId: backUp
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/backups/{backup}:
+    delete:
+      summary: Delete a backup
+      operationId: deleteBackup
+      parameters:
+      - name: backup
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "204":
+          description: Deleted
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/backups/{backup}/download:
+    get:
+      summary: A backup as a zip that works without Chunkyard
+      operationId: downloadBackup
+      parameters:
+      - name: backup
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/zip:
+              schema:
+                format: binary
+                type: string
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/backups/{backup}/name:
+    put:
+      summary: "Give a backup a name, or take it away"
+      description: A backup with a name is kept until you delete it.
+      operationId: nameBackup
+      parameters:
+      - name: backup
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupName"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Backup"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/backups/{backup}/restore:
+    post:
+      summary: Take a server back to a backup
+      description: "Answers at once. The server stops for it and starts again afterwards.\
+        \ Its current state is backed up before, so that you can undo this the same\
+        \ way. Who may join stays as it is."
+      operationId: goBack
+      parameters:
+      - name: backup
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
         default:
           description: Any failure
           content:

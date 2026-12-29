@@ -8,6 +8,8 @@
 		/** Looks like a link, for what matters least. */
 		quiet?: boolean;
 		submit?: boolean;
+		/** The id of the form to submit, if the button is not inside of it. */
+		form?: string;
 		disabled?: boolean;
 		onclick?: () => void;
 		children: Snippet;
@@ -17,6 +19,7 @@
 		main = false,
 		quiet = false,
 		submit = false,
+		form,
 		disabled = false,
 		href,
 		onclick,
@@ -30,6 +33,7 @@
 {:else}
 	<button
 		type={submit ? 'submit' : 'button'}
+		{form}
 		class={['button', { main, quiet }]}
 		{disabled}
 		{onclick}

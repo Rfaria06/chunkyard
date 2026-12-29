@@ -83,7 +83,7 @@ class DockerRuntimeTest {
         waitForOutput("[Server] grüße");
         runtime.type(server, "look");
         waitForOutput("User id: ");
-        assertThat(output).anyMatch(line -> line.endsWith("Files here: logs server.jar"));
+        assertThat(output).anyMatch(line -> line.endsWith("Files here: logs server.jar world"));
         assertThat(output.getLast()).doesNotEndWith("User id: 0");
 
         runtime.stop(server, PATIENCE);

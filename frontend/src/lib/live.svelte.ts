@@ -1,5 +1,12 @@
 import { invalidateAll } from '$app/navigation';
-import { api, type ConsoleLine, type Server } from './api/client.ts';
+import {
+	api,
+	type Attention,
+	type ConsoleLine,
+	type Job,
+	type ScheduledTask,
+	type Server
+} from './api/client.ts';
 
 const mostLines = 1000;
 const retryAfter = 3000;
@@ -12,7 +19,14 @@ class Live {
 	/** The console of the server that is being watched. */
 	lines = $state.raw<ConsoleLine[]>([]);
 	connected = $state(true);
+	/** Everything that is running right now. */
+	jobs = $state.raw<Job[]>([]);
+	/** The job that ended last while this page was open. */
+	ended = $state.raw<Job>();
+	tasks = $state.raw<ScheduledTask[]>([]);
+	attention = $state.raw<Attention[]>([]);
 
+	#over = new Set<string>();
 	#started = false;
 	#console?: string;
 	#stream?: EventSource;
@@ -47,6 +61,30 @@ class Live {
 			: [...this.servers, server];
 	}
 
+	/** The answer to a request can arrive after the news that the job it started is already over. */
+	putJob(job: Job) {
+		if (this.#over.has(job.id)) {
+			return;
+		}
+		const others = this.jobs.filter(({ id }) => id !== job.id);
+		this.jobs = job.end ? others : [...others, job];
+		if (job.end) {
+			this.#over.add(job.id);
+			this.ended = job;
+			this.refresh();
+		}
+	}
+
+	/** What is due next changes too rarely to have events of its own. */
+	async refresh() {
+		const [tasks, attention] = await Promise.all([
+			api.GET('/api/v1/scheduled-tasks').catch(() => undefined),
+			api.GET('/api/v1/attention').catch(() => undefined)
+		]);
+		this.tasks = tasks?.data ?? this.tasks;
+		this.attention = attention?.data ?? this.attention;
+	}
+
 	#connect() {
 		this.#disconnect();
 		if (!this.#started) {
@@ -58,6 +96,9 @@ class Live {
 			clearTimeout(this.#worry);
 			this.#worry = undefined;
 			this.connected = true;
+			// All that are still running follow right away.
+			this.jobs = [];
+			this.refresh();
 		};
 		stream.onerror = () => {
 			this.#worry ??= setTimeout(() => (this.connected = false), worryAfter);
@@ -67,6 +108,7 @@ class Live {
 			}
 		};
 		stream.addEventListener('server', ({ data }) => this.put(JSON.parse(data)));
+		stream.addEventListener('job', ({ data }) => this.putJob(JSON.parse(data)));
 		stream.addEventListener('console', ({ data }) => (this.lines = JSON.parse(data)));
 		stream.addEventListener('line', ({ data }) => {
 			this.lines = [...this.lines.slice(1 - mostLines), JSON.parse(data)];

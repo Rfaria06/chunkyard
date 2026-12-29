@@ -1,6 +1,7 @@
 package chunkyard.adapter.persistence;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -43,6 +44,9 @@ class ServerEntity {
 
     boolean wanted;
 
+    @Column(name = "last_played")
+    Instant lastPlayed;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     AccountEntity createdBy;
@@ -52,6 +56,6 @@ class ServerEntity {
 
     Server toServer() {
         return new Server(new ServerId(id), name, world, version, java, memory, port, new JoinKey(joinKey),
-                createdBy.name, wanted);
+                createdBy.name, wanted, Optional.ofNullable(lastPlayed));
     }
 }

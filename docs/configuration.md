@@ -45,6 +45,13 @@ wins if both are there. With `compose.yaml`, the variables come from `.env` and 
 | `CHUNKYARD_FRIENDS_HOST` | the name you opened Chunkyard with | The name or address friends type into Minecraft to reach this computer |
 | `CHUNKYARD_RUNTIME` | `docker` | What runs the Minecraft servers. Docker is the only one so far |
 | `CHUNKYARD_DATA_DIR` | `/data` | Where Chunkyard keeps the servers and their worlds. A volume or folder has to be mounted there |
+| `CHUNKYARD_BACKUPS` | `disk` | Where backups are kept: `disk` or `s3` |
+| `CHUNKYARD_S3_ENDPOINT` | Amazon | Address of your S3 storage, such as `https://s3.example.com` |
+| `CHUNKYARD_S3_REGION` | `us-east-1` | Most storages other than Amazon ignore it |
+| `CHUNKYARD_S3_BUCKET` | `chunkyard` | Created if it does not exist. Every Chunkyard needs a bucket of its own |
+| `CHUNKYARD_S3_ACCESS_KEY` | needed for `s3` | The name of the key that may use the bucket |
+| `CHUNKYARD_S3_SECRET_KEY` | needed for `s3` | The secret part of that key |
+| `TZ` | `UTC` | Your time zone, such as `Europe/Zurich`. Nightly tasks run by it |
 | `CHUNKYARD_TRUSTED_PROXIES` | private networks | Addresses of reverse proxies whose `X-Forwarded-*` headers count |
 
 ## Your Minecraft servers
@@ -53,7 +60,7 @@ Chunkyard starts every server as a Docker container of its own, named `chunkyard
 use the memory you gave it, only sees its own folder, and has its own network, so it reaches neither the other servers
 nor Chunkyard's database.
 
-The worlds are in the volume `data`, in `servers/<id>`. To keep them in a folder of your choice, mount that folder at
+The worlds are in the volume `data`, in `servers/<id>`, and their backups in `backups`. To keep them in a folder of your choice, mount that folder at
 `/data` in `compose.yaml` instead. It then belongs to the user 10001, which Chunkyard and the servers run as.
 
 Servers go on without Chunkyard, also after `docker compose down`. Stop them in Chunkyard first if you want to take
@@ -61,6 +68,29 @@ everything down. After a restart of the computer, Chunkyard starts the servers a
 
 Docker is used through `/var/run/docker.sock`. For another place, such as a Docker that runs without root, mount that
 socket there instead, or set `DOCKER_HOST`.
+
+## Backups
+
+While people play, every server is backed up every 2 hours. It stays online for that and only saves its world a little
+later than usual. Chunkyard keeps the last 12 backups, then one a day for 7 days and one a week for 4 weeks. Backups
+with a name are kept until you delete them. Files that did not change are stored once, however many backups they are in.
+
+A backup holds the whole folder of the server except its logs. Going back leaves the lists of who may join, who is an
+operator and who is banned as they are.
+
+**On another disk.** Backups are in `backups` inside the data folder, so mount a folder of the other disk or the NAS at
+`/data/backups` in `compose.yaml`. It then belongs to the user 10001. Chunkyard always leaves 1 GB of that disk free.
+
+**In S3.** Set `CHUNKYARD_BACKUPS=s3` and the settings that start with `CHUNKYARD_S3_`. Any storage that speaks S3 works,
+such as RustFS.
+
+Backups you already have do not move by themselves. Stop Chunkyard, copy everything in `/data/backups` to the new place
+under the same names, and start it again.
+
+**Without Chunkyard.** The download of a backup is an ordinary zip, and `java -jar server.jar` runs what is in it. If
+nothing is left but the backup folder: each file in `servers/<id of the server>` is one backup. It is plain text, says
+which server and moment it is about, and lists the checksum, size, time and name of every file. The content of a file is
+in `files`, under its checksum.
 
 ## Behind a reverse proxy
 

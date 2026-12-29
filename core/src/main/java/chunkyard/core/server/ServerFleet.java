@@ -25,6 +25,7 @@ import chunkyard.core.server.port.MinecraftReleases;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime;
 import chunkyard.core.server.port.ServerRuntime.Launch;
+import chunkyard.core.server.port.ServerRuntime.RunEnd;
 import chunkyard.core.server.port.Servers;
 
 /**
@@ -42,12 +43,16 @@ public final class ServerFleet {
 
     private static final Set<ServerState> NOT_RUNNING = Set.of(ServerState.OFF, ServerState.FAILED);
     private static final Set<ServerState> RUNNING = Set.of(ServerState.STARTING, ServerState.ONLINE);
+    private static final Set<ServerState> SETTLED = Set.of(ServerState.OFF, ServerState.FAILED, ServerState.ONLINE);
 
     private static final int LAST_PORT = 65535;
     private static final int OTHER_PORTS_TO_TRY = 20;
     private static final int WARNING_SECONDS = 10;
     /** Saving a large world can take a while. */
     private static final int SECONDS_TO_SAVE = 180;
+    /** Long enough to download Minecraft and to create a new world. */
+    private static final int SECONDS_TO_SETTLE = 900;
+    private static final int TRIES_TO_SAVE_AGAIN = 5;
     private static final Duration LAST_CHANCE = Duration.ofSeconds(30);
 
     private final Servers servers;
@@ -77,20 +82,27 @@ public final class ServerFleet {
         this.second = second;
     }
 
-    /** Has to be called once when Chunkyard starts. Servers that should be running and are not are started again. */
-    public void resume() {
+    /**
+     * Has to be called once when Chunkyard starts. Servers that should be running and are not are started again.
+     *
+     * @param halfway the servers whose files may only be replaced in part, because Chunkyard went down meanwhile.
+     *                They wait for {@link #whileDown}
+     */
+    public void resume(Set<ServerId> halfway) {
         for (Server server : servers.all()) {
             LiveServer live = new LiveServer(server, server.wanted() ? ServerState.STARTING : ServerState.OFF, watchers);
             synchronized (this) {
                 fleet.put(server.id(), live);
             }
-            inBackground(live, () -> resume(live));
+            inBackground(live, () -> resume(live, halfway.contains(server.id())));
         }
     }
 
-    private void resume(LiveServer live) throws InterruptedException {
+    private void resume(LiveServer live, boolean halfway) throws InterruptedException {
         ServerId id = live.server().id();
-        if (live.server().wanted()) {
+        if (halfway && !runtime.isRunning(id)) {
+            live.failed(ErrorCode.STOPPED_HALFWAY);
+        } else if (live.server().wanted()) {
             bringUp(live);
         } else if (runtime.isRunning(id)) {
             // Chunkyard went down while the server was being stopped.
@@ -102,12 +114,13 @@ public final class ServerFleet {
         }
     }
 
-    synchronized List<ServerNow> all() {
+    public synchronized List<ServerNow> all() {
         return fleet.values().stream().map(LiveServer::now).toList();
     }
 
-    synchronized Optional<ServerNow> find(ServerId id) {
-        return Optional.ofNullable(fleet.get(id)).map(LiveServer::now);
+    /** @throws ChunkyardException with {@code SERVER_NOT_FOUND} */
+    public ServerNow now(ServerId id) {
+        return get(id).now();
     }
 
     /** @param withPort makes the server once a free port is known */
@@ -126,7 +139,7 @@ public final class ServerFleet {
                 want(live, true);
                 bringUp(live);
             });
-        } else if (live.now().status().state() == ServerState.STOPPING) {
+        } else if (Set.of(ServerState.STOPPING, ServerState.GOING_BACK).contains(live.now().status().state())) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         return live.now();
@@ -139,7 +152,8 @@ public final class ServerFleet {
                 want(live, false);
                 warnAndStop(live, "stops");
             });
-        } else if (live.now().status().state() == ServerState.PREPARING || live.isRestarting()) {
+        } else if (Set.of(ServerState.PREPARING, ServerState.GOING_BACK).contains(live.now().status().state())
+                || live.comesBack()) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         return live.now();
@@ -147,7 +161,7 @@ public final class ServerFleet {
 
     ServerNow restart(ServerId id) {
         LiveServer live = get(id);
-        if (!live.stopToRestart()) {
+        if (!live.stopToBecome(ServerState.PREPARING)) {
             throw new ChunkyardException(
                     NOT_RUNNING.contains(live.now().status().state()) ? ErrorCode.SERVER_NOT_ONLINE : ErrorCode.SERVER_BUSY);
         }
@@ -162,6 +176,125 @@ public final class ServerFleet {
         }
         live.typed(clock.instant(), command);
         runtime.type(id, command);
+    }
+
+    /**
+     * Runs the work while no file of the server changes, except for what a player who leaves right now had in their
+     * pockets. A server that is online stays online and saves its world later, and one that is busy is waited for.
+     */
+    public <T> T whileFilesStandStill(ServerId id, FileWork<T> work) throws InterruptedException {
+        LiveServer live = get(id);
+        while (true) {
+            if (!live.await(SETTLED, second.multipliedBy(SECONDS_TO_SETTLE))) {
+                throw new ChunkyardException(ErrorCode.SERVER_BUSY);
+            }
+            live.files().lockInterruptibly();
+            try {
+                ServerState state = live.now().status().state();
+                if (NOT_RUNNING.contains(state)) {
+                    requireNotRunning(id);
+                    return work.run();
+                }
+                if (state == ServerState.ONLINE) {
+                    try {
+                        if (pauseSaving(live)) {
+                            return work.run();
+                        }
+                    } finally {
+                        goOnSaving(live);
+                    }
+                }
+            } finally {
+                live.files().unlock();
+            }
+            // Meanwhile it was started, or it ended before it could save.
+        }
+    }
+
+    /** Returns false if the server ended before it had saved everything. */
+    private boolean pauseSaving(LiveServer live) throws InterruptedException {
+        ServerId id = live.server().id();
+        int saves = live.saves();
+        runtime.type(id, "save-off");
+        runtime.type(id, "save-all flush");
+        if (live.awaitSave(saves, second.multipliedBy(SECONDS_TO_SAVE))) {
+            return true;
+        }
+        if (live.isUp()) {
+            throw new ChunkyardException(ErrorCode.SERVER_NOT_SAVING);
+        }
+        return false;
+    }
+
+    /** Also done when Chunkyard goes down, because the server would otherwise not save again until it is stopped. */
+    private void goOnSaving(LiveServer live) {
+        boolean interrupted = Thread.interrupted();
+        for (int tries = 1; live.isUp(); tries++) {
+            try {
+                runtime.type(live.server().id(), "save-on");
+                break;
+            } catch (ChunkyardException e) {
+                interrupted |= Thread.interrupted();
+                if (tries == TRIES_TO_SAVE_AGAIN) {
+                    LOG.log(Level.ERROR, "The server " + live.server().name() + " does not save its world on its own "
+                            + "until somebody types save-on into its console", e);
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Takes the server down for the work, which replaces its files, and then starts it again if it should be running.
+     * Whoever is playing gets a countdown first.
+     */
+    public void whileDown(ServerId id, FileWork<Void> work) throws InterruptedException {
+        LiveServer live = get(id);
+        if (!live.await(SETTLED, second.multipliedBy(SECONDS_TO_SETTLE))) {
+            throw new ChunkyardException(ErrorCode.SERVER_BUSY);
+        }
+        if (live.stopToBecome(ServerState.GOING_BACK)) {
+            warnAndStop(live, "goesBack");
+            live.await(Set.of(ServerState.GOING_BACK, ServerState.FAILED), LAST_CHANCE);
+        } else {
+            live.changeFrom(NOT_RUNNING, ServerState.GOING_BACK);
+        }
+        if (live.now().status().state() != ServerState.GOING_BACK) {
+            throw new ChunkyardException(ErrorCode.SERVER_BUSY);
+        }
+        live.files().lockInterruptibly();
+        try {
+            requireNotRunning(id);
+            work.run();
+        } catch (ChunkyardException e) {
+            if (e.code() == ErrorCode.STOPPED_HALFWAY) {
+                live.failed(e.code());
+            }
+            throw e;
+        } finally {
+            live.files().unlock();
+            if (!Thread.currentThread().isInterrupted()) {
+                comeBack(live);
+            }
+        }
+    }
+
+    private void comeBack(LiveServer live) {
+        if (!live.server().wanted()) {
+            live.changeFrom(Set.of(ServerState.GOING_BACK), ServerState.OFF);
+        } else if (live.changeFrom(Set.of(ServerState.GOING_BACK), ServerState.PREPARING)) {
+            inBackground(live, () -> bringUp(live));
+        }
+    }
+
+    /** A server that Chunkyard lost sight of can still be running, and then its files change at any moment. */
+    private void requireNotRunning(ServerId id) {
+        if (runtime.isRunning(id)) {
+            throw new ChunkyardException(ErrorCode.SERVER_BUSY);
+        }
     }
 
     /** The watcher hears about every server at once, and then about every change until it is run off the list. */
@@ -195,6 +328,8 @@ public final class ServerFleet {
             // online, but it always answers this.
             live.started(setup.maxPlayers(live.server()));
             live.become(ServerStatus.of(ServerState.STARTING));
+            // In case Chunkyard went down in the middle of a backup.
+            runtime.type(id, "save-on");
             runtime.type(id, "list");
         } else {
             launch(live);
@@ -205,7 +340,10 @@ public final class ServerFleet {
     /** Reads what the server prints until it has ended, and starts it again if it was only stopped for a restart. */
     private void read(LiveServer live) throws InterruptedException {
         while (true) {
-            ServerState state = live.ended(runtime.follow(live.server().id(), live::print));
+            RunEnd end = runtime.follow(live.server().id(), (at, printed) -> print(live, at, printed));
+            Optional<Instant> lastPlayed = live.server().lastPlayed();
+            ServerState state = live.ended(end);
+            rememberLastPlayed(live, lastPlayed);
             if (state == ServerState.OFF && live.server().wanted()) {
                 want(live, false);
             }
@@ -216,7 +354,34 @@ public final class ServerFleet {
         }
     }
 
-    private void launch(LiveServer live) {
+    private void print(LiveServer live, Instant at, String printed) {
+        Optional<Instant> lastPlayed = live.server().lastPlayed();
+        live.print(at, printed);
+        rememberLastPlayed(live, lastPlayed);
+    }
+
+    private void rememberLastPlayed(LiveServer live, Optional<Instant> before) {
+        Server server = live.server();
+        if (!server.lastPlayed().equals(before)) {
+            try {
+                servers.setLastPlayed(server.id(), server.lastPlayed().orElseThrow());
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Could not write down when somebody played on " + server.name(), e);
+            }
+        }
+    }
+
+    /** Waits for a backup that is still reading the files. */
+    private void launch(LiveServer live) throws InterruptedException {
+        live.files().lockInterruptibly();
+        try {
+            launchNow(live);
+        } finally {
+            live.files().unlock();
+        }
+    }
+
+    private void launchNow(LiveServer live) {
         Server server = live.server();
         setup.prepare(server, percent -> live.become(ServerStatus.downloading(Download.What.MINECRAFT, percent)));
         live.started(setup.maxPlayers(server));
@@ -267,8 +432,14 @@ public final class ServerFleet {
 
     /** The same way a person would do it, because then the server saves everything and says so in its log. */
     private void end(LiveServer live) throws InterruptedException {
-        if (isStopping(live)) {
-            runtime.type(live.server().id(), "stop");
+        // A backup that is still reading the files goes first.
+        live.files().lockInterruptibly();
+        try {
+            if (isStopping(live)) {
+                runtime.type(live.server().id(), "stop");
+            }
+        } finally {
+            live.files().unlock();
         }
         for (int waited = 0; waited < SECONDS_TO_SAVE && isStopping(live); waited++) {
             Thread.sleep(second);
@@ -303,6 +474,12 @@ public final class ServerFleet {
                 live.failed(ErrorCode.UNEXPECTED);
             }
         });
+    }
+
+    /** Something that needs the files of a server. */
+    @FunctionalInterface
+    public interface FileWork<T> {
+        T run() throws InterruptedException;
     }
 
     @FunctionalInterface
