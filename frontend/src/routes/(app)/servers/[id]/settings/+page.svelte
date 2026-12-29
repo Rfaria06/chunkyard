@@ -78,7 +78,7 @@
 		failed = undefined;
 		try {
 			const path = { params: { path: { id } } };
-			live.put(await ask(api.POST('/api/v1/servers/{id}/restart', path)));
+			await ask(api.POST('/api/v1/servers/{id}/restart', path));
 		} catch (failure) {
 			problem = (failure as Error).message;
 		}

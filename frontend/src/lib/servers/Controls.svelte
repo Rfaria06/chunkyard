@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { api, ask, type Server } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { live } from '#lib/live.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 
 	type Props = { server: Server; main?: boolean; children?: Snippet };
@@ -16,7 +15,7 @@
 		problem = '';
 		try {
 			const path = { params: { path: { id: server.id } } };
-			live.put(await ask(api.POST(`/api/v1/servers/{id}/${action}`, path)));
+			await ask(api.POST(`/api/v1/servers/{id}/${action}`, path));
 		} catch (failure) {
 			problem = (failure as Error).message;
 		}

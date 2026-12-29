@@ -197,7 +197,7 @@
 		problem = '';
 		try {
 			const action = isOff ? 'start' : 'restart';
-			live.put(await ask(api.POST(`/api/v1/servers/{id}/${action}`, path)));
+			await ask(api.POST(`/api/v1/servers/{id}/${action}`, path));
 		} catch (failure) {
 			problem = (failure as Error).message;
 		}

@@ -55,7 +55,14 @@ class Live {
 		};
 	}
 
-	put(server: Server) {
+	/** The answer to a request can arrive after the news about what became of it, and must not take their place. */
+	add(server: Server) {
+		if (!this.servers.some(({ id }) => id === server.id)) {
+			this.#put(server);
+		}
+	}
+
+	#put(server: Server) {
 		this.servers = this.servers.some(({ id }) => id === server.id)
 			? this.servers.map((known) => (known.id === server.id ? server : known))
 			: [...this.servers, server];
@@ -107,7 +114,7 @@ class Live {
 				this.#retry = setTimeout(() => this.#recover(), retryAfter);
 			}
 		};
-		stream.addEventListener('server', ({ data }) => this.put(JSON.parse(data)));
+		stream.addEventListener('server', ({ data }) => this.#put(JSON.parse(data)));
 		stream.addEventListener('job', ({ data }) => this.putJob(JSON.parse(data)));
 		stream.addEventListener('console', ({ data }) => (this.lines = JSON.parse(data)));
 		stream.addEventListener('line', ({ data }) => {

@@ -51,7 +51,7 @@
 		try {
 			const body = { name, kind, version, memory, start, licenceAccepted };
 			const server = await ask(api.POST('/api/v1/servers', { body }));
-			live.put(server);
+			live.add(server);
 			await goto(start ? pageOf(server) : `${pageOf(server)}/mods`);
 		} catch (failure) {
 			problem = (failure as Error).message;
