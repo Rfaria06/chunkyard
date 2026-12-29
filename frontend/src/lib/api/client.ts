@@ -26,9 +26,25 @@ export type FileEntry = components['schemas']['FileEntry'];
 export type TextFile = components['schemas']['TextFile'];
 type ApiError = components['schemas']['ApiError'];
 
-export const api = createClient<paths>({
-	fetch: (request) => fetch(request).catch(() => error(503, t.errors.unreachable))
-});
+/** How long to wait before asking again, in milliseconds. */
+const pauses = [300, 1000];
+
+export const api = createClient<paths>({ fetch: fetchPatiently });
+
+/**
+ * A browser gives up on everything it is loading when the network changes. On Linux, that also happens with every new
+ * server on the same computer, as each gets a network of its own. Only reading can be done again without a second thought.
+ */
+async function fetchPatiently(request: Request) {
+	for (const pause of request.method === 'GET' ? pauses : []) {
+		try {
+			return await fetch(request);
+		} catch {
+			await new Promise((resolve) => setTimeout(resolve, pause));
+		}
+	}
+	return fetch(request).catch(() => error(503, t.errors.unreachable));
+}
 
 const wasSignedIn = 'chunkyard.signed-in';
 

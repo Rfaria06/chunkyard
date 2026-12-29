@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -131,6 +132,46 @@ class WebAppTest {
         assertThat(licenses.headers().firstValue("Cache-Control")).contains("no-cache");
         assertThat(licenses.body())
                 .contains("GNU AFFERO GENERAL PUBLIC LICENSE", "io.quarkus:quarkus-core", "svelte", "SIL OPEN FONT LICENSE");
+    }
+
+    /** As when the network changes, which on Linux happens with every new server on the same computer. */
+    @Test
+    void whatGetsLostOnTheWayIsLoadedAgain() {
+        Page page = visitor.signIn("alex", "/");
+        AtomicBoolean gone = new AtomicBoolean(true);
+        page.route("**/_app/immutable/**", route -> {
+            if (gone.get()) {
+                route.abort();
+            } else {
+                route.resume();
+            }
+        });
+        page.route("**/friends", route -> {
+            if (route.request().isNavigationRequest()) {
+                gone.set(false);
+            }
+            route.resume();
+        });
+
+        link(page, "Friends").hover();
+        page.waitForTimeout(1000);
+        assertThat(page).hasURL(Pattern.compile("/$"));
+        assertThat(gone).isTrue();
+        link(page, "Friends").click();
+        assertThat(heading(page, "Friends")).isVisible();
+        assertThat(gone).isFalse();
+
+        AtomicBoolean first = new AtomicBoolean(true);
+        page.route("**/api/v1/installation", route -> {
+            if (first.getAndSet(false)) {
+                route.abort();
+            } else {
+                route.resume();
+            }
+        });
+        link(page, "Chunkyard settings").click();
+        assertThat(page.getByText("Signed in through " + signInProvider.getHost() + ".")).isVisible();
+        assertThat(first).isFalse();
     }
 
     @Test

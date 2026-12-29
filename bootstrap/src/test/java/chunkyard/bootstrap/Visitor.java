@@ -28,8 +28,8 @@ final class Visitor implements AutoCloseable {
         page = context.newPage();
         page.onPageError(problems::add);
         page.onConsoleMessage(message -> {
-            // Being refused something is a normal part of using the app.
-            if (message.type().equals("error") && !message.text().contains("the server responded with a status of 4")) {
+            // The app has to cope with what it does not get, so that alone is no reason to complain.
+            if (message.type().equals("error") && !message.text().startsWith("Failed to load resource")) {
                 problems.add(message.text() + " (" + message.location() + ")");
             }
         });
