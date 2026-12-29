@@ -244,6 +244,8 @@ class MinecraftServersTest {
         assertThat(log).containsText("Here stands a tree, a castle");
 
         link(page, "World").click();
+        // The files next to the console have such a button too.
+        assertThat(page).hasURL(Pattern.compile("/world$"));
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(Pattern.compile("^More for (?!First world)"))).last().click();
         Download download = page.waitForDownload(() -> link(page, "Download").click());
         assertThat(download.suggestedFilename()).startsWith("Hearthwood, today, ").endsWith(".zip");
