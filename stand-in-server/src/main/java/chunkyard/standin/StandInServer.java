@@ -4,7 +4,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -57,8 +56,10 @@ public final class StandInServer {
         new Thread(() -> {
             try {
                 run();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+            } catch (Throwable e) {
+                // Otherwise Java would end as if nothing had happened, because this is not its main thread.
+                e.printStackTrace();
+                Runtime.getRuntime().halt(1);
             }
         }, "Server thread").start();
     }
@@ -241,11 +242,15 @@ public final class StandInServer {
 
     private void leak() {
         while (true) {
-            ByteBuffer part = ByteBuffer.allocateDirect(16 << 20);
-            while (part.hasRemaining()) {
-                part.putLong(1);
+            try {
+                ByteBuffer part = ByteBuffer.allocateDirect(1 << 20);
+                while (part.hasRemaining()) {
+                    part.putLong(1);
+                }
+                leak.add(part);
+            } catch (OutOfMemoryError e) {
+                // Linux can refuse before it ends the program, which is what this is for.
             }
-            leak.add(part);
         }
     }
 

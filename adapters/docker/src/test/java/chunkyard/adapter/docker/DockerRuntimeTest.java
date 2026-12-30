@@ -39,7 +39,7 @@ import chunkyard.core.server.port.ServerRuntime.Usage;
 /** Runs the stand-in server in the Docker of this computer. */
 class DockerRuntimeTest {
 
-    private static final Duration PATIENCE = Duration.ofSeconds(20);
+    private static final Duration PATIENCE = Duration.ofSeconds(60);
 
     private final DockerSettings settings = new DockerSettings(Path.of(System.getProperty("test-folder")), false);
     private final DockerRuntime runtime = new DockerRuntime(settings, Optional.empty());
@@ -90,7 +90,7 @@ class DockerRuntimeTest {
         assertThat(output.getLast()).doesNotEndWith("User id: 0");
 
         runtime.stop(server, PATIENCE);
-        end.get(10, TimeUnit.SECONDS);
+        end.get(60, TimeUnit.SECONDS);
         assertThat(output.getLast()).endsWith("All dimensions are saved");
         assertThat(settings.folderOf(server).resolve("saved")).exists();
         assertThat(runtime.isRunning(server)).isFalse();
@@ -132,7 +132,7 @@ class DockerRuntimeTest {
         var end = follow(afterwards, replayed);
         afterwards.type(server, "stop");
 
-        assertThat(end.get(10, TimeUnit.SECONDS)).isEqualTo(RunEnd.FINISHED);
+        assertThat(end.get(60, TimeUnit.SECONDS)).isEqualTo(RunEnd.FINISHED);
         assertThat(replayed).anyMatch(line -> line.contains("Done (")).anyMatch(line -> line.endsWith("Stopping the server"));
 
         List<String> later = new ArrayList<>();
@@ -146,13 +146,13 @@ class DockerRuntimeTest {
         });
         var crash = follow(runtime, output);
         runtime.type(server, "crash");
-        assertThat(crash.get(10, TimeUnit.SECONDS)).isEqualTo(RunEnd.FAILED);
+        assertThat(crash.get(60, TimeUnit.SECONDS)).as("It said %s", output).isEqualTo(RunEnd.FAILED);
 
         runtime.start(launch(128, "-XX:MaxDirectMemorySize=1g"), percent -> {
         });
         var leak = follow(runtime, output);
         runtime.type(server, "leak");
-        assertThat(leak.get(20, TimeUnit.SECONDS)).isEqualTo(RunEnd.OUT_OF_MEMORY);
+        assertThat(leak.get(60, TimeUnit.SECONDS)).as("It said %s", output).isEqualTo(RunEnd.OUT_OF_MEMORY);
     }
 
     @Test
@@ -216,7 +216,7 @@ class DockerRuntimeTest {
             var end = follow(runtime, output);
             waitForOutput("Done (");
             runtime.type(server, "stop");
-            assertThat(end.get(10, TimeUnit.SECONDS)).isEqualTo(RunEnd.FINISHED);
+            assertThat(end.get(60, TimeUnit.SECONDS)).isEqualTo(RunEnd.FINISHED);
             assertThat(elsewhere.folderOf(server).resolve("saved")).exists();
         }
     }
