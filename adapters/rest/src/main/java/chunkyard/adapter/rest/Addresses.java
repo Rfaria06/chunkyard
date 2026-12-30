@@ -24,6 +24,10 @@ class Addresses {
         this.host = host.orElseGet(() -> request.getBaseUri().getHost());
     }
 
+    String host() {
+        return host;
+    }
+
     String forPort(int port) {
         return port == USUAL_PORT ? host : host + ":" + port;
     }

@@ -24,6 +24,8 @@ class AccountEntity {
 
     String name;
 
+    boolean admin;
+
     @Column(name = "first_seen")
     Instant firstSeen;
 
@@ -31,6 +33,6 @@ class AccountEntity {
     Instant lastSeen;
 
     Account toAccount() {
-        return new Account(new AccountId(id), issuer, subject, name, lastSeen);
+        return new Account(new AccountId(id), issuer, subject, name, admin, lastSeen);
     }
 }

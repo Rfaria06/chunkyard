@@ -3,6 +3,7 @@ package chunkyard.core.mod;
 import static chunkyard.core.Playground.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.activity.InMemoryActivities;
 import chunkyard.core.mod.ManageSources.SourceNow;
 import chunkyard.core.mod.port.KeyCheck;
 import chunkyard.core.mod.port.SourceKeys;
@@ -53,7 +56,7 @@ class SourcesTest {
                 throw new ChunkyardException(ErrorCode.SOURCE_KEY_WRONG);
             }
         }
-    }));
+    }), new Diary(new InMemoryActivities(), () -> Instant.EPOCH));
 
     @Test
     void aKeyIsTriedOutBeforeItIsKept() {

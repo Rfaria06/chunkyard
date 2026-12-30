@@ -29,6 +29,11 @@ class StandInReleases implements MinecraftReleases {
     }
 
     @Override
+    public List<String> unfinished() {
+        return List.of("26.5-snapshot-1");
+    }
+
+    @Override
     public ServerProgram program(String version) {
         try {
             byte[] program = Files.readAllBytes(PROGRAM);

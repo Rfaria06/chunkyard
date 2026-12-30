@@ -65,6 +65,7 @@ class FabricBuildsTest {
     @Test
     void knowsTheVersionsItWorksWith() {
         assertThat(builds.versions()).containsExactly("26.4.1");
+        assertThat(builds.unfinished()).containsExactly("26.4-rc-2");
     }
 
     @Test

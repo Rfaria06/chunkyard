@@ -11,6 +11,8 @@ public enum ServerState {
     STOPPING,
     /** Its files are being replaced with the ones from a backup. */
     GOING_BACK,
+    /** It is about to be archived or deleted. */
+    LEAVING,
     /** It should be running and is not. The problem in the status says why. */
     FAILED
 }

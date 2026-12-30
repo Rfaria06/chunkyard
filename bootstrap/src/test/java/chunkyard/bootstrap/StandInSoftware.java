@@ -41,6 +41,11 @@ abstract class StandInSoftware implements ServerSoftware {
         }
 
         @Override
+        public Set<String> unfinished() {
+            return Set.of("26.4.1");
+        }
+
+        @Override
         public Build newest(String version) {
             return standIn("server.jar", "original.jar");
         }
@@ -107,6 +112,11 @@ abstract class StandInSoftware implements ServerSoftware {
         public Build newest(String version) {
             return standIn("server.jar", "original.jar");
         }
+    }
+
+    @Override
+    public Set<String> unfinished() {
+        return Set.of();
     }
 
     @Override

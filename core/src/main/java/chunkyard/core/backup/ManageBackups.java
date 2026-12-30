@@ -10,6 +10,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobNow;
 import chunkyard.core.job.JobRunner;
@@ -24,18 +26,20 @@ public final class ManageBackups {
     private final ServerFleet fleet;
     private final BackupVault vault;
     private final JobRunner runner;
-    private final Timetable timetable;
+    private final BackupPlan plan;
+    private final Diary diary;
 
-    public ManageBackups(ServerFleet fleet, BackupVault vault, JobRunner runner, Timetable timetable) {
+    public ManageBackups(ServerFleet fleet, BackupVault vault, JobRunner runner, BackupPlan plan, Diary diary) {
         this.fleet = fleet;
         this.vault = vault;
         this.runner = runner;
-        this.timetable = timetable;
+        this.plan = plan;
+        this.diary = diary;
     }
 
     /** Newest first. */
     public List<Backup> list(Actor actor, ServerId server) {
-        actor.requireAdmin();
+        actor.requireHelper(server);
         return vault.of(fleet.now(server).server().id());
     }
 
@@ -71,12 +75,16 @@ public final class ManageBackups {
         if (wish.isPresent() && !NAME.matcher(wish.get()).matches()) {
             throw new ChunkyardException(ErrorCode.BACKUP_NAME_INVALID);
         }
-        return vault.rename(server, backup, wish);
+        Backup renamed = vault.rename(server, backup, wish);
+        diary.note(actor, fleet.now(server).server(), What.BACKUP_NAMED, renamed.at().toString(), "", wish.orElse(""));
+        return renamed;
     }
 
     public void delete(Actor actor, ServerId server, BackupId backup) {
         actor.requireAdmin();
+        Backup gone = vault.get(server, backup);
         vault.delete(server, backup);
+        diary.note(actor, fleet.now(server).server(), What.BACKUP_DELETED, gone.at().toString());
     }
 
     /**
@@ -91,13 +99,24 @@ public final class ManageBackups {
     }
 
     public BackupSettings settings(Actor actor) {
-        actor.requireAdmin();
-        return new BackupSettings(vault.place(), timetable.hours(), Timetable.POSSIBLE_HOURS);
+        actor.requireHelper();
+        return new BackupSettings(vault.place(), plan.hours(), BackupPlan.POSSIBLE_HOURS, plan.keeping());
     }
 
     public BackupSettings backUpEvery(Actor actor, int hours) {
         actor.requireAdmin();
-        timetable.setHours(hours);
+        int before = plan.hours();
+        plan.setHours(hours);
+        diary.note(actor, What.BACKUP_HOURS_CHANGED, "", String.valueOf(before), String.valueOf(hours));
+        return settings(actor);
+    }
+
+    /** Whatever is too much then goes with the next clean-up. */
+    public BackupSettings keep(Actor actor, Keeping keeping) {
+        actor.requireAdmin();
+        Keeping before = plan.keeping();
+        plan.setKeeping(keeping);
+        diary.note(actor, What.BACKUP_KEEPING_CHANGED, "", before.name(), keeping.name());
         return settings(actor);
     }
 }

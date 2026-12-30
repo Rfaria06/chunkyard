@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ class ModsTest {
     private final BackupTestVault vault = new BackupTestVault(ground, backups, worlds, ZoneOffset.UTC);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs,
             new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs, ground.runtime,
+            ground.diary);
 
     ModsTest() {
         updates.teach(vault.runner);
@@ -66,7 +68,7 @@ class ModsTest {
         return new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
                 new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, sources, shelf,
-                        ground.programs, ground.folders, worlds), () -> ground.runtime.now);
+                        ground.programs, ground.folders, worlds), ground.diary, () -> ground.runtime.now);
     }
 
     /** Everything is a mod except for what says that it is not. */
@@ -418,6 +420,41 @@ class ModsTest {
     }
 
     @Test
+    void anAdminCanGiveAllModsToSomebodyElse() throws IOException {
+        List<Pack> packs = new ArrayList<>();
+        OpenPack open = new OpenPack(ground.fleet, shelf, ground.programs, ground.folders, NO_MODPACKS,
+                (pack, out) -> packs.add(pack));
+        ServerId server = playedServer();
+        assertRefused(ErrorCode.MODS_IMPOSSIBLE, () -> open.requireExport(ground.alex, server));
+        catalog.offers("speed", 1, Friends.NOTHING, List.of(), List.of());
+        catalog.offers("backpacks", 1);
+        catalog.offers("furniture", 1);
+        install(server, "speed", "backpacks", "furniture");
+        mods.turn(ground.alex, server, id(server, "furniture"), false);
+        ground.restart(server);
+
+        open.export(ground.alex, server, OutputStream.nullOutputStream());
+
+        assertThat(packs).singleElement().satisfies(pack -> {
+            assertThat(pack.address()).isEmpty();
+            assertThat(pack.parts()).extracting(part -> part.mod().name(), Pack.Part::needed)
+                    .containsExactlyInAnyOrder(tuple("The speed", false), tuple("The backpacks", true));
+        });
+        assertRefused(ErrorCode.ADMIN_ONLY, () -> open.requireExport(ground.robin, server));
+        assertRefused(ErrorCode.MODS_IMPOSSIBLE, () -> open.requireExport(ground.alex, ground.onlineServer("26.4.1")));
+    }
+
+    @Test
+    void manyModsNeedMoreMemory() {
+        ServerId server = playedServer();
+        assertThat(mods.list(ground.alex, server).moreMemory()).isEmpty();
+
+        IntStream.range(0, 120).forEach(number -> ground.folders.write(server, "mods/mod-" + number + ".jar", "mod " + number));
+
+        assertThat(mods.list(ground.alex, server).moreMemory()).hasValue(6144);
+    }
+
+    @Test
     void anUploadedFileIsRecognisedOrSaysWhatItIs() {
         ServerId server = playedServer();
         catalog.offers("backpacks", 1, "library");
@@ -484,7 +521,7 @@ class ModsTest {
 
         assertRefused(ErrorCode.MODS_IMPOSSIBLE, () -> mods.list(ground.alex, vanilla));
         assertRefused(ErrorCode.MOD_NOT_FOUND, () -> mods.remove(ground.alex, server, some));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.list(ground.robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> mods.list(ground.robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.search(ground.robin, server, Source.MODRINTH, "", 0));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.check(ground.robin, server, "backpacks"));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> mods.add(ground.robin, server, "backpacks"));

@@ -12,13 +12,14 @@ import chunkyard.core.mod.UpgradeSetback;
  * Everything about the versions of Minecraft that a server had and can get.
  *
  * @param friends  the versions of the game that friends can join with, newest first
+ * @param daring   whether versions that are not finished yet count as well
  * @param newer    every version that is newer than the server's, newest first
  * @param next     the best one of them. Empty if there is none, or if nobody could look yet
  * @param reminder whether Chunkyard tells people about that one
  * @param last     the last upgrade, as long as it can be undone
  * @param setback  why the last try did not work out
  */
-public record Upgrades(List<String> friends, List<String> newer, Optional<NextVersion> next, boolean reminder,
+public record Upgrades(List<String> friends, boolean daring, List<String> newer, Optional<NextVersion> next, boolean reminder,
         Optional<Done> last, Optional<UpgradeSetback> setback) {
 
     /**

@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":adapters:forge"))
     implementation(project(":adapters:formats"))
     implementation(project(":adapters:login"))
+    implementation(project(":adapters:mcstatus"))
     implementation(project(":adapters:minecraft"))
     implementation(project(":adapters:modrinth"))
     implementation(project(":adapters:mojang"))
@@ -71,7 +72,10 @@ tasks.test {
     // The tests create servers in the Docker of this computer, with a small program in place of Minecraft.
     inputs.files(standInServer)
     systemProperty("stand-in-server", standInServer.singleFile.path)
-    systemProperty("chunkyard.data-dir", temporaryDir.resolve("data").path)
+    // What is left from the last time would show up as servers that are only found in the backups.
+    val data = temporaryDir.resolve("data")
+    doFirst { data.deleteRecursively() }
+    systemProperty("chunkyard.data-dir", data.path)
 }
 
 // licenses.txt goes with every copy of Chunkyard. The build fails if a new library brings a license that is not in

@@ -32,7 +32,7 @@ import io.smallrye.common.annotation.RunOnVirtualThread;
 @Path("/api/v1/join/{key}")
 class JoinResource {
 
-    private static final String PACK = "application/x-modrinth-modpack+zip";
+    static final String PACK = "application/x-modrinth-modpack+zip";
 
     private final OpenJoinPage openJoinPage;
     private final OpenPack openPack;

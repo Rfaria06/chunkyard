@@ -29,7 +29,7 @@ class FilesTest {
     private final ManageFiles files = new ManageFiles(ground.fleet, ground.folders, ground.properties,
             new WorldShelf(ground.folders, ground.properties),
             (_, text, _) -> text.contains("mistake") ? Optional.of(new Mistake(3, "a mistake")) : Optional.empty(),
-            () -> ground.runtime.now);
+            ground.diary, () -> ground.runtime.now);
     private ServerId server;
 
     @BeforeEach

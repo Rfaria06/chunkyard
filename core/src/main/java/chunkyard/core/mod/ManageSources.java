@@ -11,6 +11,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.mod.port.KeyCheck;
 import chunkyard.core.mod.port.SourceKeys;
 
@@ -22,10 +24,12 @@ public final class ManageSources {
     private static final Pattern POSSIBLE_KEY = Pattern.compile("[!-~]{1,500}");
 
     private final SourceKeys keys;
+    private final Diary diary;
     private final Map<Source, KeyCheck> checks = new EnumMap<>(Source.class);
 
-    public ManageSources(SourceKeys keys, Collection<KeyCheck> checks) {
+    public ManageSources(SourceKeys keys, Collection<KeyCheck> checks, Diary diary) {
         this.keys = keys;
+        this.diary = diary;
         checks.forEach(check -> this.checks.put(check.source(), check));
     }
 
@@ -55,6 +59,7 @@ public final class ManageSources {
         }
         checks.get(source).check(stripped);
         keys.save(source, stripped);
+        diary.note(actor, What.SOURCE_CONNECTED, source.name(), "", "");
         return now(source);
     }
 
@@ -63,6 +68,7 @@ public final class ManageSources {
         actor.requireAdmin();
         if (checks.containsKey(source)) {
             keys.delete(source);
+            diary.note(actor, What.SOURCE_DISCONNECTED, source.name(), "", "");
         }
         return now(source);
     }

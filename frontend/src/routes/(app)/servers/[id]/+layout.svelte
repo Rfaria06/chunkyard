@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import Controls from '#lib/servers/Controls.svelte';
+	import Leaving from '#lib/servers/Leaving.svelte';
 	import Status from '#lib/servers/Status.svelte';
 	import Steps from '#lib/servers/Steps.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -26,7 +28,7 @@
 			: [{ href: `${overview}/mods`, name: t.mods.tab(t.mods.words[server.kind]) }]),
 		{ href: `${overview}/world`, name: t.server.world },
 		{ href: `${overview}/settings`, name: t.server.settings },
-		{ href: `${overview}/console`, name: t.server.console }
+		{ href: `${overview}/console`, name: isAdmin() ? t.server.console : t.console.title }
 	]);
 	/** Without the ones that are turned off, or still to come. */
 	const about = $derived.by(() => {
@@ -50,6 +52,15 @@
 		}
 		before = now;
 	});
+	// It was archived or deleted, or whoever is here does not help on it anymore.
+	let known: string | undefined;
+	$effect(() => {
+		if (live.servers.some(({ id }) => id === data.server.id)) {
+			known = data.server.id;
+		} else if (known === data.server.id) {
+			goto('/');
+		}
+	});
 	const tab = $derived(tabs.find(({ href }) => href === current));
 </script>
 
@@ -70,6 +81,8 @@
 				<h1>{server.name} <span>{server.version}</span></h1>
 				{#if ['PREPARING', 'STARTING', 'GOING_BACK'].includes(status.state)}
 					<Steps {server} />
+				{:else if status.state === 'LEAVING'}
+					<Leaving {server} />
 				{:else if status.problem}
 					<p class="problem">{status.problem.message}</p>
 				{:else}
@@ -110,6 +123,7 @@
 			<Status {server} counting />
 		</div>
 		{#if status.state === 'GOING_BACK' || status.step}<Steps {server} />{/if}
+		{#if status.state === 'LEAVING'}<Leaving {server} />{/if}
 		<Controls {server} />
 	</div>
 {/if}

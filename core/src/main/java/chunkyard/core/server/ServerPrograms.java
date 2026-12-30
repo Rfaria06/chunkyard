@@ -27,8 +27,8 @@ import chunkyard.core.server.port.ServerSoftware.Part;
  */
 public final class ServerPrograms {
 
-    private static final String NOTES = "chunkyard-software.properties";
-    private static final String MINECRAFT = "minecraft";
+    public static final String NOTES = "chunkyard-software.properties";
+    public static final String MINECRAFT = "minecraft";
     private static final String BUILD = "build";
     private static final String FILES = "files";
     private static final String ARGUMENTS = "arguments";
@@ -72,17 +72,40 @@ public final class ServerPrograms {
         return all.stream().filter(possible::contains).toList();
     }
 
-    /** Every finished version of Minecraft that came after the one the server has, newest first. */
+    /**
+     * What a kind of server can run in addition if nobody minds that Minecraft or its software is not finished yet, newest
+     * first.
+     */
+    List<String> unfinished(ServerKind kind) {
+        List<String> minecraft = releases.unfinished().stream().filter(MinecraftVersion::isKnown).toList();
+        if (kind == ServerKind.VANILLA) {
+            return minecraft;
+        }
+        Set<String> finished = software.get(kind).versions();
+        Set<String> others = software.get(kind).unfinished();
+        return Stream.concat(minecraft.stream().filter(version -> finished.contains(version) || others.contains(version)),
+                releases.versions().stream().filter(others::contains)).toList();
+    }
+
+    /** Every version of Minecraft that came after the one the server has, newest first. */
     public List<String> newerThan(Server server) {
         MinecraftVersion now = new MinecraftVersion(server.version());
-        return releases.versions().stream()
-                .filter(MinecraftVersion::isFinished)
+        List<String> finished = releases.versions();
+        // What takes plugins or mods is never made for some of the others, so there would be nothing to wait for.
+        List<String> unfinished = !server.daring() ? List.of()
+                : unfinished(server.kind()).stream().filter(version -> !finished.contains(version)).toList();
+        return Stream.concat(unfinished.stream(), finished.stream().filter(MinecraftVersion::isFinished))
                 .filter(version -> !now.isAtLeast(version))
                 .toList();
     }
 
-    /** Whether this kind of server can run a version, for which its software has to be ready as well. */
-    public boolean canRun(ServerKind kind, String version) {
+    /** Whether the server could run a version, for which its software has to be ready as well. */
+    public boolean canRun(Server server, String version) {
+        return isFinished(server.kind(), version) || server.daring() && unfinished(server.kind()).contains(version);
+    }
+
+    /** Whether the makers of Minecraft and of the software for this kind of server call it finished. */
+    public boolean isFinished(ServerKind kind, String version) {
         return versions(kind).contains(version);
     }
 
@@ -132,6 +155,13 @@ public final class ServerPrograms {
     /** Which version of its modpack the server has, if that decides about its software. */
     public Optional<String> modpack(ServerId server) {
         return noted(server, MODPACK);
+    }
+
+    /** The server with the version that its folder has, which can be another one than somebody remembers. */
+    public Server asItIs(Server server) {
+        return noted(server.id(), MINECRAFT).filter(version -> !version.equals(server.version()))
+                .map(version -> server.madeOf(server.kind(), version, java(version)))
+                .orElse(server);
     }
 
     /** The newest build, if the server has another one. A modpack brings along the one that it was made with. */

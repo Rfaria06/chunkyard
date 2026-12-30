@@ -3,10 +3,10 @@
 Chunkyard runs Minecraft Java servers for a group of friends, and the person hosting never has to know how a
 server works.
 
-It is at the start of its way: you can create Minecraft servers, start and stop them, use their console and send
-your friends a page that explains how to join. You decide who can join and what they may do, change how it plays in plain
-words, and keep as many worlds as you like. Every server is backed up while people play, and can go back to any of these
-moments with one click. Chunkyard also tells you whether a server is running well, and what to do if it is not.
+You name a server and start it, and send your friends a page that explains how to join. You decide who can join and what they
+may do, change how it plays in plain words, and keep as many worlds as you like. Every server is backed up while people play,
+and can go back to any of these moments with one click. Chunkyard also tells you whether a server is running well, and what
+to do if it is not.
 
 A server can also have plugins or mods from [Modrinth](https://modrinth.com). Chunkyard only shows what fits, brings along
 what something needs, and looks for updates. It backs up the server before a change, and takes the change back if the server
@@ -19,6 +19,13 @@ modpacks can also come from [CurseForge](https://www.curseforge.com).
 When there is a new Minecraft, Chunkyard finds out whether the server and all of its mods are ready for it, and tells you as
 soon as they are. One click then moves everything together, the right Java included. If the server does not start, it goes
 back on its own, and you can also undo it later.
+
+You do not have to do everything yourself. Make a friend a helper, and they can start that server, use its console and decide
+who can join. "Activity" shows who did what, and lets you undo it.
+
+A server that you have already can move in: drop a zip of its folder, or only of a world, and Chunkyard finds out what it is.
+When nobody plays on a server anymore, put it into the archive. It gives back its place on the disk, and can return years later
+exactly as it was.
 
 ## Run it
 

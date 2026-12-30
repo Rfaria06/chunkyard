@@ -12,6 +12,7 @@
 	} from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import BringFiles from '#lib/mods/BringFiles.svelte';
 	import Find from '#lib/mods/Find.svelte';
 	import ServerModpack from '#lib/modpacks/ServerModpack.svelte';
@@ -57,6 +58,14 @@
 		new Set(list.mods.flatMap(({ project, waiting }) => (waiting !== 'REMOVE' && project) || []))
 	);
 
+	/** A modpack from somebody else is not ours to pass on, and friends install no plugins. */
+	const sharable = $derived(
+		['FABRIC', 'NEOFORGE', 'FORGE'].includes(server.kind) &&
+			!data.modpack &&
+			!!list.build &&
+			list.mods.some(({ on, waiting }) => on && waiting !== 'ADD')
+	);
+
 	let problem = $state('');
 	let busy = $state(false);
 	let showingAll = $state(false);
@@ -78,7 +87,7 @@
 	let removal: Dialog;
 	let conflictDialog: Dialog;
 	let byHandDialog: Dialog;
-	let files: HTMLInputElement;
+	let files = $state<HTMLInputElement>();
 
 	const rows = $derived(showingAll ? sorted : sorted.slice(0, Math.max(shownAtFirst, changes)));
 
@@ -136,6 +145,14 @@
 		}
 	}
 
+	const giveMemory = (amount: number) =>
+		run(async () => {
+			const setting = { params: { path: { id, setting: 'MEMORY' as const } } };
+			const body = { value: String(amount) };
+			await ask(api.PUT('/api/v1/servers/{id}/settings/{setting}', { ...setting, body }));
+			return ask(api.GET('/api/v1/servers/{id}/mods', path));
+		});
+
 	const checkOf = (project: string) =>
 		ask(
 			api.GET('/api/v1/servers/{id}/mods/check', { params: { path: { id }, query: { project } } })
@@ -191,7 +208,7 @@
 			)
 		);
 		percent = undefined;
-		files.value = '';
+		if (files) files.value = '';
 	}
 
 	const updateAll = () => run(() => ask(api.POST('/api/v1/servers/{id}/mods/update', path)));
@@ -254,13 +271,13 @@
 
 	function menu(mod: Mod): MenuItem[] {
 		const items: MenuItem[] = [];
-		if (mod.update) {
+		if (mod.update && isAdmin()) {
 			items.push({ name: t.mods.whatIsNew, icon: 'news', run: () => readNews(mod) });
 		}
 		if (mod.page) {
 			items.push({ name: t.mods.about, icon: 'open', href: mod.page, outside: true });
 		}
-		if (!mod.waiting && !mod.neededBy.length) {
+		if (isAdmin() && !mod.waiting && !mod.neededBy.length) {
 			if (mod.update && !mod.outdated) {
 				items.push({
 					name: mod.on ? t.mods.turnOff : t.mods.turnOn,
@@ -305,7 +322,7 @@
 		dropping = true;
 	}}
 	ondragleave={() => (dropping = false)}
-	ondrop={drop}
+	ondrop={(event) => (isAdmin() ? drop(event) : event.preventDefault())}
 >
 	<header>
 		<div>
@@ -325,7 +342,7 @@
 				{/if}
 			</p>
 		</div>
-		{#if updates}
+		{#if updates && isAdmin()}
 			<Button main={!list.waiting} disabled={busy} onclick={updateAll}>
 				{t.mods.updateAll(updates)}
 			</Button>
@@ -365,7 +382,9 @@
 				{/if}
 			</div>
 			<div class="buttons">
-				{#if list.stopped}
+				{#if !isAdmin()}
+					<!-- Only an admin can do something about it. -->
+				{:else if list.stopped}
 					<Button disabled={busy} onclick={tryAgain}>{t.mods.setback.tryAgain}</Button>
 					<Button main disabled={busy} onclick={leaveAll}>{t.mods.leaveAll}</Button>
 				{:else if !setback.takenBack && setback.problem.code === 'mods_keep_it_down'}
@@ -403,7 +422,9 @@
 				</p>
 			</div>
 			<div class="buttons">
-				<Button quiet disabled={busy} onclick={leaveAll}>{t.mods.leaveAll}</Button>
+				{#if isAdmin()}
+					<Button quiet disabled={busy} onclick={leaveAll}>{t.mods.leaveAll}</Button>
+				{/if}
 				<Button main disabled={busy || !(isOff || now === 'ONLINE')} onclick={start}>
 					{isOff ? t.mods.start : t.mods.restart}
 				</Button>
@@ -411,33 +432,55 @@
 		</section>
 	{/if}
 
-	<Find
-		{server}
-		sources={data.sources}
-		suggest={!list.mods.length && !data.modpack}
-		{there}
-		{adding}
-		onadd={add}
-	/>
+	{#if list.moreMemory && isAdmin()}
+		{const memory = $derived(t.server.gigabytes(list.moreMemory))}
+		<section class="notice">
+			<div class="words">
+				<p>{t.mods.moreMemory(memory, t.mods.count(count, words))}</p>
+				<p class="muted">{t.mods.moreMemoryText}</p>
+			</div>
+			<Button disabled={busy} onclick={() => giveMemory(list.moreMemory!)}>
+				{t.mods.giveIt(memory)}
+			</Button>
+		</section>
+	{/if}
 
-	<div class="upload">
-		<input
-			bind:this={files}
-			type="file"
-			accept=".jar"
-			id="file"
-			disabled={percent !== undefined}
-			onchange={() => send(files.files?.[0])}
+	{#if isAdmin()}
+		<Find
+			{server}
+			sources={data.sources}
+			suggest={!list.mods.length && !data.modpack}
+			{there}
+			{adding}
+			onadd={add}
 		/>
-		<label for="file">
-			{#if percent !== undefined}
-				{t.mods.uploading}
-				<span class="mono">{t.server.steps.percent(percent)}</span>
-			{:else}
-				{dropping ? t.mods.drop : t.mods.upload}
-			{/if}
-		</label>
-	</div>
+
+		<div class="upload">
+			<input
+				bind:this={files}
+				type="file"
+				accept=".jar"
+				id="file"
+				disabled={percent !== undefined}
+				onchange={() => send(files?.files?.[0])}
+			/>
+			<label for="file">
+				{#if percent !== undefined}
+					{t.mods.uploading}
+					<span class="mono">{t.server.steps.percent(percent)}</span>
+				{:else}
+					{dropping ? t.mods.drop : t.mods.upload}
+				{/if}
+			</label>
+		</div>
+
+		{#if sharable}
+			<p class="share">
+				<a href="/api/v1/servers/{id}/mods/pack" download="{server.name}.mrpack">{t.mods.share}</a>
+				<span class="muted">{t.mods.shareText}</span>
+			</p>
+		{/if}
+	{/if}
 
 	{#if list.mods.length || softwareReady}
 		<div class="table">
@@ -451,7 +494,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#if list.newBuild && softwareReady}
+					{#if list.newBuild && softwareReady && isAdmin()}
 						<tr>
 							<th scope="row">
 								<span class="mod">
@@ -499,7 +542,9 @@
 							</td>
 							<td>
 								<span class="actions">
-									{#if mod.waiting === 'ADD' && mod.neededBy.length}
+									{#if !isAdmin()}
+										<!-- Helpers can only see what is there. -->
+									{:else if mod.waiting === 'ADD' && mod.neededBy.length}
 										<!-- It goes on its own if the other one is not wanted anymore. -->
 									{:else if mod.waiting}
 										<Button quiet disabled={busy} onclick={() => undo(mod)}>{t.mods.undo}</Button>
@@ -654,6 +699,15 @@
 		opacity: 0;
 	}
 
+	.share {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 14px;
+		margin-top: -8px;
+		font-size: 13px;
+	}
+
+	.share a,
 	.upload label {
 		color: #c4c4c4;
 		font-size: 13px;
@@ -664,6 +718,7 @@
 		cursor: pointer;
 	}
 
+	.share a:hover,
 	.upload label:hover {
 		color: var(--text);
 	}

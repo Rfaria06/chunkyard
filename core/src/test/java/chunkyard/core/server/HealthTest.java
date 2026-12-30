@@ -26,7 +26,7 @@ class HealthTest {
 
     private final Playground ground = new Playground();
     private final HealthWatch watch = new HealthWatch(ground.fleet, ground.runtime, Runnable::run, () -> ground.runtime.now);
-    private final ViewServers view = new ViewServers(ground.fleet);
+    private final ViewServers view = new ViewServers(ground.fleet, ground.access);
     private ServerId server;
     private long moment;
 
@@ -172,7 +172,7 @@ class HealthTest {
         ground.runtime.now = ground.runtime.now.plus(Duration.ofDays(1)).plusSeconds(1);
         assertThat(view.day(ground.alex, server).loads()).isEmpty();
         assertThat(view.day(ground.alex, server).crowds()).extracting(Crowd::players).containsExactly(0);
-        Playground.assertRefused(ErrorCode.ADMIN_ONLY, () -> view.day(ground.robin, server));
+        Playground.assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> view.day(ground.robin, server));
     }
 
     private void complain() {

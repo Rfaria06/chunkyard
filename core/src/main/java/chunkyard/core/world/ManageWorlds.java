@@ -9,6 +9,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobNow;
 import chunkyard.core.job.JobRunner;
@@ -27,15 +29,17 @@ public final class ManageWorlds {
     private final ServerFleet fleet;
     private final WorldShelf shelf;
     private final JobRunner runner;
+    private final Diary diary;
 
-    public ManageWorlds(ServerFleet fleet, WorldShelf shelf, JobRunner runner) {
+    public ManageWorlds(ServerFleet fleet, WorldShelf shelf, JobRunner runner, Diary diary) {
         this.fleet = fleet;
         this.shelf = shelf;
         this.runner = runner;
+        this.diary = diary;
     }
 
     public List<World> list(Actor actor, ServerId server) {
-        actor.requireAdmin();
+        actor.requireHelper(server);
         return shelf.all(server(server));
     }
 
@@ -47,7 +51,9 @@ public final class ManageWorlds {
         if (chosen.isPresent() && !SEED.matcher(chosen.get()).matches()) {
             throw new ChunkyardException(ErrorCode.WORLD_NAME_INVALID);
         }
-        return one(server, shelf.create(server, valid(name), chosen));
+        World world = one(server, shelf.create(server, valid(name), chosen));
+        diary.note(actor, server, What.WORLD_CREATED, nameOf(world));
+        return world;
     }
 
     /**
@@ -59,23 +65,30 @@ public final class ManageWorlds {
         actor.requireAdmin();
         Server server = server(id);
         Optional<String> wish = name.filter(text -> !text.isBlank()).map(ManageWorlds::valid);
-        return one(server, shelf.upload(server, wish, zip));
+        World world = one(server, shelf.upload(server, wish, zip));
+        diary.note(actor, server, What.WORLD_UPLOADED, nameOf(world));
+        return world;
     }
 
     public World rename(Actor actor, ServerId id, WorldId world, String name) {
         actor.requireAdmin();
         Server server = server(id);
+        String before = nameOf(one(server, world));
         shelf.rename(id, world, valid(name));
-        return one(server, world);
+        World renamed = one(server, world);
+        diary.note(actor, server, What.WORLD_RENAMED, "", before, nameOf(renamed));
+        return renamed;
     }
 
     /** A server that is online restarts for it, and whoever is playing gets a countdown first. */
     public List<World> use(Actor actor, ServerId id, WorldId world) {
         actor.requireAdmin();
         Server server = server(id);
-        if (!one(server, world).inUse()) {
+        World wanted = one(server, world);
+        if (!wanted.inUse()) {
             boolean online = fleet.awaitOnline(id);
             shelf.use(server, world);
+            diary.note(actor, server, What.WORLD_USED, nameOf(wanted));
             if (online) {
                 fleet.restartWithOtherWorld(id);
             }
@@ -90,6 +103,11 @@ public final class ManageWorlds {
             throw new ChunkyardException(ErrorCode.WORLD_IN_USE);
         }
         return runner.start(JobKind.DELETE_WORLD, Optional.of(id), Optional.of(world.value()), Optional.of(actor.name()));
+    }
+
+    /** Empty for the first world, as long as nobody has named it. */
+    private static String nameOf(World world) {
+        return world.name().orElse("");
     }
 
     private Server server(ServerId id) {

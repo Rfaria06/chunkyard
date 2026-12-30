@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -27,6 +28,8 @@ class MojangReleases implements MinecraftReleases {
 
     private static final URI LIST = URI.create("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
     private static final Duration FRESH = Duration.ofMinutes(15);
+    private static final String RELEASE = "release";
+    private static final Set<String> TYPES = Set.of(RELEASE, "snapshot");
 
     private final Web web;
     private final URI list;
@@ -48,7 +51,12 @@ class MojangReleases implements MinecraftReleases {
 
     @Override
     public List<String> versions() {
-        return finished().stream().map(Version::name).toList();
+        return all().stream().filter(Version::finished).map(Version::name).toList();
+    }
+
+    @Override
+    public List<String> unfinished() {
+        return all().stream().takeWhile(version -> !version.finished()).map(Version::name).toList();
     }
 
     @Override
@@ -57,7 +65,7 @@ class MojangReleases implements MinecraftReleases {
     }
 
     private ServerProgram readProgram(String name) {
-        Version version = finished().stream().filter(candidate -> candidate.name().equals(name)).findFirst()
+        Version version = all().stream().filter(candidate -> candidate.name().equals(name)).findFirst()
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.VERSION_UNKNOWN));
         JsonNode details = read(version.details());
         JsonNode server = details.required("downloads").required("server");
@@ -93,11 +101,13 @@ class MojangReleases implements MinecraftReleases {
         }
     }
 
-    private List<Version> finished() {
+    /** Newest first, and only as far back as there were servers. */
+    private List<Version> all() {
         try {
             return versions.get("versions", () -> web.read(list).required("versions").valueStream()
-                    .filter(version -> version.required("type").asString().equals("release"))
+                    .filter(version -> TYPES.contains(version.required("type").asString()))
                     .map(version -> new Version(version.required("id").asString(),
+                            version.required("type").asString().equals(RELEASE),
                             URI.create(version.required("url").asString())))
                     .toList());
         } catch (IOException e) {
@@ -113,6 +123,6 @@ class MojangReleases implements MinecraftReleases {
         }
     }
 
-    private record Version(String name, URI details) {
+    private record Version(String name, boolean finished, URI details) {
     }
 }

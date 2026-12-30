@@ -31,7 +31,9 @@
 		'/': live.servers.length,
 		'/scheduled-tasks': live.tasks.length
 	});
-	const here = $derived(page.url.pathname === '/servers/new' ? '/' : page.url.pathname);
+	const here = $derived(
+		['/servers/new', '/servers/import'].includes(page.url.pathname) ? '/' : page.url.pathname
+	);
 	const toggleName = $derived(minimized ? t.nav.expand : t.nav.minimize);
 	const commandKey = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl';
 
@@ -110,7 +112,7 @@
 			aria-label={t.nav.account(me.name)}
 			title={me.name}
 		>
-			<Face id={me.id} /><span class="word">{me.name}</span>
+			<Face id={me.name} /><span class="word">{me.name}</span>
 		</button>
 		<div id="account" popover>
 			<p class="muted">{signOutFailed ? t.nav.signOutFailed : me.name}</p>

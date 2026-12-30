@@ -11,12 +11,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import chunkyard.core.ErrorCode;
 import chunkyard.core.Playground;
+import chunkyard.core.account.Actor;
 import chunkyard.core.player.port.PlayerFiles.Operator;
 import chunkyard.core.server.ServerId;
 
@@ -28,7 +30,8 @@ class PlayersTest {
     private final Playground ground = new Playground();
     private final PlayerBook book = new PlayerBook(ground.fleet, ground.properties, ground.files, ground.notes,
             ground.control, () -> ground.runtime.now);
-    private final ManagePlayers players = new ManagePlayers(book, new Playground.Everybody(), () -> ground.runtime.now);
+    private final ManagePlayers players = new ManagePlayers(ground.fleet, book, new Playground.Everybody(), ground.diary,
+            () -> ground.runtime.now);
 
     PlayersTest() {
         ground.fleet.listen(book);
@@ -170,11 +173,10 @@ class PlayersTest {
     }
 
     @Test
-    void onlyAnAdminChangesWhoCanJoin() {
+    void onlyAdminsAndHelpersChangeWhoCanJoin() {
         ServerId server = ground.stoppedServer(NEW);
         Map<String, Runnable> requests = Map.of(
                 "list", () -> players.list(ground.robin, server),
-                "find", () -> players.find(ground.robin, "Mika"),
                 "add", () -> players.add(ground.robin, server, "Mika"),
                 "remove", () -> players.remove(ground.robin, server, MIKA.id()),
                 "role", () -> players.setRole(ground.robin, server, MIKA.id(), Role.OPERATOR),
@@ -182,8 +184,29 @@ class PlayersTest {
                 "ban", () -> players.ban(ground.robin, server, MIKA.id(), "", Optional.empty()),
                 "pardon", () -> players.pardon(ground.robin, server, MIKA.id()));
 
-        requests.forEach((name, request) -> assertRefused(ErrorCode.ADMIN_ONLY, request::run));
+        requests.forEach((name, request) -> assertRefused(ErrorCode.SERVER_NOT_FOUND, request::run));
+        assertRefused(ErrorCode.ADMIN_ONLY, () -> players.find(ground.robin, "Mika"));
         assertThat(players.skin(ground.robin, "Mika")).isNotEmpty();
+    }
+
+    @Test
+    void everybodyIsInOneListWhereverTheyPlay() {
+        ServerId one = ground.onlineServer(NEW);
+        ServerId two = ground.stoppedServer(NEW);
+        ListFriends friends = new ListFriends(ground.fleet, book);
+        assertThat(friends.all(ground.alex)).isEmpty();
+        players.add(ground.alex, one, "sofie");
+        players.add(ground.alex, one, "mika");
+        players.add(ground.alex, two, "mika");
+        ground.print(one, "Mika joined the game");
+        await(() -> !ground.notes.of(one).isEmpty());
+
+        assertThat(friends.all(ground.alex)).containsExactly(
+                new Friend(MIKA, List.of(one, two), Optional.of(one), Optional.of(Playground.START)),
+                new Friend(SOFIE, List.of(one), Optional.empty(), Optional.empty()));
+        assertThat(friends.all(new Actor(ground.robin.id(), "robin", false, Set.of(two)))).singleElement()
+                .isEqualTo(new Friend(MIKA, List.of(two), Optional.empty(), Optional.empty()));
+        assertThat(friends.all(ground.robin)).isEmpty();
     }
 
     private Optional<Player> list(ServerId server, Profile who) {

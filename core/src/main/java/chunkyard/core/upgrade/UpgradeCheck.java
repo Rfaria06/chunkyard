@@ -9,11 +9,12 @@ import chunkyard.core.mod.ModFit;
  *
  * @param java     the one it would run on
  * @param software whether what loads the plugins or mods is ready. Always true for the normal game
+ * @param finished whether the makers of that and of Minecraft call it finished
  * @param mods     how it looks for every mod or plugin that is turned on, by name
  * @param free     how much room there is on the disk, in bytes
  * @param needed   how much of it an upgrade needs, with the backup before it
  */
-public record UpgradeCheck(String version, int java, boolean software, List<ModFit> mods, long free, long needed) {
+public record UpgradeCheck(String version, int java, boolean software, boolean finished, List<ModFit> mods, long free, long needed) {
 
     public UpgradeCheck {
         mods = List.copyOf(mods);

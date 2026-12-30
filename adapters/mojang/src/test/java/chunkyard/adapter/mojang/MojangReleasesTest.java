@@ -45,6 +45,7 @@ class MojangReleasesTest {
                         {"latest": {"release": "26.4.1"}, "versions": [
                           {"id": "26.5-snapshot-1", "type": "snapshot", "url": "%1$s/none"},
                           {"id": "26.4.1", "type": "release", "url": "%1$s/26.4.1"},
+                          {"id": "26.4.1-rc-1", "type": "snapshot", "url": "%1$s/none"},
                           {"id": "26.4", "type": "release", "url": "%1$s/26.4"},
                           {"id": "1.13.2", "type": "release", "url": "%1$s/1.13.2"},
                           {"id": "1.12.2", "type": "release", "url": "%1$s/1.12.2"},
@@ -107,6 +108,7 @@ class MojangReleasesTest {
     @Test
     void knowsTheFinishedVersions() {
         assertThat(releases.versions()).containsExactly("26.4.1", "26.4", "1.13.2", "1.12.2");
+        assertThat(releases.unfinished()).containsExactly("26.5-snapshot-1");
     }
 
     @Test
@@ -118,7 +120,7 @@ class MojangReleasesTest {
             assertThat(download).hasContent("the program");
         }
         assertThat(releases.program("1.12.2").java()).isEqualTo(8);
-        assertRefused(ErrorCode.VERSION_UNKNOWN, () -> releases.program("26.5-snapshot-1"));
+        assertRefused(ErrorCode.VERSION_UNKNOWN, () -> releases.program("b1.7.3"));
         assertRefused(ErrorCode.DOWNLOAD_FAILED, () -> releases.download(releases.program("1.12.2")));
     }
 

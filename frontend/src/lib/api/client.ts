@@ -34,6 +34,13 @@ export type ServerModpack = components['schemas']['ServerModpack'];
 export type ModpackCheck = components['schemas']['ModpackCheck'];
 export type ModCheck = components['schemas']['ModCheck'];
 export type ModSource = components['schemas']['ModSource'];
+export type FoundServer = components['schemas']['FoundServer'];
+export type Friend = components['schemas']['Friend'];
+export type Person = components['schemas']['Person'];
+export type Activity = components['schemas']['Activity'];
+export type ArchivedServer = components['schemas']['ArchivedServer'];
+export type Connection = components['schemas']['Connection'];
+export type Readiness = components['schemas']['Readiness'];
 type ApiError = components['schemas']['ApiError'];
 
 /** How long to wait before asking again, in milliseconds. */

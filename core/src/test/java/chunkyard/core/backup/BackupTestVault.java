@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import chunkyard.core.Playground;
+import chunkyard.core.installation.port.Settings;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.server.ServerId;
@@ -26,7 +27,21 @@ public final class BackupTestVault {
         this.vault = vault;
         runner = new JobRunner(jobs, ground.threads, () -> ground.runtime.now);
         net = new SafetyNet(vault, shelf, ground.programs, () -> ground.runtime.now);
-        new BackupWork(ground.fleet, vault, net, shelf, zone).teach(runner);
+        new BackupWork(ground.fleet, vault, net, shelf, ground.servers, new BackupPlan(new NoSettings()), ground.diary,
+                () -> ground.runtime.now, zone).teach(runner);
+    }
+
+    private static final class NoSettings implements Settings {
+
+        @Override
+        public Optional<String> get(String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void set(String name, String value) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     public List<Backup> backups(ServerId server) {

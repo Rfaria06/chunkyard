@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.backup.BackupId;
 import chunkyard.core.backup.SafetyNet;
@@ -56,6 +58,7 @@ public final class ModChanges implements StartChanges {
     /** Not written down, so that no server gets another version long after somebody asked for it. */
     private final Map<ServerId, Upgrade> upgrades = new ConcurrentHashMap<>();
     private final ModpackInstaller installer;
+    private final Diary diary;
     private final ModpackRepair repair;
     private final ModFetch fetch;
     /** How often a server was helped through the start that it is trying right now. */
@@ -63,7 +66,7 @@ public final class ModChanges implements StartChanges {
     private final Map<ServerId, Cure> cures = new ConcurrentHashMap<>();
 
     public ModChanges(ModShelf shelf, ModCatalogs catalog, ServerPrograms programs, ServerFolders folders, SafetyNet net,
-            WorldShelf worlds, SettingMove settings, ModpackInstaller installer, InstantSource clock) {
+            WorldShelf worlds, SettingMove settings, ModpackInstaller installer, Diary diary, InstantSource clock) {
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
@@ -72,6 +75,7 @@ public final class ModChanges implements StartChanges {
         this.worlds = worlds;
         this.settings = settings;
         this.installer = installer;
+        this.diary = diary;
         this.repair = new ModpackRepair(shelf, catalog, folders, clock);
         this.fetch = new ModFetch(shelf, catalog);
         this.clock = clock;
@@ -340,7 +344,9 @@ public final class ModChanges implements StartChanges {
             repair.carryOut(server, cure, progress.with(Step.What.LEAVE_OUT));
             return server;
         }
-        return goBack(server, true, progress);
+        Server then = goBack(server, true, progress);
+        diary.note(clock.instant(), Optional.empty(), Optional.of(then), What.CHANGE_TAKEN_BACK, "", "", "");
+        return then;
     }
 
     /** @param stop whether somebody has to say so before all of it is tried again */

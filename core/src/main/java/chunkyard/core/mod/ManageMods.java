@@ -5,23 +5,29 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.mod.ModCheck.ByHand;
 import chunkyard.core.mod.ModList.NewBuild;
 import chunkyard.core.mod.ModNow.Waiting;
 import chunkyard.core.mod.port.ModCatalog.Target;
+import chunkyard.core.server.MemoryRange;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.ServerPrograms;
+import chunkyard.core.server.port.ServerRuntime;
 
 /**
  * Adds, updates and removes the mods or plugins of a server. All of it counts from the next start, because a running
@@ -34,21 +40,26 @@ public final class ManageMods {
     private final ModShelf shelf;
     private final ModCatalogs catalog;
     private final ServerPrograms programs;
+    private final ServerRuntime runtime;
+    private final Diary diary;
     private final ModFetch fetch;
     /** So that two people do not plan with the same state. */
     private final Map<ServerId, Object> planning = new ConcurrentHashMap<>();
 
-    public ManageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs) {
+    public ManageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs, ServerRuntime runtime,
+            Diary diary) {
         this.fleet = fleet;
         this.shelf = shelf;
         this.catalog = catalog;
         this.programs = programs;
+        this.runtime = runtime;
+        this.diary = diary;
         this.fetch = new ModFetch(shelf, catalog);
     }
 
     /** By name, together with what somebody has asked for but is not there yet. */
     public ModList list(Actor actor, ServerId id) {
-        actor.requireAdmin();
+        actor.requireHelper(id);
         return list(server(id));
     }
 
@@ -71,7 +82,21 @@ public final class ManageMods {
                 updates.software().filter(newest -> build.isPresent() && !newest.equals(build.get()))
                         .map(newest -> new NewBuild(newest, changes.software())),
                 !changes.isEmpty(), changes.stopped(), shelf.setback(server.id()),
-                fleet.notLoaded(server.id()), updates.lookedAt());
+                fleet.notLoaded(server.id()), updates.lookedAt(), moreMemory(server, later));
+    }
+
+    /** Empty if the server has enough, or if this computer cannot give it more. */
+    private OptionalInt moreMemory(Server server, List<Mod> later) {
+        if (!server.kind().changesTheGameOfFriends()) {
+            return OptionalInt.empty();
+        }
+        try {
+            int suiting = MemoryRange.on(runtime.memory()).suiting((int) later.stream().filter(Mod::on).count());
+            return suiting > server.memory() ? OptionalInt.of(suiting) : OptionalInt.empty();
+        } catch (ChunkyardException e) {
+            // Nothing can run right now, so nobody has to think about that.
+            return OptionalInt.empty();
+        }
     }
 
     private static Friends friends(Mod mod, Set<Mod> needed) {
@@ -153,7 +178,10 @@ public final class ManageMods {
 
     /** Adds the newest version that fits, with everything it needs. */
     public ModList add(Actor actor, ServerId id, String project) {
-        return change(actor, id, true, plan -> requireNoConflict(plan, plan.add(project)));
+        return change(actor, id, What.MOD_ADDED, true, plan -> {
+            requireNoConflict(plan, plan.add(project));
+            return plan.mods().stream().filter(mod -> mod.is(project)).findFirst().map(Mod::name).orElse("");
+        });
     }
 
     /**
@@ -164,7 +192,10 @@ public final class ManageMods {
     public ModList upload(Actor actor, ServerId id, String name, InputStream content) {
         actor.requireAdmin();
         Mod mod = shelf.upload(server(id), fileName(name), content);
-        return change(actor, id, true, plan -> requireNoConflict(plan, plan.add(mod)));
+        return change(actor, id, What.MOD_ADDED, true, plan -> {
+            requireNoConflict(plan, plan.add(mod));
+            return mod.name();
+        });
     }
 
     /** Without anything that could lead somewhere else, or that some system does not allow. */
@@ -178,27 +209,28 @@ public final class ManageMods {
     }
 
     public ModList update(Actor actor, ServerId id, ModId mod) {
-        return change(actor, id, true, plan -> {
+        return change(actor, id, What.MOD_UPDATED, true, plan -> {
             Mod now = find(plan, mod);
             plan.update(now, updateOf(server(id), now, plan.mods()));
+            return now.name();
         });
     }
 
     /** Updates everything that can be updated, also what loads the mods. */
     public ModList updateAll(Actor actor, ServerId id) {
-        return change(actor, id, true, plan -> {
+        return change(actor, id, What.MODS_UPDATED, true, plan -> {
             Updates updates = shelf.updates(server(id));
             for (Mod mod : plan.mods()) {
                 updates.of(mod, plan.mods()).filter(newest -> !newest.isByHand())
                         .ifPresent(newest -> plan.updateIfPossible(mod, newest));
             }
+            return "";
         });
     }
 
     /** Only updates what loads the mods. */
     public ModList updateSoftware(Actor actor, ServerId id) {
-        return change(actor, id, true, plan -> {
-        });
+        return change(actor, id, What.MOD_UPDATED, true, _ -> server(id).kind().name());
     }
 
     private Release updateOf(Server server, Mod mod, List<Mod> all) {
@@ -215,12 +247,20 @@ public final class ManageMods {
 
     /** What only this one needed goes as well. */
     public ModList remove(Actor actor, ServerId id, ModId mod) {
-        return change(actor, id, false, plan -> plan.remove(find(plan, mod)));
+        return change(actor, id, What.MOD_REMOVED, false, plan -> {
+            Mod gone = find(plan, mod);
+            plan.remove(gone);
+            return gone.name();
+        });
     }
 
     /** A mod that is turned off stays on the server, but does nothing. */
     public ModList turn(Actor actor, ServerId id, ModId mod, boolean on) {
-        return change(actor, id, false, plan -> plan.turn(find(plan, mod), on));
+        return change(actor, id, on ? What.MOD_TURNED_ON : What.MOD_TURNED_OFF, false, plan -> {
+            Mod turned = find(plan, mod);
+            plan.turn(turned, on);
+            return turned.name();
+        });
     }
 
     /** Leaves a mod as it is, although somebody wanted something else for the next start. */
@@ -250,8 +290,16 @@ public final class ManageMods {
 
     /** Empty if it has none. */
     public Optional<byte[]> picture(Actor actor, String project) {
-        actor.requireAdmin();
+        actor.requireHelper();
         return catalog.picture(project);
+    }
+
+    /** @param change makes the change and returns the name of what was changed */
+    private ModList change(Actor actor, ServerId id, What what, boolean software, Function<ModPlan, String> change) {
+        String[] name = new String[1];
+        ModList list = change(actor, id, software, plan -> name[0] = change.apply(plan));
+        diary.note(actor, server(id), what, name[0]);
+        return list;
     }
 
     /** @param software whether what loads the mods is brought up to date as well, because new mods can need that */

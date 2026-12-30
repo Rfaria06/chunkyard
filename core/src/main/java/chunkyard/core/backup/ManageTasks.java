@@ -7,14 +7,17 @@ import java.util.stream.Stream;
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
+import chunkyard.core.account.AccessBook;
 import chunkyard.core.account.Actor;
+import chunkyard.core.job.Job;
 import chunkyard.core.job.JobId;
 import chunkyard.core.job.JobNow;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.JobWatcher;
 import chunkyard.core.job.port.Jobs;
+import chunkyard.core.server.ServerId;
 
-/** Only admins see tasks so far, because nobody can be given access to a server yet. */
+/** Helpers only see what is about the servers that they help on, and cannot start or stop any of it. */
 @UseCase
 public final class ManageTasks {
 
@@ -23,15 +26,21 @@ public final class ManageTasks {
     private final Timetable timetable;
     private final JobRunner runner;
     private final Jobs jobs;
+    private final AccessBook access;
 
-    public ManageTasks(Timetable timetable, JobRunner runner, Jobs jobs) {
+    public ManageTasks(Timetable timetable, JobRunner runner, Jobs jobs, AccessBook access) {
         this.timetable = timetable;
         this.runner = runner;
         this.jobs = jobs;
+        this.access = access;
     }
 
     public List<ScheduledTask> list(Actor actor) {
-        return actor.admin() ? timetable.tasks() : List.of();
+        return timetable.tasks().stream().filter(task -> isVisible(actor, task.server())).toList();
+    }
+
+    private static boolean isVisible(Actor actor, Optional<ServerId> server) {
+        return actor.admin() || server.filter(actor.helps()::contains).isPresent();
     }
 
     /** Runs a task now, also if nothing has changed since the last time. */
@@ -44,17 +53,20 @@ public final class ManageTasks {
         return runner.start(found.kind(), found.server(), Optional.empty(), Optional.of(actor.name()));
     }
 
-    /** What needs somebody, most urgent first. */
+    /** What needs somebody, most urgent first. Helpers only hear about what they can do something about. */
     public List<Attention> attention(Actor actor) {
-        return actor.admin() ? timetable.attention() : List.of();
+        return timetable.attention().stream()
+                .filter(attention -> actor.admin()
+                        || attention.kind().isForHelpers() && isVisible(actor, attention.server()))
+                .toList();
     }
 
     /** Everything that is running, and then what has ended, newest first. */
     public List<JobNow> jobs(Actor actor) {
-        return actor.admin()
-                ? Stream.concat(runner.running().stream(),
-                        jobs.ended(MOST_ENDED).stream().map(job -> new JobNow(job, 100))).toList()
-                : List.of();
+        return Stream.concat(runner.running().stream(),
+                        jobs.ended(MOST_ENDED).stream().map(job -> new JobNow(job, 100)))
+                .filter(now -> isVisible(actor, now.job().server()))
+                .toList();
     }
 
     /** Leaves everything as if the job had never started. */
@@ -69,7 +81,11 @@ public final class ManageTasks {
      * @return ends the watching
      */
     public Runnable watch(Actor actor, JobWatcher watcher) {
-        return actor.admin() ? runner.watch(watcher) : () -> {
-        };
+        return runner.watch(now -> {
+            Job job = now.job();
+            if (actor.admin() || job.server().filter(access.of(actor.id())::contains).isPresent()) {
+                watcher.changed(now);
+            }
+        });
     }
 }

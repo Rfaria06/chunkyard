@@ -4,14 +4,15 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, parent, depends }) => {
 	depends('app:mods');
-	const { server, mods } = await parent();
+	const { server, mods, me } = await parent();
 	if (server.kind === 'VANILLA') {
 		redirect(307, `/servers/${params.id}`);
 	}
 	const path = { params: { path: { id: params.id } } };
 	const [modpack, sources] = await Promise.all([
 		api.GET('/api/v1/servers/{id}/modpack', path),
-		show(api.GET('/api/v1/mod-sources'))
+		// Only for whoever looks for something new.
+		me.admin ? show(api.GET('/api/v1/mod-sources')) : []
 	]);
 	return {
 		// There is none if somebody has chosen the mods one by one.

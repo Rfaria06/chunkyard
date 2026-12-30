@@ -2,6 +2,7 @@ package chunkyard.adapter.forge;
 
 import java.net.URI;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,9 +24,11 @@ class ForgeBuilds extends InstallerBuilds {
     private static final URI LIST = URI.create(
             "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json");
     private static final String RECOMMENDED = "-recommended";
+    private static final String LATEST = "-latest";
 
     private final URI list;
-    private final Memory<Map<String, String>> recommended = new Memory<>(FRESH, 1);
+    /** By version of Minecraft, with one of the endings behind it. */
+    private final Memory<Map<String, String>> promoted = new Memory<>(FRESH, 1);
 
     @Inject
     ForgeBuilds(ObjectMapper json) {
@@ -44,26 +47,36 @@ class ForgeBuilds extends InstallerBuilds {
 
     @Override
     public Set<String> versions() {
-        return recommended().keySet();
+        return builds(RECOMMENDED).keySet();
+    }
+
+    @Override
+    public Set<String> unfinished() {
+        Set<String> unfinished = new HashSet<>(builds(LATEST).keySet());
+        unfinished.removeAll(versions());
+        return unfinished;
     }
 
     @Override
     public Build newest(String version) {
-        return build(version, Optional.ofNullable(recommended().get(version))
+        return build(version, Optional.ofNullable(builds(RECOMMENDED).get(version))
+                .or(() -> Optional.ofNullable(builds(LATEST).get(version)))
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.VERSION_UNKNOWN)));
     }
 
     /** By version of Minecraft. */
-    private Map<String, String> recommended() {
-        return ask(recommended, "the versions of Forge", () -> {
-            Map<String, String> builds = new HashMap<>();
-            web.read(list).required("promos").forEachEntry((name, build) -> {
-                if (name.endsWith(RECOMMENDED)) {
-                    builds.put(name.substring(0, name.length() - RECOMMENDED.length()), build.asString());
-                }
-            });
-            return builds;
+    private Map<String, String> builds(String ending) {
+        Map<String, String> builds = new HashMap<>();
+        ask(promoted, "the versions of Forge", () -> {
+            Map<String, String> all = new HashMap<>();
+            web.read(list).required("promos").forEachEntry((name, build) -> all.put(name, build.asString()));
+            return all;
+        }).forEach((name, build) -> {
+            if (name.endsWith(ending)) {
+                builds.put(name.substring(0, name.length() - ending.length()), build);
+            }
         });
+        return builds;
     }
 
     @Override

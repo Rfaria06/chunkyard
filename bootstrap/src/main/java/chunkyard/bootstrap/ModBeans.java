@@ -5,8 +5,10 @@ import java.time.InstantSource;
 import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Singleton;
 
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.file.ManageFiles;
 import chunkyard.core.file.port.SyntaxCheck;
@@ -68,8 +70,8 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ManageSources manageSources(SourceKeys keys, @Any Instance<KeyCheck> checks) {
-        return new ManageSources(keys, checks.stream().toList());
+    ManageSources manageSources(SourceKeys keys, @Any Instance<KeyCheck> checks, Diary diary) {
+        return new ManageSources(keys, checks.stream().toList(), diary);
     }
 
     @Produces
@@ -95,17 +97,19 @@ class ModBeans {
     @Singleton
     ManageModpacks manageModpacks(ServerFleet fleet, ServerRuntime runtime, CreateServer createServer,
             ServerPrograms programs, ServerFolders folders, ModpackCatalogs catalogs, ModpackInstaller installer,
-            ModpackNews news, ModShelf shelf, ModMover mover, ModChanges changes, SafetyNet net, JobRunner runner) {
+            ModpackNews news, ModShelf shelf, ModMover mover, ModChanges changes, SafetyNet net, JobRunner runner, Diary diary) {
         return new ManageModpacks(fleet, runtime, createServer, programs, folders, catalogs, installer, news, shelf, mover,
-                changes, net, runner, clock);
+                changes, net, runner, diary, clock);
     }
 
+    /** Only by its own type, as it is one of several that change a server when it starts. */
     @Produces
     @Singleton
+    @Typed(ModChanges.class)
     ModChanges modChanges(ModShelf shelf, ModCatalogs catalog, ServerPrograms programs, ServerFolders folders,
-            SafetyNet net, WorldShelf worlds, ServerProperties properties, ModpackInstaller installer) {
+            SafetyNet net, WorldShelf worlds, ServerProperties properties, ModpackInstaller installer, Diary diary) {
         return new ModChanges(shelf, catalog, programs, folders, net, worlds, new SettingMove(properties, worlds), installer,
-                clock);
+                diary, clock);
     }
 
     @Produces
@@ -117,8 +121,9 @@ class ModBeans {
 
     @Produces
     @Singleton
-    ManageMods manageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs) {
-        return new ManageMods(fleet, shelf, catalog, programs);
+    ManageMods manageMods(ServerFleet fleet, ModShelf shelf, ModCatalogs catalog, ServerPrograms programs,
+            ServerRuntime runtime, Diary diary) {
+        return new ManageMods(fleet, shelf, catalog, programs, runtime, diary);
     }
 
     @Produces
@@ -131,7 +136,7 @@ class ModBeans {
     @Produces
     @Singleton
     ManageFiles manageFiles(ServerFleet fleet, ServerFolders folders, ServerProperties properties, WorldShelf worlds,
-            SyntaxCheck syntax) {
-        return new ManageFiles(fleet, folders, properties, worlds, syntax, clock);
+            SyntaxCheck syntax, Diary diary) {
+        return new ManageFiles(fleet, folders, properties, worlds, syntax, diary, clock);
     }
 }

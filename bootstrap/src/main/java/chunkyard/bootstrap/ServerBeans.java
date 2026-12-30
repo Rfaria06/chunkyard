@@ -9,6 +9,12 @@ import jakarta.inject.Singleton;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import chunkyard.core.account.AccessBook;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.arrival.ImportServer;
+import chunkyard.core.arrival.Unpacking;
+import chunkyard.core.mod.ModChanges;
+import chunkyard.core.server.CheckConnection;
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.FriendVersions;
@@ -20,9 +26,11 @@ import chunkyard.core.server.ServerProperties;
 import chunkyard.core.server.StartChanges;
 import chunkyard.core.server.ViewServers;
 import chunkyard.core.server.port.MinecraftReleases;
+import chunkyard.core.server.port.OutsideView;
 import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime;
 import chunkyard.core.server.port.Servers;
+import chunkyard.core.world.WorldShelf;
 import io.smallrye.common.annotation.Identifier;
 
 /** Builds everything that has to do with Minecraft servers. */
@@ -64,20 +72,39 @@ class ServerBeans {
 
     @Produces
     @Singleton
-    ViewServers viewServers(ServerFleet fleet) {
-        return new ViewServers(fleet);
+    ViewServers viewServers(ServerFleet fleet, AccessBook access) {
+        return new ViewServers(fleet, access);
     }
 
     @Produces
     @Singleton
-    ControlServer controlServer(ServerFleet fleet) {
-        return new ControlServer(fleet);
+    ControlServer controlServer(ServerFleet fleet, Diary diary) {
+        return new ControlServer(fleet, diary);
     }
 
     @Produces
     @Singleton
-    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, ServerPrograms programs) {
-        return new CreateServer(fleet, runtime, programs, InstantSource.system());
+    CreateServer createServer(ServerFleet fleet, ServerRuntime runtime, ServerPrograms programs, Diary diary) {
+        return new CreateServer(fleet, runtime, programs, diary, InstantSource.system());
+    }
+
+    @Produces
+    @Singleton
+    CheckConnection checkConnection(ServerFleet fleet, OutsideView outside) {
+        return new CheckConnection(fleet, outside);
+    }
+
+    @Produces
+    @Singleton
+    ImportServer importServer(ServerFleet fleet, CreateServer createServer, ServerRuntime runtime, ServerFolders folders) {
+        return new ImportServer(fleet, createServer, runtime, folders, InstantSource.system());
+    }
+
+    /** What happens to a server when it starts: first what somebody has brought, and then its mods. */
+    @Produces
+    @Singleton
+    StartChanges startChanges(ServerFolders folders, WorldShelf worlds, ModChanges mods) {
+        return new Unpacking(folders, worlds, mods);
     }
 
     @Produces

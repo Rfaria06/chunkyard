@@ -78,9 +78,49 @@ everything down. After a restart of the computer, Chunkyard starts the servers a
 Docker is used through `/var/run/docker.sock`. For another place, such as a Docker that runs without root, mount that
 socket there instead, or set `DOCKER_HOST`.
 
+## Helpers
+
+Everyone who signs in and is not an admin sees nothing at first. On the page "Friends", an admin chooses the servers that
+somebody helps on. A person shows up there after signing in for the first time.
+
+A helper can start, stop and restart the server, use its console, and decide who can join and what they may do. Everything else
+about it is there to read, such as the settings, the mods and the backups. Changing those, and the files of the server, is up to
+admins. Whoever may use the console can do much with it, as in the game itself, so choose people you trust.
+
+"Activity" shows what people and Chunkyard have done during the last year. Admins see everything, and helpers only what is about
+their servers.
+
+## Friends outside your home
+
+Your router has to send the port of each server to this computer, as TCP. The first server has port 25565, and every further
+one the next. "Can friends get through?" on the overview of a server that is online finds out whether it works. Nobody can tell
+that from inside of your own network, so Chunkyard asks the free service [mcstatus.io](https://mcstatus.io) to have a look. It
+learns the address of your server, and only when you press the button.
+
+If friends need another name or address than the one you open Chunkyard with, set `CHUNKYARD_FRIENDS_HOST`.
+
+## A server from somewhere else
+
+"Import a server" on the page for a new server takes a zip of the whole folder of a server, or only of a world. Chunkyard finds
+out which version and software it had, and which worlds, plugins or mods are in there. It gets the program of the server anew,
+and brings along everything else, also who may join. A backup that you have downloaded from Chunkyard works as well.
+
+Stop the server before you make the zip, or its world may not be complete.
+
+## The archive
+
+"Archive" at the end of the settings of a server backs it up one last time, reads that backup once more to be sure, and then
+deletes the folder of the server. From there on, that backup is all that is left of it, together with those that have a name.
+The others are cleaned up during the next night. Someone else can use its port, and it then gets another one when it returns.
+
+"Delete" is for good, and takes the backups along.
+
+If you ever lose the database, but not the backups, the servers show up in the archive as "found in the backups". Bring them back
+from there. If their folders are still there as well, they go on with those and lose nothing.
+
 ## New versions of Minecraft
 
-Chunkyard looks for new versions every 6 hours, and only for finished ones. For each server it finds out whether Paper or
+Chunkyard looks for new versions every 6 hours. For each server it finds out whether Paper or
 Fabric, and every plugin or mod, have a version for it as well. "Needs you" on the start page says when a server is ready,
 or what it is waiting for. If you do not want a version, choose to stay, and you only hear about the next one.
 
@@ -95,13 +135,16 @@ right before, and Chunkyard says how long people have played since then. That wo
 it a name on the page "World" to keep it for good. The other worlds of the server stay as they are, so one that was played
 with the newer version has to wait until the server has that version again.
 
+Only finished versions count for all this. If you want to try snapshots, or an early build of Paper, turn on "Versions that are
+not finished yet" on the page with the versions of the server. A new server can have such a version too.
+
 ## Plugins and mods
 
 A server with plugins runs on [Paper](https://papermc.io), and one with mods on [Fabric](https://fabricmc.net),
 [NeoForge](https://neoforged.net) or [Forge](https://minecraftforge.net). Most mods are only made for one of these three, so
 look at what the mods you want need before you create the server. "Change" on the page for a new server lets you choose. Forge
 is there for older versions of Minecraft. Paper is ready for a new version of Minecraft a few weeks later than Fabric, and
-Chunkyard only offers versions with a stable build.
+Chunkyard only offers versions with a stable build, unless you want others.
 
 NeoForge and Forge change Minecraft itself. That happens on your computer and takes a few minutes before the first start, and
 again whenever one of them gets a newer build.
@@ -120,6 +163,11 @@ at the end of its name.
 
 Friends only need something for a server with mods. The join page then has a file for them that ends in `.mrpack`. The
 Modrinth App, Prism and other launchers install the game with all the mods from it, and the server is in the list already.
+
+Many mods need more memory. Chunkyard suggests how much would suit the server, on the page with its mods and in its settings.
+
+"Save them as a modpack" puts all mods of a server into one `.mrpack` file. Others can play with it or make a server from it, and
+it does not say where your server is. Mods that only their author may pass on are not in there.
 
 For all this, Chunkyard talks to `fill.papermc.io`, `fill-data.papermc.io`, `meta.fabricmc.net`, `maven.fabricmc.net`,
 `maven.neoforged.net`, `files.minecraftforge.net`, `maven.minecraftforge.net`, `api.modrinth.com` and `cdn.modrinth.com`.
@@ -174,8 +222,9 @@ added mods, friends have to put them into the modpack themselves, and the join p
 ## Backups
 
 While people play, every server is backed up every 2 hours. It stays online for that and only saves its world a little
-later than usual. Chunkyard keeps the last 12 backups, then one a day for 7 days and one a week for 4 weeks. Backups
-with a name are kept until you delete them. Files that did not change are stored once, however many backups they are in.
+later than usual. Chunkyard keeps the last 12 backups, then one a day for 7 days and one a week for 4 weeks. "Chunkyard
+settings" lets you choose a week, a month, three months or a year instead, and every how many hours. Backups with a name are
+kept until you delete them. Files that did not change are stored once, however many backups they are in.
 
 A backup holds the whole folder of the server with all its worlds, except its logs. Going back changes the world that was
 in use at that moment and the settings. Other worlds stay as they are, and so do the lists of who may join, who is an

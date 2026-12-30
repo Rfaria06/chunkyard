@@ -9,6 +9,7 @@
 	} from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import { plain } from '#lib/mods/news.ts';
 	import BringFiles from '#lib/mods/BringFiles.svelte';
 	import { sizeOf } from '#lib/size.ts';
@@ -130,7 +131,9 @@
 			{#if why.takenBack}
 				<Button href="/servers/{server.id}/console">{t.server.openConsole}</Button>
 			{/if}
-			<Button disabled={busy} onclick={() => remind(false)}>{words.setback.close}</Button>
+			{#if isAdmin()}
+				<Button disabled={busy} onclick={() => remind(false)}>{words.setback.close}</Button>
+			{/if}
 		</div>
 	</section>
 {/if}
@@ -152,12 +155,12 @@
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 	</div>
 	<div class="buttons">
-		{#if modpack.last}
+		{#if modpack.last && isAdmin()}
 			<Button quiet disabled={busy || !canStart} onclick={() => undoing.open()}>
 				{words.undo}
 			</Button>
 		{/if}
-		{#if modpack.newer}
+		{#if modpack.newer && isAdmin()}
 			<Button quiet disabled={busy} onclick={readNews}>{t.mods.whatIsNew}</Button>
 			{#if modpack.reminder}
 				<Button quiet disabled={busy} onclick={() => remind(false)}>
@@ -170,7 +173,7 @@
 		{/if}
 	</div>
 
-	{#if missing.length || percent !== undefined}
+	{#if isAdmin() && (missing.length || percent !== undefined)}
 		<div class="missing">
 			<p>{words.missing(missing.length)}</p>
 			<BringFiles files={missing} {percent} disabled={busy} onchoose={bring} />

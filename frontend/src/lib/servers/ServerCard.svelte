@@ -6,6 +6,7 @@
 	import World from '#lib/worlds/World.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 	import Controls from './Controls.svelte';
+	import Leaving from './Leaving.svelte';
 	import Players from './Players.svelte';
 	import Status from './Status.svelte';
 	import Steps from './Steps.svelte';
@@ -43,6 +44,8 @@
 			</div>
 		{:else if ['PREPARING', 'STARTING', 'GOING_BACK'].includes(status.state)}
 			<Steps {server} />
+		{:else if status.state === 'LEAVING'}
+			<Leaving {server} />
 		{:else}
 			<Controls {server} />
 		{/if}

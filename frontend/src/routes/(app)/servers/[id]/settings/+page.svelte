@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
+	import Farewell from '#lib/archive/Farewell.svelte';
 	import { api, ask, type Setting, type SettingChange } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
+	import { all, say } from '#lib/settings/words.ts';
 	import { dayOf, moment } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Choice from '#lib/ui/Choice.svelte';
@@ -10,9 +13,6 @@
 
 	let { data } = $props();
 
-	type Words = { name: string; text: string; words: string; choices?: Record<string, string> };
-
-	const all: Record<Setting['name'], Words> = t.serverSettings.all;
 	const groups = ['GAME', 'PEOPLE', 'PERFORMANCE', 'SERVER'] as const;
 	const fewChanges = 5;
 	/** One is not Minecraft's own way, and the others say what is normal by themselves. */
@@ -84,15 +84,6 @@
 		}
 	}
 
-	/** How people say a value, inside of a sentence. */
-	function say(name: Setting['name'], value: string) {
-		if (value === 'true') return t.serverSettings.on;
-		if (value === 'false') return t.serverSettings.off;
-		if (name === 'MEMORY') return t.server.gigabytes(Number(value));
-		if (name === 'IDLE_KICK') return t.serverSettings.minutes(value);
-		return all[name].choices?.[value] ?? (value || t.serverSettings.nothingWritten);
-	}
-
 	function explain({ name, kind, value, normal, choices, max }: Setting) {
 		const sentences = [all[name].text];
 		if (name === 'MEMORY') {
@@ -145,7 +136,7 @@
 
 {#snippet control(setting: Setting)}
 	{const label = $derived(all[setting.name].name)}
-	{const disabled = $derived(changing !== undefined)}
+	{const disabled = $derived(changing !== undefined || !isAdmin())}
 	{#if setting.kind === 'SWITCH'}
 		<Switch
 			{label}
@@ -194,6 +185,7 @@
 
 <div class="page">
 	<h1>{t.serverSettings.title}</h1>
+	{#if !isAdmin()}<p class="muted">{t.serverSettings.onlyAdmins}</p>{/if}
 
 	{#if waiting.length}
 		<section class="notice">
@@ -256,7 +248,7 @@
 							{moment(change_.at)}
 						</time>
 						<p>{story(change_)}</p>
-						{#if canGoBack(change_)}
+						{#if isAdmin() && canGoBack(change_)}
 							<Button
 								quiet
 								disabled={changing !== undefined}
@@ -275,6 +267,8 @@
 			{/if}
 		</section>
 	{/if}
+
+	{#if isAdmin() && !wanted}<Farewell {server} />{/if}
 </div>
 
 <style>

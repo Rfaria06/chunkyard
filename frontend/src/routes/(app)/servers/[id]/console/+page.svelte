@@ -6,6 +6,7 @@
 	import Files from '#lib/files/Files.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import Button from '#lib/ui/Button.svelte';
 
 	let { data } = $props();
@@ -73,7 +74,7 @@
 </script>
 
 <div class="columns">
-	{#if file}
+	{#if file && isAdmin()}
 		{#key file}
 			<div class="main">
 				<Editor
@@ -138,16 +139,18 @@
 			{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 		</section>
 	{/if}
-	<div class="files">
-		<Files
-			server={id}
-			{folder}
-			open={file}
-			{saved}
-			onfolder={(folder) => show(folder, file)}
-			onopen={(path) => show(folder, path)}
-		/>
-	</div>
+	{#if isAdmin()}
+		<div class="files">
+			<Files
+				server={id}
+				{folder}
+				open={file}
+				{saved}
+				onfolder={(folder) => show(folder, file)}
+				onopen={(path) => show(folder, path)}
+			/>
+		</div>
+	{/if}
 </div>
 
 <style>

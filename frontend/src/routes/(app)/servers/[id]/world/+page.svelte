@@ -4,6 +4,7 @@
 	import { describe } from '#lib/backups/describe.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import { sizeOf } from '#lib/size.ts';
 	import { clock, dayOf, moment, shortDay } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -121,10 +122,20 @@
 <div class="page">
 	<header>
 		<div>
-			<h1>{data.backups.length ? t.world.title : t.world.empty}</h1>
-			<p class="muted">{data.backups.length ? t.world.text : t.world.emptyText(data.hours)}</p>
+			<h1>
+				{!data.backups.length ? t.world.empty : isAdmin() ? t.world.title : t.world.titleHelper}
+			</h1>
+			<p class="muted">
+				{!data.backups.length
+					? t.world.emptyText(data.hours)
+					: isAdmin()
+						? t.world.text
+						: t.world.textHelper}
+			</p>
 		</div>
-		<Button main disabled={job !== undefined} onclick={backUp}>{t.world.backUpNow}</Button>
+		{#if isAdmin()}
+			<Button main disabled={job !== undefined} onclick={backUp}>{t.world.backUpNow}</Button>
+		{/if}
 	</header>
 
 	{#if failed}<p class="problem" role="alert">{failed}</p>{/if}
@@ -138,9 +149,9 @@
 				</p>
 				<Progress percent={job.percent} label={t.world.backUpNow} />
 			</div>
-			<Button quiet onclick={() => stop(job)}>{t.world.stop}</Button>
+			{#if isAdmin()}<Button quiet onclick={() => stop(job)}>{t.world.stop}</Button>{/if}
 		</section>
-	{:else if undo}
+	{:else if undo && isAdmin()}
 		<section class="notice">
 			<p>{t.world.wentBack(server.name, moment(undo.wentTo ?? undo.at))}</p>
 			<Button onclick={() => choose(undo, confirmation)}>{t.world.undo}</Button>
@@ -166,15 +177,17 @@
 									{#if backup.damaged}<span class="badge bad">{t.world.damaged}</span>{/if}
 									<span class="mono size">{sizeOf(backup.size)}</span>
 								</p>
-								<div class="actions">
-									<Button
-										disabled={backup.damaged || job !== undefined}
-										onclick={() => choose(backup, confirmation)}
-									>
-										{t.world.goBack}
-									</Button>
-									<Menu label={t.world.more(moment(backup.at))} items={menu(backup)} />
-								</div>
+								{#if isAdmin()}
+									<div class="actions">
+										<Button
+											disabled={backup.damaged || job !== undefined}
+											onclick={() => choose(backup, confirmation)}
+										>
+											{t.world.goBack}
+										</Button>
+										<Menu label={t.world.more(moment(backup.at))} items={menu(backup)} />
+									</div>
+								{/if}
 							</li>
 						{/each}
 					</ul>

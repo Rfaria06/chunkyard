@@ -36,6 +36,6 @@ class JavaChoiceTest {
 
     private static Server server(String version, int java, int memory) {
         return new Server(new ServerId(UUID.randomUUID()), "One", Picture.MEADOW, ServerKind.VANILLA, version, java, memory, 25565,
-                JoinKey.random(), "alex", true, Optional.empty(), Duration.ZERO);
+                JoinKey.random(), "alex", true, false, Optional.empty(), Duration.ZERO);
     }
 }

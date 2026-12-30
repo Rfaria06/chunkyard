@@ -26,6 +26,9 @@ import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
+import chunkyard.adapter.rest.ActivityResource.ActivityView;
+import chunkyard.core.activity.Activity;
+import chunkyard.core.activity.ViewActivity;
 import chunkyard.core.backup.ManageTasks;
 import chunkyard.core.job.JobNow;
 import chunkyard.core.server.LogLine;
@@ -50,12 +53,15 @@ class EventsResource {
 
     private final ViewServers viewServers;
     private final ManageTasks tasks;
+    private final ViewActivity activity;
     private final CurrentActor actor;
     private final Addresses addresses;
 
-    EventsResource(ViewServers viewServers, ManageTasks tasks, CurrentActor actor, Addresses addresses) {
+    EventsResource(ViewServers viewServers, ManageTasks tasks, ViewActivity activity, CurrentActor actor,
+            Addresses addresses) {
         this.viewServers = viewServers;
         this.tasks = tasks;
+        this.activity = activity;
         this.actor = actor;
         this.addresses = addresses;
     }
@@ -67,8 +73,10 @@ class EventsResource {
             content = @Content(mediaType = MediaType.SERVER_SENT_EVENTS))
     @Operation(operationId = "watchEvents", summary = "Live events, as a stream of server-sent events",
             description = """
-                    Sends every server you may see as an event named "server", and again whenever it changes. Does the \
-                    same for running jobs with events named "job", the last of which says how the job ended. With \
+                    Sends every server you may see as an event named "server", and again whenever it changes. One that is \
+                    archived, deleted or not yours to see anymore is named in an event "gone". Does the same for running \
+                    jobs with events named "job", the last of which says how the job ended. What somebody has just done \
+                    is an event named "activity", like in the list of all activity. With \
                     `console`, also the newest lines of that server's console as one event named "console", and every \
                     new line as an event named "line".""")
     public void watch(@QueryParam("console") UUID console, @Context SseEventSink browser, @Context Sse sse)
@@ -76,12 +84,14 @@ class EventsResource {
         Waiting waiting = new Waiting(sse);
         Runnable stop = viewServers.watch(actor.get(), Optional.ofNullable(console).map(ServerId::new), waiting);
         Runnable stopJobs = tasks.watch(actor.get(), waiting::changed);
+        Runnable stopActivity = activity.watch(actor.get(), waiting::happened);
         try (browser) {
             Instant end = Instant.now().plus(LIFETIME);
             while (!browser.isClosed() && !waiting.tooMany() && Instant.now().isBefore(end)) {
                 browser.send(waiting.next()).toCompletableFuture().join();
             }
         } finally {
+            stopActivity.run();
             stopJobs.run();
             stop.run();
         }
@@ -113,6 +123,15 @@ class EventsResource {
             add(() -> event("server", ServerView.of(now, addresses)));
         }
 
+        @Override
+        public void gone(ServerId server) {
+            add(() -> event("gone", new Gone(server.value())));
+        }
+
+        void happened(Activity activity) {
+            add(() -> event("activity", ActivityView.of(activity)));
+        }
+
         void changed(JobNow now) {
             add(() -> event("job", JobView.of(now)));
         }
@@ -134,6 +153,9 @@ class EventsResource {
         private OutboundSseEvent event(String name, Object data) {
             return sse.newEventBuilder().name(name).mediaType(MediaType.APPLICATION_JSON_TYPE).data(data).build();
         }
+    }
+
+    record Gone(UUID id) {
     }
 
     @Schema(name = "ConsoleLine", requiredProperties = {"at", "kind", "text"})

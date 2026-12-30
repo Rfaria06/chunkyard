@@ -109,6 +109,7 @@ class InstallerBuildsTest {
                  "processors": [{"sides": ["client"]}, {"sides": ["server"]}, {"args": []}]}""", "data/unix_args.txt");
 
         assertThat(neoForge.versions()).containsExactly("26.3");
+        assertThat(neoForge.unfinished()).containsExactly("26.4.1");
         assertThat(neoForge.newest("26.3")).isEqualTo(new Build("26.3.0.119", "libraries/net/minecraft/server/26.3/server.jar",
                 List.of(), List.of(), Optional.of(new Installer(
                         new Part(".chunkyard/installer.jar",
@@ -138,6 +139,7 @@ class InstallerBuildsTest {
                 {"install": {"filePath": "forge-1.12.2-14.23.5.2768-universal.jar"}}""");
 
         assertThat(forge.versions()).containsExactly("1.16.5");
+        assertThat(forge.unfinished()).containsExactly("26.4.1");
         Build build = forge.newest("1.16.5");
         assertThat(build.minecraft()).isEqualTo("minecraft_server.1.16.5.jar");
         assertThat(build.installer().orElseThrow().program()).containsExactly("-jar", "forge-1.16.5-36.2.34.jar");

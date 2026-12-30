@@ -24,6 +24,7 @@
 		ONLINE: 'var(--good)',
 		STOPPING: 'var(--warning)',
 		GOING_BACK: 'var(--warning)',
+		LEAVING: 'var(--warning)',
 		FAILED: 'var(--bad)'
 	};
 </script>

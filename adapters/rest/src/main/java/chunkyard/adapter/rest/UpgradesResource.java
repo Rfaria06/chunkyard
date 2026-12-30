@@ -81,6 +81,17 @@ class UpgradesResource {
                 Boolean.TRUE.equals(reminder.on())));
     }
 
+    @PUT
+    @Path("unfinished")
+    @Operation(operationId = "wantUnfinishedVersions",
+            summary = "Choose whether a server may also get versions that are not finished yet",
+            description = """
+                    That is about the next Minecraft while Mojang still works on it, and about builds of Paper, NeoForge or Forge \
+                    that their makers do not call stable.""")
+    public UpgradesView dare(@PathParam("id") UUID server, Reminder wish) {
+        return UpgradesView.of(upgrades.dare(actor.get(), new ServerId(server), Boolean.TRUE.equals(wish.on())));
+    }
+
     @Schema(name = "UpgradeWish")
     record Wish(@Schema(description = """
             Whether to turn off the mods or plugins that are not ready. Otherwise the server keeps its version if there are \
@@ -91,9 +102,10 @@ class UpgradesResource {
     record Reminder(Boolean on) {
     }
 
-    @Schema(name = "Upgrades", requiredProperties = {"friends", "newer", "reminder"})
+    @Schema(name = "Upgrades", requiredProperties = {"friends", "unfinished", "newer", "reminder"})
     record UpgradesView(
             @Schema(description = "The versions of the game that friends can join with, newest first") List<String> friends,
+            @Schema(description = "Whether versions that are not finished yet count as well") boolean unfinished,
             @Schema(description = "Every newer version, newest first") List<String> newer,
             @Schema(description = "The best one of them. Left out if there is none, or if nobody could look yet")
             NextView next,
@@ -102,7 +114,8 @@ class UpgradesResource {
             @Schema(description = "Why the last try did not work out") UpgradeSetbackView setback) {
 
         private static UpgradesView of(Upgrades upgrades) {
-            return new UpgradesView(upgrades.friends(), upgrades.newer(), upgrades.next().map(NextView::of).orElse(null),
+            return new UpgradesView(upgrades.friends(), upgrades.daring(), upgrades.newer(),
+                    upgrades.next().map(NextView::of).orElse(null),
                     upgrades.reminder(), upgrades.last().map(DoneView::of).orElse(null),
                     upgrades.setback().map(UpgradeSetbackView::of).orElse(null));
         }
@@ -137,17 +150,18 @@ class UpgradesResource {
         }
     }
 
-    @Schema(name = "UpgradeCheck", requiredProperties = {"version", "java", "ready", "software", "mods", "enoughRoom", "free",
-            "needed"})
+    @Schema(name = "UpgradeCheck", requiredProperties = {"version", "java", "ready", "software", "finished", "mods", "enoughRoom",
+            "free", "needed"})
     record CheckView(String version, @Schema(description = "The Java it would run on") int java,
             @Schema(description = "Whether everything can come along") boolean ready,
             @Schema(description = "Whether the software that loads the mods or plugins is ready") boolean software,
+            @Schema(description = "Whether the makers of that and of Minecraft call it finished") boolean finished,
             @Schema(description = "Every mod or plugin that is turned on, by name") List<FitView> mods,
             boolean enoughRoom, @Schema(description = "Room on the disk, in bytes") long free,
             @Schema(description = "How much of it the upgrade needs, with the backup before it") long needed) {
 
         private static CheckView of(UpgradeCheck check) {
-            return new CheckView(check.version(), check.java(), check.isReady(), check.software(),
+            return new CheckView(check.version(), check.java(), check.isReady(), check.software(), check.finished(),
                     check.mods().stream().map(FitView::of).toList(), check.hasRoom(), check.free(), check.needed());
         }
     }

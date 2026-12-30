@@ -11,6 +11,9 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.mod.ModShelf;
 import chunkyard.core.server.MemoryRange;
 import chunkyard.core.server.MinecraftVersion;
 import chunkyard.core.server.Server;
@@ -38,23 +41,27 @@ public final class ManageSettings {
     private final ServerProperties properties;
     private final ServerControl control;
     private final GameRules rules;
+    private final ModShelf mods;
     private final SettingChanges changes;
+    private final Diary diary;
     private final InstantSource clock;
 
     public ManageSettings(ServerFleet fleet, ServerRuntime runtime, ServerProperties properties, ServerControl control,
-            GameRules rules, SettingChanges changes, InstantSource clock) {
+            GameRules rules, ModShelf mods, SettingChanges changes, Diary diary, InstantSource clock) {
         this.fleet = fleet;
         this.runtime = runtime;
         this.properties = properties;
         this.control = control;
         this.rules = rules;
+        this.mods = mods;
         this.changes = changes;
+        this.diary = diary;
         this.clock = clock;
     }
 
     /** Every setting that this version of Minecraft has. */
     public List<SettingNow> list(Actor actor, ServerId id) {
-        actor.requireAdmin();
+        actor.requireHelper(id);
         Server server = fleet.now(id).server();
         Map<Setting, String> ruleValues = rules.all(server);
         return Arrays.stream(Setting.values())
@@ -77,13 +84,14 @@ public final class ManageSettings {
         if (!before.value().equals(wanted)) {
             apply(server, setting, before.value(), wanted);
             changes.add(id, new SettingChange(setting, before.value(), wanted, actor.name(), clock.instant()));
+            diary.note(actor, server, What.SETTING_CHANGED, setting.name(), before.value(), wanted);
         }
         return list(actor, id);
     }
 
     /** Newest first. */
     public List<SettingChange> changes(Actor actor, ServerId server) {
-        actor.requireAdmin();
+        actor.requireHelper(server);
         return changes.of(fleet.now(server).server().id(), MOST_CHANGES);
     }
 
@@ -120,7 +128,7 @@ public final class ManageSettings {
             // Nothing can run right now, and then it does not matter how much it could have.
             possible = new MemoryRange(server.memory(), server.memory(), server.memory());
         }
-        return new SettingNow(Setting.MEMORY, String.valueOf(server.memory()), String.valueOf(possible.usual()),
+        return new SettingNow(Setting.MEMORY, String.valueOf(server.memory()), String.valueOf(mods.memoryFor(server, possible)),
                 possible.min(), possible.max(), applies(running, false), fleet.isMemoryWaiting(server.id()));
     }
 

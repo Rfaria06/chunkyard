@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import chunkyard.core.server.ServerPrograms.Installation;
 import chunkyard.core.server.port.ServerControl;
 import chunkyard.core.server.port.ServerFolders;
+import chunkyard.core.server.port.ServerRuntime.Launch;
 
 /** Puts everything a server needs into its folder. What is there already is left alone, so it runs before every start. */
 final class ServerSetup {
@@ -40,7 +41,9 @@ final class ServerSetup {
         if (JavaChoice.needsOwnLogging(server)) {
             folders.write(server.id(), JavaChoice.loggingFile(), resource(JavaChoice.loggingFile()));
         }
-        Map<String, String> needed = new HashMap<>();
+        // The port of every server is always this one, and only the runtime knows where friends reach it. A server from
+        // somewhere else can also ask for the address of the computer it had before.
+        Map<String, String> needed = new HashMap<>(Map.of("server-port", String.valueOf(Launch.MINECRAFT_PORT), "server-ip", ""));
         if (!folders.contains(server.id(), ServerProperties.FILE)) {
             needed.putAll(firstSettings(server));
         }

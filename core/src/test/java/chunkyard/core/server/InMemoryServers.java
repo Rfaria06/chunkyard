@@ -28,6 +28,45 @@ public final class InMemoryServers implements Servers {
         licences.add(createdBy + " at " + licenceAcceptedAt);
     }
 
+    private final Map<ServerId, Archived> archive = new LinkedHashMap<>();
+
+    @Override
+    public synchronized List<Archived> archived() {
+        return List.copyOf(archive.values()).reversed();
+    }
+
+    @Override
+    public synchronized void addToArchive(Server server, AccountId createdBy, Instant licenceAcceptedAt) {
+        archive.put(server.id(), new Archived(server, licenceAcceptedAt, Optional.empty()));
+        licences.add(createdBy + " at " + licenceAcceptedAt);
+    }
+
+    @Override
+    public synchronized void archive(ServerId id, Instant at, Optional<String> by) {
+        archive.put(id, new Archived(byId.remove(id), at, by));
+    }
+
+    @Override
+    public synchronized void bringBack(ServerId id, int port) {
+        byId.put(id, archive.remove(id).server().onPort(port).wanted(false));
+    }
+
+    @Override
+    public synchronized void remove(ServerId id) {
+        byId.remove(id);
+        archive.remove(id);
+    }
+
+    @Override
+    public void setJoinKey(ServerId id, JoinKey key) {
+        change(id, server -> server.withJoinKey(key));
+    }
+
+    @Override
+    public void setDaring(ServerId id, boolean daring) {
+        change(id, server -> server.daring(daring));
+    }
+
     @Override
     public void setWanted(ServerId id, boolean wanted) {
         change(id, server -> server.wanted(wanted));
@@ -56,7 +95,8 @@ public final class InMemoryServers implements Servers {
     @Override
     public void setPlayed(ServerId id, Instant last, Duration all) {
         change(id, server -> new Server(id, server.name(), server.picture(), server.kind(), server.version(), server.java(),
-                server.memory(), server.port(), server.joinKey(), server.owner(), server.wanted(), Optional.of(last), all));
+                server.memory(), server.port(), server.joinKey(), server.owner(), server.wanted(), server.daring(),
+                Optional.of(last), all));
     }
 
     private synchronized void change(ServerId id, UnaryOperator<Server> change) {

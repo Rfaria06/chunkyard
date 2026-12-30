@@ -44,16 +44,16 @@ class KeepRuleTest {
     void cleaningUpAgainChangesNothing() {
         List<Backup> all = IntStream.range(0, 1200).mapToObj(i -> backup(NOW.minus(Duration.ofHours(2L * i)))).toList();
         List<Backup> once = new ArrayList<>(all);
-        once.removeAll(KeepRule.surplus(once, ZoneOffset.UTC));
+        once.removeAll(Keeping.MONTH.rule().surplus(once, ZoneOffset.UTC));
 
-        assertThat(KeepRule.surplus(once, ZoneOffset.UTC)).isEmpty();
+        assertThat(Keeping.MONTH.rule().surplus(once, ZoneOffset.UTC)).isEmpty();
     }
 
     @Test
     void aServerNobodyPlaysOnKeepsWhatItHas() {
         List<Backup> old = IntStream.range(0, 12).mapToObj(i -> backup(NOW.minus(Duration.ofDays(400 + i)))).toList();
 
-        assertThat(KeepRule.surplus(old, ZoneOffset.UTC)).isEmpty();
+        assertThat(Keeping.MONTH.rule().surplus(old, ZoneOffset.UTC)).isEmpty();
     }
 
     @Test
@@ -68,7 +68,7 @@ class KeepRuleTest {
 
     private static List<Instant> kept(List<Backup> all) {
         List<Backup> kept = new ArrayList<>(all);
-        kept.removeAll(KeepRule.surplus(all, ZoneOffset.UTC));
+        kept.removeAll(Keeping.MONTH.rule().surplus(all, ZoneOffset.UTC));
         return kept.stream().map(Backup::at).toList();
     }
 

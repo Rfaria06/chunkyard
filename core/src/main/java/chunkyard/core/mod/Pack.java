@@ -14,7 +14,7 @@ import chunkyard.core.server.ServerKind;
  * @param name      of the server
  * @param minecraft the version of the game
  * @param software  the build of what loads the mods
- * @param address   what friends type into Minecraft
+ * @param address   what friends type into Minecraft. Empty if the pack is not for a certain server
  * @param modpack   the modpack that the parts come on top of, if there is one
  */
 public record Pack(String name, String minecraft, ServerKind kind, String software, String address, List<Part> parts,

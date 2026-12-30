@@ -2,22 +2,17 @@ package chunkyard.core.world;
 
 import static chunkyard.core.Playground.assertRefused;
 import static chunkyard.core.Playground.await;
+import static chunkyard.core.world.LevelFiles.level;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +29,7 @@ class WorldsTest {
     private final Playground ground = new Playground();
     private final WorldShelf shelf = new WorldShelf(ground.folders, ground.properties);
     private final BackupTestVault vault = new BackupTestVault(ground, shelf, ZoneOffset.UTC);
-    private final ManageWorlds worlds = new ManageWorlds(ground.fleet, shelf, vault.runner);
+    private final ManageWorlds worlds = new ManageWorlds(ground.fleet, shelf, vault.runner, ground.diary);
 
     @AfterEach
     void close() {
@@ -149,48 +144,12 @@ class WorldsTest {
 
         assertRefused(ErrorCode.WORLD_NAME_INVALID, () -> worlds.create(ground.alex, server, " ", Optional.empty()));
         assertRefused(ErrorCode.WORLD_NOT_FOUND, () -> worlds.use(ground.alex, server, WorldId.of("made-up")));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> worlds.list(ground.robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> worlds.list(ground.robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> worlds.create(ground.robin, server, "One", Optional.empty()));
         assertRefused(ErrorCode.ADMIN_ONLY,
                 () -> worlds.upload(ground.robin, server, Optional.empty(), InputStream.nullInputStream()));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> worlds.rename(ground.robin, server, first, "One"));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> worlds.use(ground.robin, server, first));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> worlds.delete(ground.robin, server, first));
-    }
-
-    /** A level.dat with a few of the many things that are in a real one. */
-    private static InputStream level(String name, String version, long lastPlayed) {
-        ByteArrayOutputStream file = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(file))) {
-            tag(out, 10, "");
-            tag(out, 10, "Data");
-            tag(out, 11, "Spawn");
-            out.writeInt(2);
-            out.writeLong(0);
-            tag(out, 9, "ServerBrands");
-            out.writeByte(8);
-            out.writeInt(1);
-            out.writeUTF("vanilla");
-            tag(out, 10, "Version");
-            tag(out, 1, "Snapshot");
-            out.writeByte(0);
-            tag(out, 8, "Name");
-            out.writeUTF(version);
-            out.writeByte(0);
-            tag(out, 4, "LastPlayed");
-            out.writeLong(lastPlayed);
-            tag(out, 8, "LevelName");
-            out.writeUTF(name);
-            out.writeByte(0);
-            out.writeByte(0);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return new ByteArrayInputStream(file.toByteArray());
-    }
-
-    private static void tag(DataOutputStream out, int type, String name) throws IOException {
-        out.writeByte(type);
-        out.writeUTF(name);
     }
 }

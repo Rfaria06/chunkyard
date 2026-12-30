@@ -10,12 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import chunkyard.core.ErrorCode;
 import chunkyard.core.Playground;
+import chunkyard.core.mod.ModCatalogs;
+import chunkyard.core.mod.ModShelf;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerKind;
 import chunkyard.core.setting.SettingNow.Applies;
@@ -30,8 +33,10 @@ class SettingsTest {
     private final Playground ground = new Playground();
     private final WorldShelf shelf = new WorldShelf(ground.folders, ground.properties);
     private final GameRules rules = new GameRules(ground.fleet, shelf);
+    private final ModShelf mods = new ModShelf(ground.folders, new ModCatalogs(List.of()),
+            (kind, jar) -> Optional.empty());
     private final ManageSettings settings = new ManageSettings(ground.fleet, ground.runtime, ground.properties,
-            ground.control, rules, new Changes(), () -> ground.runtime.now);
+            ground.control, rules, mods, new Changes(), ground.diary, () -> ground.runtime.now);
     /** The game rules of the only world, as Minecraft knows them. */
     private final Map<String, String> known = new ConcurrentHashMap<>(Map.of("fire_spread_radius_around_player", "128"));
 
@@ -194,6 +199,16 @@ class SettingsTest {
     }
 
     @Test
+    void aServerWithManyModsShouldHaveMoreMemory() {
+        ServerId server = ground.newServer(ServerKind.FABRIC, NEW);
+        assertThat(get(server, Setting.MEMORY).normal()).isEqualTo("4096");
+
+        IntStream.range(0, 120).forEach(number -> ground.folders.write(server, "mods/mod-" + number + ".jar", "a mod"));
+
+        assertThat(get(server, Setting.MEMORY).normal()).isEqualTo("6144");
+    }
+
+    @Test
     void aGameRuleCountsInEveryDimensionOfAServerWithPlugins() {
         ServerId server = ground.newServer(ServerKind.PAPER, "26.4.1");
         ground.getOnline(server);
@@ -214,8 +229,8 @@ class SettingsTest {
         assertRefused(ErrorCode.SETTING_INVALID, () -> change(server, Setting.MAX_PLAYERS, "0"));
         assertRefused(ErrorCode.SETTING_INVALID, () -> change(server, Setting.NAME, "  "));
         assertRefused(ErrorCode.SETTING_NOT_FOUND, () -> change(server, Setting.SLEEPING, "50"));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> settings.list(ground.robin, server));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> settings.changes(ground.robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> settings.list(ground.robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> settings.changes(ground.robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> settings.change(ground.robin, server, Setting.PVP, "false"));
     }
 

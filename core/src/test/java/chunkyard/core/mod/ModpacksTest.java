@@ -64,10 +64,11 @@ class ModpacksTest {
     private final ModpackNews news = new ModpackNews(shelf, catalogs, ground.folders);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs, news,
             () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs, ground.runtime,
+            ground.diary);
     private final ManageModpacks manage = new ManageModpacks(ground.fleet, ground.runtime, ground.create, ground.programs,
             ground.folders, catalogs, installer, news, shelf, new ModMover(shelf, sources), changes, vault.net, vault.runner,
-            () -> ground.runtime.now);
+            ground.diary, () -> ground.runtime.now);
 
     ModpacksTest() {
         updates.teach(vault.runner);
@@ -80,7 +81,7 @@ class ModpacksTest {
         installer = new ModpackInstaller(catalogs, sources, shelf, ground.programs, ground.folders, worlds);
         changes = new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
-                new SettingMove(ground.properties, worlds), installer, () -> ground.runtime.now);
+                new SettingMove(ground.properties, worlds), installer, ground.diary, () -> ground.runtime.now);
         return changes;
     }
 

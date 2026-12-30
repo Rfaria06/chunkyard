@@ -10,7 +10,8 @@ import chunkyard.core.server.ServerId;
  *
  * @param server  the one it is about, if it is not about all of them
  * @param task    the scheduled task it is about, if it is about one
- * @param problem why that task failed, only for {@link Kind#TASK_FAILED}
+ * @param problem why that task failed or the server is not running, only for {@link Kind#TASK_FAILED} and
+ *                {@link Kind#SERVER_FAILED}
  * @param count   how many updates there are for {@link Kind#UPDATES}, and how many mods or plugins are not ready for
  *                {@link Kind#UPGRADE_WAITING}. Zero if the server's own software is not
  * @param version of Minecraft or of the modpack, if it is about another one
@@ -23,6 +24,10 @@ public record Attention(Kind kind, Optional<ServerId> server, Optional<Scheduled
     }
 
     public enum Kind {
+        /** The server should be running and is not. */
+        SERVER_FAILED,
+        /** There is hardly any room left on the disk with the servers. */
+        DISK_LOW,
         TASK_FAILED,
         /** A backup should have been made a while ago and was not. */
         BACKUP_OVERDUE,
@@ -41,6 +46,11 @@ public record Attention(Kind kind, Optional<ServerId> server, Optional<Scheduled
         /** There is a newer version of Minecraft, and the server can move to it. */
         UPGRADE_READY,
         /** There is a newer version of Minecraft, but not everything on the server is ready for it. */
-        UPGRADE_WAITING
+        UPGRADE_WAITING;
+
+        /** Everything else is up to the admins. */
+        boolean isForHelpers() {
+            return this == SERVER_FAILED;
+        }
     }
 }

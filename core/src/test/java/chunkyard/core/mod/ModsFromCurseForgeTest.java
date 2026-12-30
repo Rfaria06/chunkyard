@@ -52,7 +52,8 @@ class ModsFromCurseForgeTest {
     private final BackupTestVault vault = new BackupTestVault(ground, backups, worlds, ZoneOffset.UTC);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs,
             new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs, ground.runtime,
+            ground.diary);
     private ServerId server;
 
     private StartChanges changes(Playground ground) {
@@ -62,7 +63,7 @@ class ModsFromCurseForgeTest {
         return new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
                 new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, sources, shelf,
-                        ground.programs, ground.folders, worlds), () -> ground.runtime.now);
+                        ground.programs, ground.folders, worlds), ground.diary, () -> ground.runtime.now);
     }
 
     /** A file is what a server calls the mod, and then its version. */

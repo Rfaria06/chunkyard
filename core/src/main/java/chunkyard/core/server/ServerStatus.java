@@ -40,6 +40,8 @@ public record ServerStatus(ServerState state, Optional<Step> step, List<String> 
     public record Step(What what, int percent, Optional<String> version) {
 
         public enum What {
+            /** The files that somebody has brought from another server are put in place. */
+            UNPACK,
             /** The modpack is downloaded, but not yet every mod in it. */
             MODPACK,
             /** Everything is backed up before something changes. */

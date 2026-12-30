@@ -3,6 +3,8 @@ package chunkyard.core;
 /** Every way the core refuses a request. The sentence people read for each code belongs to the adapters. */
 public enum ErrorCode {
     ADMIN_ONLY,
+    /** Nobody like that has ever signed in. */
+    PERSON_NOT_FOUND,
 
     SERVER_NOT_FOUND,
     SERVER_NAME_INVALID,
@@ -37,6 +39,10 @@ public enum ErrorCode {
     /** A newer Minecraft has played it, and no version can open a world from its future. */
     WORLD_TOO_NEW,
     UPLOAD_BROKEN,
+    /** There is neither a server nor a world in what was uploaded. */
+    IMPORT_EMPTY,
+    /** What was uploaded a while ago is gone, because nobody has made a server from it. */
+    IMPORT_NOT_FOUND,
     /** This kind of server takes neither mods nor plugins. */
     MODS_IMPOSSIBLE,
     MOD_NOT_FOUND,
@@ -90,6 +96,8 @@ public enum ErrorCode {
     /** What runs the servers is there, but did not do what it was asked. */
     RUNTIME_REFUSED,
     MINECRAFT_UNREACHABLE,
+    /** Nobody on the internet could look whether friends can reach a server. */
+    OUTSIDE_UNREACHABLE,
     /** The makers of what takes plugins or mods do not answer. */
     SOFTWARE_UNREACHABLE,
     /** The place where mods and plugins come from does not answer. */

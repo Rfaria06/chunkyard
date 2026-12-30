@@ -41,6 +41,7 @@ prints what Minecraft would print, keeps the same lists of people, and knows com
 | `adapters/formats` | Reads what a mod says about itself, and finds mistakes in config files |
 | `adapters/files` | The folder of each server, and the backups, on disk |
 | `adapters/s3` | The backups in an S3 storage |
+| `adapters/mcstatus` | Somebody outside who looks whether friends can reach a server |
 | `adapters/minecraft` | What Minecraft itself defines: the files with people, and the protocol to change a running server |
 | `adapters/mojang` | Minecraft's versions and server downloads, and the names and skins of players |
 | `internet` | How adapters ask services on the internet, and remember the answers |
@@ -146,6 +147,19 @@ their own and when.
 the adapter behind it. The storage is the only place that knows which backups exist, so losing the database loses none
 of them. Work that needs the files of a server goes through `ServerFleet`: `whileFilesStandStill` lets the server stay
 online, and `whileDown` stops it and starts it again. Take a backup in there before you change a world.
+
+An `Actor` is an admin, or knows the servers that they help on. `requireHelper(server)` in a use case lets both in, and
+`requireAdmin()` only admins. To everybody else, a server does not exist. `AccessBook` tells whoever is watching when that
+changes, so the web app follows without loading the page again.
+
+Whatever people do goes into the `Diary`, and use cases write it there themselves. What happens on its own comes from
+`Chronicle`, which listens to servers and jobs. Writing never fails what somebody wanted to do. To add something, add it to
+`Activity.What` and give it words in `frontend/src/lib/i18n`.
+
+A zip from somewhere else waits in the folder of the new server until its first start. `Arrival` finds out what is in it, and
+`Unpacking` puts it in place before all other changes. `ArchiveWork` holds the jobs that archive a server, bring it back and
+delete it. Each can begin again at any point: the backup is checked before the folder goes, and the database hears about it in
+between. That last backup also has the folder `.chunkyard`, which others leave out.
 
 To add a use case, write a class with `@UseCase` in the core and build it in `CoreBeans`. To add an interface such
 as MCP, add a module under `adapters`, add it to `settings.gradle.kts` and `bootstrap`, and list it as inbound in

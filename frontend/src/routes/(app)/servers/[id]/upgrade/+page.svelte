@@ -9,6 +9,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import Switch from '#lib/ui/Switch.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
 
 	let { data } = $props();
@@ -109,6 +110,14 @@
 			upgrades = await ask(api.PUT(address, { ...pathTo(version), body: { on } }));
 		});
 
+	/** What can be checked may be another version then, so the page loads again. */
+	const wantUnfinished = (on: boolean) =>
+		run(async () => {
+			const address = '/api/v1/servers/{id}/upgrades/unfinished';
+			await ask(api.PUT(address, { ...path, body: { on } }));
+			await invalidate('app:upgrades');
+		});
+
 	async function stay(version: string) {
 		await remind(version, false);
 		if (!problem) await goto(pageOf(server));
@@ -189,6 +198,9 @@
 		{:else}
 			<h1>{t.upgrade.ready(server.name, check.version)}</h1>
 			<p>{t.upgrade.readyText}</p>
+		{/if}
+		{#if check && !check.finished && settled}
+			<p class="bad">{t.upgrade.notFinished(check.version)}</p>
 		{/if}
 		{#if problem}<p class="bad" role="alert">{problem}</p>{/if}
 		{#if check && settled}
@@ -338,10 +350,26 @@
 			</div>
 		</section>
 	{/if}
+
+	{#if settled}
+		<section class="notice">
+			<div class="words">
+				<h2>{t.upgrade.unfinished.title}</h2>
+				<p class="muted">{t.upgrade.unfinished.text}</p>
+			</div>
+			<Switch
+				label={t.upgrade.unfinished.label}
+				checked={upgrades.unfinished}
+				disabled={busy}
+				onchange={wantUnfinished}
+			/>
+		</section>
+	{/if}
 </div>
 
 <Dialog bind:this={confirmation} title={check ? t.upgrade.confirm.title(check.version) : ''}>
 	<p>{t.upgrade.confirm.text}</p>
+	{#if check && !check.finished}<p class="bad">{t.upgrade.notFinished(check.version)}</p>{/if}
 	{#if missing.length}<p>{t.upgrade.confirm.without(namesOf(missing))}</p>{/if}
 	{#if lost.length}<p class="bad">{t.upgrade.confirm.loses(namesOf(lost))}</p>{/if}
 	{#if playing}<p>{t.world.confirm.playing(playing)}</p>{/if}

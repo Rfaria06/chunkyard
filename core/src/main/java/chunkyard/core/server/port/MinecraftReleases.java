@@ -10,6 +10,9 @@ public interface MinecraftReleases {
     /** The names of all finished versions, newest first. */
     List<String> versions();
 
+    /** What came after the newest finished version and is still being made, newest first. Often there is nothing. */
+    List<String> unfinished();
+
     ServerProgram program(String version);
 
     InputStream download(ServerProgram program);

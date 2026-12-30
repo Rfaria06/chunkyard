@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -15,8 +16,13 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
+import chunkyard.core.account.Actor;
+import chunkyard.core.arrival.ImportServer;
+import chunkyard.core.backup.ManageArchive;
 import chunkyard.core.mod.ManageModpacks;
 import chunkyard.core.mod.Source;
+import chunkyard.core.server.CheckConnection.Connection;
+import chunkyard.core.server.CheckConnection;
 import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.CreateServer;
 import chunkyard.core.server.NewServer;
@@ -27,22 +33,31 @@ import chunkyard.core.server.ServerKind;
 import chunkyard.core.server.ServerNow;
 import chunkyard.core.server.ViewServers;
 
+import io.smallrye.common.annotation.RunOnVirtualThread;
+
 @Path("/api/v1/servers")
 class ServersResource {
 
     private final ViewServers viewServers;
     private final CreateServer createServer;
     private final ControlServer controlServer;
+    private final CheckConnection checkConnection;
     private final ManageModpacks modpacks;
+    private final ImportServer imports;
+    private final ManageArchive archive;
     private final CurrentActor actor;
     private final Addresses addresses;
 
     ServersResource(ViewServers viewServers, CreateServer createServer, ControlServer controlServer,
-            ManageModpacks modpacks, CurrentActor actor, Addresses addresses) {
+            CheckConnection checkConnection, ManageModpacks modpacks, ImportServer imports, ManageArchive archive, CurrentActor actor,
+            Addresses addresses) {
         this.viewServers = viewServers;
         this.createServer = createServer;
         this.controlServer = controlServer;
+        this.checkConnection = checkConnection;
         this.modpacks = modpacks;
+        this.imports = imports;
+        this.archive = archive;
         this.actor = actor;
         this.addresses = addresses;
     }
@@ -59,11 +74,18 @@ class ServersResource {
                     Answers at once. The status of the server then says how far it is with its first start. With a modpack, it \
                     only starts if you do not have to download any of its files yourself.""")
     public ServerView create(Wish wish) {
-        ServerNow created = wish.modpack() == null || wish.modpack().project() == null
-                ? createServer.create(actor.get(), wish.toNewServer())
-                : modpacks.create(actor.get(), wish.toNewServer(),
-                        wish.modpack().source() == null ? Source.MODRINTH : wish.modpack().source(), wish.modpack().project());
-        return ServerView.of(created, addresses);
+        return ServerView.of(create(actor.get(), wish), addresses);
+    }
+
+    private ServerNow create(Actor who, Wish wish) {
+        if (wish.upload() != null) {
+            return imports.create(who, new ServerId(wish.upload()), wish.toNewServer());
+        }
+        if (wish.modpack() == null || wish.modpack().project() == null) {
+            return createServer.create(who, wish.toNewServer());
+        }
+        return modpacks.create(who, wish.toNewServer(),
+                wish.modpack().source() == null ? Source.MODRINTH : wish.modpack().source(), wish.modpack().project());
     }
 
     @GET
@@ -88,6 +110,53 @@ class ServersResource {
                     how many people played at least since the server was.""")
     public DayView day(@PathParam("id") UUID id) {
         return DayView.of(viewServers.day(actor.get(), new ServerId(id)));
+    }
+
+    @DELETE
+    @Path("{id}")
+    @Operation(operationId = "deleteServer", summary = "Delete a server with all of its worlds and backups",
+            description = "Answers at once. Whoever is playing gets a countdown first. Nobody can bring it back afterwards.")
+    public JobView delete(@PathParam("id") UUID id) {
+        return JobView.of(archive.delete(actor.get(), new ServerId(id)));
+    }
+
+    @POST
+    @Path("{id}/archive")
+    @Operation(operationId = "archiveServer", summary = "Put a server into the archive",
+            description = """
+                    Answers at once. Whoever is playing gets a countdown first. The server is stopped and backed up, and then \
+                    its folder is deleted. Of its other backups, only those with a name are kept.""")
+    public JobView archive(@PathParam("id") UUID id) {
+        return JobView.of(archive.archive(actor.get(), new ServerId(id)));
+    }
+
+    @POST
+    @Path("{id}/join-link")
+    @Operation(operationId = "renewJoinLink", summary = "Make a new link to the page for friends",
+            description = "The old link does not work anymore from then on.")
+    public ServerView renewJoinLink(@PathParam("id") UUID id) {
+        return ServerView.of(controlServer.renewJoinLink(actor.get(), new ServerId(id)), addresses);
+    }
+
+    @POST
+    @Path("{id}/connection-check")
+    @RunOnVirtualThread
+    @Operation(operationId = "checkConnection", summary = "Find out whether friends can reach a server from outside",
+            description = """
+                    Asks the free service mcstatus.io to look at the address of the server, which has to be online. The answer \
+                    can be up to a minute old.""")
+    public ConnectionView checkConnection(@PathParam("id") UUID id) {
+        return ConnectionView.of(checkConnection.check(actor.get(), new ServerId(id), addresses.host()));
+    }
+
+    @Schema(name = "Connection", requiredProperties = {"result"})
+    record ConnectionView(@Schema(description = "ONLY_AT_HOME if the address means nothing outside of your network")
+            CheckConnection.Result result,
+            @Schema(description = "The number that the name in your address stands for on the internet") String leadsTo) {
+
+        private static ConnectionView of(Connection connection) {
+            return new ConnectionView(connection.result(), connection.leadsTo().orElse(null));
+        }
     }
 
     @POST
@@ -148,6 +217,8 @@ class ServersResource {
             @Schema(description = "The normal game if left out") ServerKind kind,
             @Schema(description = "The newest if left out") String version,
             @Schema(description = "Decides about the kind and the version") ModpackChoice modpack,
+            @Schema(description = "The id of an uploaded zip to make the server from. Name the kind and version as well")
+            UUID upload,
             @Schema(description = "In megabytes, chosen for you if left out") Integer memory,
             @Schema(description = """
                     Whether to start it right away, which it does if this is left out. A world is made with the mods that \
@@ -173,15 +244,18 @@ class ServersResource {
 
         private static Options of(NewServerOptions options) {
             return new Options(options.versions().entrySet().stream()
-                    .map(kind -> new KindView(kind.getKey(), kind.getValue())).toList(),
+                    .map(kind -> new KindView(kind.getKey(), kind.getValue(), options.unfinished().get(kind.getKey()))).toList(),
                     options.memory().usual(), options.memory().min(), options.memory().max());
         }
     }
 
-    @Schema(name = "ServerKindOptions", requiredProperties = {"kind", "versions"})
+    @Schema(name = "ServerKindOptions", requiredProperties = {"kind", "versions", "unfinished"})
     record KindView(ServerKind kind,
             @Schema(description = "Newest first. Empty if those who make this kind possible do not answer right now")
-            List<String> versions) {
+            List<String> versions,
+            @Schema(description = """
+                    What it can run in addition if you do not mind that Minecraft or the software for this kind is not finished \
+                    yet""") List<String> unfinished) {
     }
 
     @Schema(requiredProperties = {"command"})

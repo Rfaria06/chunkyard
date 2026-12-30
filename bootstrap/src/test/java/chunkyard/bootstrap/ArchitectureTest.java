@@ -27,8 +27,15 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import chunkyard.core.UseCase;
+import chunkyard.core.account.AccessBook;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Chronicle;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.arrival.Unpacking;
+import chunkyard.core.backup.ArchiveWork;
+import chunkyard.core.backup.BackupPlan;
 import chunkyard.core.backup.BackupVault;
+import chunkyard.core.backup.BackupWork;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobRunner;
@@ -101,7 +108,8 @@ class ArchitectureTest {
                     Timetable.class, PlayerBook.class, GameRules.class, WorldShelf.class, SafetyNet.class, ServerPrograms.class,
                     ModShelf.class, ModUpdates.class, ModChanges.class, ModMover.class, ModCatalogs.class,
                     ModpackCatalogs.class,
-                    ModpackInstaller.class, ModpackNews.class, UpgradeScout.class, UpgradeWatch.class);
+                    ModpackInstaller.class, ModpackNews.class, UpgradeScout.class, UpgradeWatch.class, AccessBook.class,
+                    Diary.class, Chronicle.class, BackupWork.class, ArchiveWork.class, BackupPlan.class, Unpacking.class);
 
     @ArchTest
     static final ArchRule onlyTheBootstrapModuleKnowsTheAdapters = noClasses()

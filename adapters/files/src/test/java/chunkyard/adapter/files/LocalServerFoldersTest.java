@@ -31,6 +31,7 @@ import chunkyard.core.ErrorCode;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.port.ServerFolders.Replacement;
 import chunkyard.core.server.port.ServerFolders.ServerFile;
+import chunkyard.core.server.port.ServerFolders.Zip;
 
 class LocalServerFoldersTest {
 
@@ -67,6 +68,38 @@ class LocalServerFoldersTest {
 
         assertThat(folders.files(server)).isEmpty();
         assertThat(data.resolve("escaped.txt")).doesNotExist();
+    }
+
+    @Test
+    void looksIntoAZipWithoutUnpackingIt() throws IOException {
+        folders.save(server, "a.zip", zip("my server\\server.properties", "my server/world/level.dat"));
+
+        try (Zip zip = folders.openZip(server, "a.zip")) {
+            assertThat(zip.files()).extracting(ServerFile::path)
+                    .containsExactlyInAnyOrder("my server/server.properties", "my server/world/level.dat");
+            assertThat(zip.open("my server/server.properties")).hasContent("my server\\server.properties");
+        }
+        folders.write(server, "b.zip", "no zip");
+        assertThatExceptionOfType(ChunkyardException.class).isThrownBy(() -> folders.openZip(server, "b.zip"))
+                .extracting(ChunkyardException::code).isEqualTo(ErrorCode.UPLOAD_BROKEN);
+    }
+
+    @Test
+    void aServerGoesWithEverythingInItsFolder() throws IOException {
+        ServerId other = new ServerId(UUID.randomUUID());
+        assertThat(folders.all()).isEmpty();
+        folders.write(server, "world/level.dat", "a world");
+        folders.write(other, "world/level.dat", "another one");
+        Files.createDirectories(data.resolve("servers/lost+found"));
+        Files.createSymbolicLink(data.resolve("servers").resolve(server.toString()).resolve("link"),
+                data.resolve("servers").resolve(other.toString()));
+        assertThat(folders.all()).containsExactlyInAnyOrder(server, other);
+
+        folders.deleteAll(server);
+        folders.deleteAll(server);
+
+        assertThat(folders.all()).containsExactly(other);
+        assertThat(folders.read(other, "world/level.dat")).contains("another one");
     }
 
     @Test

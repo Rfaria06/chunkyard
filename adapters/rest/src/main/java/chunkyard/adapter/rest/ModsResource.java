@@ -13,15 +13,21 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
 import chunkyard.adapter.rest.ModpacksResource.MissingView;
+import chunkyard.core.account.Actor;
 import chunkyard.core.mod.Friends;
 import chunkyard.core.mod.ManageMods;
 import chunkyard.core.mod.ManageMods.Found;
@@ -30,6 +36,7 @@ import chunkyard.core.mod.ModCheck;
 import chunkyard.core.mod.ModId;
 import chunkyard.core.mod.ModList;
 import chunkyard.core.mod.ModNow;
+import chunkyard.core.mod.OpenPack;
 import chunkyard.core.mod.Release;
 import chunkyard.core.mod.Setback;
 import chunkyard.core.mod.Source;
@@ -47,10 +54,12 @@ class ModsResource {
     private static final String WHEN = "Counts from the next start of the server.";
 
     private final ManageMods mods;
+    private final OpenPack openPack;
     private final CurrentActor actor;
 
-    ModsResource(ManageMods mods, CurrentActor actor) {
+    ModsResource(ManageMods mods, OpenPack openPack, CurrentActor actor) {
         this.mods = mods;
+        this.openPack = openPack;
         this.actor = actor;
     }
 
@@ -58,6 +67,24 @@ class ModsResource {
     @Operation(operationId = "listMods", summary = "The mods or plugins of a server, by name")
     public ModsView list(@PathParam("id") UUID server) {
         return ModsView.of(mods.list(actor.get(), new ServerId(server)));
+    }
+
+    @GET
+    @Path("pack")
+    @Produces(JoinResource.PACK)
+    @APIResponse(responseCode = "200", description = "OK",
+            content = @Content(mediaType = JoinResource.PACK, schema = @Schema(type = SchemaType.STRING, format = "binary")))
+    @Operation(operationId = "exportMods", summary = "All mods of a server as a modpack, for whoever wants to play the same",
+            description = """
+                    In the format of Modrinth, which most launchers understand. Other people can also make a server from it. It \
+                    does not say where this server is, and leaves out what only its author may pass on. Only for servers whose \
+                    mods somebody has chosen one by one.""")
+    public Response export(@PathParam("id") UUID server) {
+        Actor admin = actor.get();
+        ServerId id = new ServerId(server);
+        openPack.requireExport(admin, id);
+        StreamingOutput pack = out -> openPack.export(admin, id, out);
+        return Response.ok(pack, JoinResource.PACK).header(HttpHeaders.CONTENT_DISPOSITION, "attachment").build();
     }
 
     @GET
@@ -199,6 +226,9 @@ class ModsResource {
             @Schema(description = "Why the last changes did not work out") SetbackView setback,
             @Schema(description = "What the running server goes on without, because it is broken or misses something")
             List<NotLoadedView> notLoaded,
+            @Schema(description = """
+                    How much memory would suit the server with all of these, in megabytes. Left out if it has \
+                    enough""") Integer moreMemory,
             @Schema(description = "When Chunkyard looked for updates for the last time") Instant lookedAt) {
 
         private static ModsView of(ModList list) {
@@ -207,7 +237,7 @@ class ModsResource {
                     list.waiting(), list.stopped(), list.setback().map(SetbackView::of).orElse(null),
                     list.notLoaded().entrySet().stream()
                             .map(one -> new NotLoadedView(one.getKey(), one.getValue())).toList(),
-                    list.lookedAt().orElse(null));
+                    list.moreMemory().isPresent() ? list.moreMemory().getAsInt() : null, list.lookedAt().orElse(null));
         }
     }
 

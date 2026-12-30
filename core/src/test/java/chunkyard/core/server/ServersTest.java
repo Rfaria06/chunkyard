@@ -19,13 +19,22 @@ import java.util.function.BooleanSupplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
+import chunkyard.core.account.AccessBook;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
+import chunkyard.core.account.InMemoryHelpers;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.activity.InMemoryActivities;
+import chunkyard.core.server.CheckConnection.Connection;
+import chunkyard.core.server.CheckConnection.Result;
 import chunkyard.core.server.LogLine.Kind;
 import chunkyard.core.server.ServerStatus.Step;
+import chunkyard.core.server.port.OutsideView.Sight;
 import chunkyard.core.server.port.ServerRuntime.RunEnd;
 
 class ServersTest {
@@ -34,6 +43,9 @@ class ServersTest {
     private static final InstantSource CLOCK = InstantSource.fixed(Instant.parse("2026-12-29T12:00:00Z"));
 
     private final Actor alex = new Actor(new AccountId(UUID.randomUUID()), "alex", true);
+    private final InMemoryActivities activities = new InMemoryActivities();
+    private final Diary diary = new Diary(activities, CLOCK);
+    private final AccessBook access = new AccessBook(new InMemoryHelpers());
     private final Actor robin = new Actor(new AccountId(UUID.randomUUID()), "robin", false);
 
     private final FakeRuntime runtime = new FakeRuntime();
@@ -45,6 +57,10 @@ class ServersTest {
     private ControlServer control;
     private ViewServers view;
     private OpenJoinPage joinPage;
+    private CheckConnection connection;
+    /** Who has been looked at from outside, and what can be seen from there. */
+    private final List<String> lookedAt = new CopyOnWriteArrayList<>();
+    private boolean visible;
 
     ServersTest() {
         startChunkyard();
@@ -56,10 +72,14 @@ class ServersTest {
                 List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC),
                         new FakeSoftware(ServerKind.NEOFORGE), new FakeSoftware(ServerKind.FORGE)), folders, CLOCK);
         var fleet = QuickFleet.of(servers, runtime, folders, programs, StartChanges.NONE, threads, CLOCK);
-        create = new CreateServer(fleet, runtime, programs, CLOCK);
-        control = new ControlServer(fleet);
-        view = new ViewServers(fleet);
+        create = new CreateServer(fleet, runtime, programs, diary, CLOCK);
+        control = new ControlServer(fleet, diary);
+        view = new ViewServers(fleet, access);
         joinPage = new OpenJoinPage(fleet, new ServerProperties(folders), new FriendVersions(releases));
+        connection = new CheckConnection(fleet, (host, port) -> {
+            lookedAt.add(host + ":" + port);
+            return new Sight(visible, Optional.of("203.0.113.7"));
+        });
         fleet.resume(Set.of());
     }
 
@@ -100,6 +120,11 @@ class ServersTest {
             public void changed(ServerNow now) {
                 now.status().step().filter(step -> step.what() == Step.What.INSTALL)
                         .ifPresent(step -> percents.add(step.percent()));
+            }
+
+            @Override
+            public void gone(ServerId server) {
+                // Only the steps matter here.
             }
 
             @Override
@@ -180,6 +205,22 @@ class ServersTest {
     }
 
     @Test
+    void whoeverChoosesAnUnfinishedVersionGetsTheNextOnesAsWell() {
+        releases.unfinished = List.of("26.5-snapshot-1", "24w10a");
+        FakeSoftware.versions = Set.of("1.17.1");
+        FakeSoftware.unfinished = Set.of("26.4.1", "26.5-snapshot-1");
+        assertThat(create.options(alex).unfinished())
+                .containsEntry(ServerKind.VANILLA, List.of("26.5-snapshot-1"))
+                .containsEntry(ServerKind.PAPER, List.of("26.5-snapshot-1", "26.4.1"));
+
+        Server daring = create.create(alex, new NewServer("One", ServerKind.VANILLA, Optional.of("26.5-snapshot-1"),
+                OptionalInt.empty(), true, true)).server();
+
+        assertThat(daring.daring()).isTrue();
+        assertThat(createServer("Two").daring()).isFalse();
+    }
+
+    @Test
     void onlyFinishedVersionsWithSoftwareAreOffered() {
         assertThat(create.options(alex).versions())
                 .containsEntry(ServerKind.VANILLA, List.of("26.4.1", "1.17.1", "1.12.2"))
@@ -201,6 +242,59 @@ class ServersTest {
 
         assertThat(view.one(alex, server.id()).status().state()).isEqualTo(ServerState.OFF);
         assertThat(folders.files(server.id())).isEmpty();
+    }
+
+    @Test
+    void somebodyOutsideLooksWhetherFriendsCanReachAServer() {
+        Server server = createServer("One");
+        assertRefused(ErrorCode.SERVER_NOT_ONLINE, () -> connection.check(alex, server.id(), "play.example.com"));
+        waitFor(server, ServerState.STARTING);
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+
+        assertThat(connection.check(alex, server.id(), "play.example.com"))
+                .isEqualTo(new Connection(Result.NOT_REACHED, Optional.of("203.0.113.7")));
+        visible = true;
+        assertThat(connection.check(alex, server.id(), "play.example.com").result()).isEqualTo(Result.REACHED);
+        assertRefused(ErrorCode.ADMIN_ONLY, () -> connection.check(robin, server.id(), "play.example.com"));
+        assertThat(lookedAt).containsExactly("play.example.com:25565", "play.example.com:25565");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "127.0.0.1", "192.168.178.20", "10.0.0.5", "172.20.1.1", "100.100.3.4", "169.254.1.1",
+            "nas", "nas.local", "nas.fritz.box", "server.home.arpa", "::1", "[fd12:3456::1]", "fe80::1"})
+    void nobodyOutsideIsAskedAboutAnAddressThatOnlyCountsAtHome(String host) {
+        Server server = createServer("One");
+        waitFor(server, ServerState.STARTING);
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+
+        assertThat(connection.check(alex, server.id(), host)).isEqualTo(new Connection(Result.ONLY_AT_HOME, Optional.empty()));
+        assertThat(lookedAt).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"172.32.0.1", "100.128.0.1", "10.example.com", "192.0.2.1", "2001:db8::1", "local.example.com"})
+    void everythingElseCanBeSeenFromOutside(String host) {
+        Server server = createServer("One");
+        waitFor(server, ServerState.STARTING);
+        run(server).prints(DONE);
+        waitFor(server, ServerState.ONLINE);
+
+        assertThat(connection.check(alex, server.id(), host).result()).isEqualTo(Result.NOT_REACHED);
+    }
+
+    @Test
+    void aNewServerLeavesTheOthersTheirMemory() {
+        runtime.memory = 8_000;
+        assertThat(create.options(alex).memory().usual()).isEqualTo(2048);
+        runtime.memory = 16_000;
+        assertThat(create.options(alex).memory().usual()).isEqualTo(4096);
+
+        create.create(alex, new NewServer("Big", ServerKind.VANILLA, Optional.empty(), OptionalInt.of(12_288), true,
+                true));
+
+        assertThat(create.options(alex).memory()).isEqualTo(new MemoryRange(2048, 2048, 14_336));
     }
 
     @Test
@@ -262,12 +356,12 @@ class ServersTest {
         assertRefused(ErrorCode.ADMIN_ONLY,
                 () -> create.create(robin, new NewServer("Two", ServerKind.VANILLA, Optional.empty(), OptionalInt.empty(), true,
                         true)));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> view.one(robin, id));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> control.start(robin, id));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> control.stop(robin, id));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> control.restart(robin, id));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> control.type(robin, id, "op robin"));
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> view.watch(robin, Optional.of(id), new Recorder()));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> view.one(robin, id));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> control.start(robin, id));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> control.stop(robin, id));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> control.restart(robin, id));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> control.type(robin, id, "op robin"));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> view.watch(robin, Optional.of(id), new Recorder()));
         assertThat(view.all(robin)).isEmpty();
 
         var recorder = new Recorder();
@@ -600,6 +694,11 @@ class ServersTest {
         @Override
         public void changed(ServerNow now) {
             states.add(now.status().state());
+        }
+
+        @Override
+        public void gone(ServerId server) {
+            throw new AssertionError("No server goes away in these tests");
         }
 
         @Override

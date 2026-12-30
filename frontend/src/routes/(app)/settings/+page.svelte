@@ -13,6 +13,11 @@
 
 	let { data } = $props();
 
+	/** Whoever has changed Chunkyard may have the code in a place that shows no notes about releases. */
+	const releases = /^https:\/\/github\.com\/[^/]+\/[^/]+/
+		.exec(SOURCE_CODE)?.[0]
+		.concat('/releases');
+
 	let problem = $state('');
 	let choosing: Dialog;
 	let connecting: Dialog;
@@ -28,6 +33,32 @@
 		try {
 			await ask(api.PUT('/api/v1/backup-settings/hours', { body: { hours } }));
 			live.refresh();
+		} catch (failure) {
+			problem = (failure as Error).message;
+		}
+		await invalidateAll();
+	}
+
+	const lengths = ['WEEK', 'MONTH', 'QUARTER', 'YEAR'] as const;
+	type Keeping = (typeof lengths)[number];
+	let wanted = $state<Keeping>('MONTH');
+	let keepingLess: Dialog;
+
+	/** What is deleted because of it cannot be brought back, so less deserves a question. */
+	function askToKeep(keeping: Keeping) {
+		wanted = keeping;
+		if (lengths.indexOf(keeping) < lengths.indexOf(data.backups.keeping)) {
+			keepingLess.open();
+		} else {
+			keep();
+		}
+	}
+
+	async function keep() {
+		keepingLess.close();
+		problem = '';
+		try {
+			await ask(api.PUT('/api/v1/backup-settings/keeping', { body: { keeping: wanted } }));
 		} catch (failure) {
 			problem = (failure as Error).message;
 		}
@@ -95,8 +126,32 @@
 				</select>
 			</div>
 			<div>
-				<dt>{t.settings.kept}</dt>
-				<dd class="muted">{t.settings.keptText}</dd>
+				<dt><label for="keeping">{t.settings.kept}</label></dt>
+				<dd class="muted">
+					{t.settings.keptText[data.backups.keeping]}
+					{t.settings.keptForever}
+				</dd>
+				<select
+					id="keeping"
+					bind:value={() => data.backups.keeping, (keeping) => askToKeep(keeping)}
+				>
+					{#each lengths as length (length)}
+						<option value={length}>{t.settings.keeping[length]}</option>
+					{/each}
+				</select>
+			</div>
+		</dl>
+	</Card>
+
+	<Card title={t.settings.friends}>
+		<dl>
+			<div>
+				<dt>{t.settings.address}</dt>
+				<dd class="muted">{t.settings.addressText(data.installation.friendsHost)}</dd>
+			</div>
+			<div>
+				<dt>{t.settings.connection}</dt>
+				<dd class="muted">{t.settings.connectionText}</dd>
 			</div>
 		</dl>
 	</Card>
@@ -136,6 +191,9 @@
 			<div>
 				<dt>{t.settings.version(data.installation.version)}</dt>
 				<dd class="muted">{t.settings.versionText}</dd>
+				{#if releases}
+					<Button href={releases} target="_blank" rel="noreferrer">{t.settings.whatIsNew}</Button>
+				{/if}
 			</div>
 			<div>
 				<dt>{t.settings.signIn}</dt>
@@ -146,6 +204,15 @@
 
 	<About />
 </Page>
+
+<Dialog bind:this={keepingLess} title={t.settings.keepLess.title}>
+	<p>{t.settings.keptText[wanted]}</p>
+	<p>{t.settings.keepLess.text}</p>
+	{#snippet actions()}
+		<Button onclick={keep}>{t.settings.keepLess.go}</Button>
+		<Button main onclick={() => keepingLess.close()}>{t.settings.keepLess.stay}</Button>
+	{/snippet}
+</Dialog>
 
 <Dialog bind:this={connecting} title={t.settings.connecting.title}>
 	<p>{t.settings.connecting.text}</p>
@@ -221,6 +288,7 @@
 	}
 
 	dl :global(button),
+	dl :global(a),
 	select,
 	.source {
 		grid-row: 1 / 3;
@@ -291,6 +359,7 @@
 		}
 
 		dl :global(button),
+		dl :global(a),
 		select,
 		.source {
 			grid-row: 3;

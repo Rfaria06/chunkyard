@@ -1,9 +1,12 @@
 package chunkyard.core.backup;
 
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneId;
 import java.util.Optional;
 
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.job.Job;
 import chunkyard.core.job.JobKind;
@@ -12,6 +15,7 @@ import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.JobRunner.Progress;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerId;
+import chunkyard.core.server.port.Servers;
 import chunkyard.core.world.WorldId;
 import chunkyard.core.world.WorldShelf;
 
@@ -22,13 +26,22 @@ public final class BackupWork {
     private final BackupVault vault;
     private final SafetyNet net;
     private final WorldShelf shelf;
+    private final Servers servers;
+    private final BackupPlan plan;
+    private final Diary diary;
+    private final InstantSource clock;
     private final ZoneId zone;
 
-    public BackupWork(ServerFleet fleet, BackupVault vault, SafetyNet net, WorldShelf shelf, ZoneId zone) {
+    public BackupWork(ServerFleet fleet, BackupVault vault, SafetyNet net, WorldShelf shelf, Servers servers,
+            BackupPlan plan, Diary diary, InstantSource clock, ZoneId zone) {
         this.fleet = fleet;
         this.vault = vault;
         this.net = net;
         this.shelf = shelf;
+        this.servers = servers;
+        this.plan = plan;
+        this.diary = diary;
+        this.clock = clock;
         this.zone = zone;
     }
 
@@ -36,7 +49,8 @@ public final class BackupWork {
         runner.teach(JobKind.BACK_UP, this::backUp);
         runner.teach(JobKind.GO_BACK, this::goBack);
         runner.teach(JobKind.CLEAN_UP, (_, progress) -> vault.cleanUp(
-                fleet.all().stream().map(now -> now.server().id()).toList(), zone, progress));
+                fleet.all().stream().map(now -> now.server().id()).toList(), plan.keeping().rule(),
+                servers.archived().stream().map(archived -> archived.server().id()).toList(), zone, progress));
         runner.teach(JobKind.DELETE_WORLD, this::deleteWorld);
         runner.teach(JobKind.CHECK, (_, progress) -> vault.check(progress));
     }
@@ -62,6 +76,8 @@ public final class BackupWork {
             }
             return net.goBackTo(fleet.now(server).server(), backup.id(), percent -> progress.reached(50 + percent / 2));
         });
+        diary.note(clock.instant(), job.startedBy(), Optional.of(fleet.now(server).server()), What.WENT_BACK, "", "",
+                backup.at().toString());
         return new JobResult(0, 0, backup.size(), 0);
     }
 
@@ -70,7 +86,10 @@ public final class BackupWork {
         String folder = shelf.folderOf(server, new WorldId(job.target().orElseThrow()));
         return fleet.whileFilesStandStill(server, () -> {
             JobResult saved = save(server, Reason.BEFORE_DELETING_WORLD, job.startedBy(), Optional.empty(), progress);
+            String name = shelf.nameOf(server, folder).orElse("");
             shelf.delete(server, folder);
+            diary.note(clock.instant(), job.startedBy(), Optional.of(fleet.now(server).server()), What.WORLD_DELETED, name, "",
+                    "");
             return saved;
         });
     }

@@ -48,6 +48,9 @@ public interface ServerRuntime {
     /** For a server that does not listen to its console: tells the program to end, and ends it by force if it does not. */
     void stop(ServerId server, Duration patience);
 
+    /** Clears away what the last run of a server left behind, because there will be no other. The server must not run. */
+    void forget(ServerId server);
+
     /** Types a line into the server's console, or several with a line break between them. */
     void type(ServerId server, String line);
 

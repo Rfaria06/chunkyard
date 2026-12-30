@@ -33,7 +33,11 @@ class DatabaseJobs implements Jobs {
     @Override
     @Transactional
     public void end(JobId id, JobEnd end) {
-        entityManager.find(JobEntity.class, id.value()).end(end);
+        JobEntity job = entityManager.find(JobEntity.class, id.value());
+        // The one that deletes a server goes together with it.
+        if (job != null) {
+            job.end(end);
+        }
     }
 
     @Override

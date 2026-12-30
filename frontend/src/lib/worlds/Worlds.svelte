@@ -3,6 +3,7 @@
 	import { api, ask, upload, type Job, type Server, type World } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import { sizeOf } from '#lib/size.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Choice from '#lib/ui/Choice.svelte';
@@ -158,7 +159,9 @@
 						{isOff && !inUse.lastPlayed ? t.worlds.next : t.worlds.inUse(sizeOf(inUse.size))}
 					</p>
 				</div>
-				<Menu label={t.worlds.more(nameOf(inUse.name))} items={menu(inUse)} />
+				{#if isAdmin()}
+					<Menu label={t.worlds.more(nameOf(inUse.name))} items={menu(inUse)} />
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -169,14 +172,18 @@
 				<p class="name">{nameOf(world.name)}</p>
 				<p class="small muted">{about(world)}</p>
 			</div>
-			<Button quiet disabled={busy} onclick={() => choose(world, switching)}>
-				{t.worlds.switch}
-			</Button>
-			<Menu label={t.worlds.more(nameOf(world.name))} items={menu(world)} />
+			{#if isAdmin()}
+				<Button quiet disabled={busy} onclick={() => choose(world, switching)}>
+					{t.worlds.switch}
+				</Button>
+				<Menu label={t.worlds.more(nameOf(world.name))} items={menu(world)} />
+			{/if}
 		</div>
 	{/each}
 	{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-	<Button onclick={startAdding}><Icon name="add" size={16} />{t.worlds.add}</Button>
+	{#if isAdmin()}
+		<Button onclick={startAdding}><Icon name="add" size={16} />{t.worlds.add}</Button>
+	{/if}
 </aside>
 
 <Dialog bind:this={adding} title={t.worlds.adding.title}>

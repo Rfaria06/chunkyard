@@ -3,6 +3,7 @@
 	import { api, ask, type Job, type ScheduledTask } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import {
 		nextOf,
 		resultOf,
@@ -143,7 +144,9 @@
 								{/if}
 							</td>
 							<td class="action">
-								{#if running}
+								{#if !isAdmin()}
+									<!-- Helpers can only watch. -->
+								{:else if running}
 									<Button quiet onclick={() => stop(running)}>{t.tasks.stop}</Button>
 								{:else if isBad(task.last)}
 									<Button onclick={() => run(task)}>{t.tasks.tryAgain}</Button>

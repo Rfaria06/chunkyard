@@ -11,6 +11,8 @@
 		/** The id of the form to submit, if the button is not inside of it. */
 		form?: string;
 		disabled?: boolean;
+		/** For people who cannot see what the button belongs to. */
+		label?: string;
 		onclick?: () => void;
 		children: Snippet;
 	};
@@ -21,6 +23,7 @@
 		submit = false,
 		form,
 		disabled = false,
+		label,
 		href,
 		onclick,
 		children,
@@ -29,13 +32,16 @@
 </script>
 
 {#if href}
-	<a class={['button', { main, quiet }]} {href} {...rest}>{@render children()}</a>
+	<a class={['button', { main, quiet }]} {href} aria-label={label} {...rest}>
+		{@render children()}
+	</a>
 {:else}
 	<button
 		type={submit ? 'submit' : 'button'}
 		{form}
 		class={['button', { main, quiet }]}
 		{disabled}
+		aria-label={label}
 		{onclick}
 	>
 		{@render children()}

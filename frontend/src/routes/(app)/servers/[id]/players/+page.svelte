@@ -3,6 +3,7 @@
 	import { api, ask, type MinecraftPlayer, type Player, type Players } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import { ago, moment } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
@@ -199,7 +200,9 @@
 		</h1>
 		{#if list.open}
 			<p class="muted">{t.players.openText}</p>
-			<Button disabled={busy} onclick={closeToOthers}>{t.players.close}</Button>
+			{#if isAdmin()}
+				<Button disabled={busy} onclick={closeToOthers}>{t.players.close}</Button>
+			{/if}
 		{/if}
 	</header>
 

@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.event.Observes;
@@ -11,6 +13,7 @@ import jakarta.inject.Singleton;
 
 import org.jboss.logging.Logger;
 
+import chunkyard.core.activity.Chronicle;
 import chunkyard.core.backup.Timetable;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobRunner;
@@ -38,11 +41,14 @@ class Background {
     }
 
     void start(@Observes StartupEvent started, ServerFleet fleet, PlayerBook players, GameRules rules, JobRunner runner,
-            Timetable timetable, FriendVersions versions, HealthWatch health) {
+            Timetable timetable, FriendVersions versions, HealthWatch health, Chronicle chronicle) {
         fleet.listen(players);
         fleet.listen(rules);
         fleet.listen(versions);
-        fleet.resume(runner.unfinished(JobKind.GO_BACK));
+        fleet.listen(chronicle);
+        runner.watch(chronicle);
+        fleet.resume(Stream.of(JobKind.GO_BACK, JobKind.ARCHIVE, JobKind.DELETE_SERVER)
+                .flatMap(kind -> runner.unfinished(kind).stream()).collect(Collectors.toSet()));
         runner.resume();
         goOn(() -> timetable.run(BETWEEN_LOOKS));
         goOn(() -> players.run(BETWEEN_LOOKS));

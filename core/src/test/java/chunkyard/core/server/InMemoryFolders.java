@@ -60,6 +60,11 @@ public final class InMemoryFolders implements ServerFolders {
         folder(server).keySet().removeIf(file -> file.equals(path) || file.startsWith(path + "/"));
     }
 
+    @Override
+    public synchronized void deleteAll(ServerId server) {
+        folders.remove(server);
+    }
+
     /** Takes any upload as the content of the world's level.dat. */
     @Override
     public synchronized void unpackWorld(ServerId server, String folder, InputStream zip) {
@@ -77,6 +82,42 @@ public final class InMemoryFolders implements ServerFolders {
         } catch (IOException e) {
             throw new ChunkyardException(ErrorCode.UPLOAD_BROKEN, e);
         }
+    }
+
+    @Override
+    public synchronized Zip openZip(ServerId server, String path) {
+        Map<String, byte[]> contents = new TreeMap<>();
+        try (ZipInputStream entries = new ZipInputStream(new ByteArrayInputStream(folder(server).get(path).content()))) {
+            for (ZipEntry entry = entries.getNextEntry(); entry != null; entry = entries.getNextEntry()) {
+                contents.put(entry.getName(), entries.readAllBytes());
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (contents.isEmpty()) {
+            throw new ChunkyardException(ErrorCode.UPLOAD_BROKEN);
+        }
+        return new Zip() {
+            @Override
+            public List<ServerFile> files() {
+                return contents.entrySet().stream()
+                        .map(file -> new ServerFile(file.getKey(), file.getValue().length, Instant.EPOCH)).toList();
+            }
+
+            @Override
+            public InputStream open(String name) {
+                return new ByteArrayInputStream(contents.get(name));
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+    }
+
+    @Override
+    public synchronized List<ServerId> all() {
+        return List.copyOf(folders.keySet());
     }
 
     @Override

@@ -19,12 +19,14 @@ public final class FakeSoftware implements ServerSoftware {
     public static volatile String build = "1";
     public static volatile boolean offline;
     public static volatile Set<String> versions;
+    public static volatile Set<String> unfinished;
 
     public FakeSoftware(ServerKind kind) {
         this.kind = kind;
         build = "1";
         offline = false;
         versions = Set.of("26.4.1", "1.17.1", "1.8.9", "26.4-rc-1");
+        unfinished = Set.of();
     }
 
     @Override
@@ -36,6 +38,12 @@ public final class FakeSoftware implements ServerSoftware {
     public Set<String> versions() {
         requireOnline();
         return versions;
+    }
+
+    @Override
+    public Set<String> unfinished() {
+        requireOnline();
+        return unfinished;
     }
 
     @Override

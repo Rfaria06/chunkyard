@@ -33,8 +33,12 @@ import org.junit.jupiter.api.Test;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
+import chunkyard.core.account.AccessBook;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
+import chunkyard.core.account.InMemoryHelpers;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.activity.InMemoryActivities;
 import chunkyard.core.backup.Attention.Kind;
 import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.backup.Backup.UsedWorld;
@@ -77,6 +81,8 @@ class BackupsTest {
     private final InMemoryStorage storage = new InMemoryStorage();
     private final InMemoryJobs jobs = new InMemoryJobs();
     private final InMemorySettings settings = new InMemorySettings();
+    private final InMemoryActivities activities = new InMemoryActivities();
+    private final AccessBook access = new AccessBook(new InMemoryHelpers());
     private ExecutorService threads;
     private CreateServer create;
     private ControlServer control;
@@ -95,19 +101,22 @@ class BackupsTest {
     private void startChunkyard() {
         InstantSource clock = () -> timeMoves ? runtime.now = runtime.now.plusMillis(1) : runtime.now;
         var releases = new FakeReleases();
+        var plan = new BackupPlan(settings);
+        var diary = new Diary(activities, clock);
         threads = Executors.newVirtualThreadPerTaskExecutor();
         var fleet = QuickFleet.of(servers, runtime, folders, releases, threads, clock);
         var vault = new BackupVault(storage, folders);
         var runner = new JobRunner(jobs, threads, clock);
         var shelf = new WorldShelf(folders, new ServerProperties(folders));
         var programs = new ServerPrograms(releases, List.of(), folders, clock);
-        new BackupWork(fleet, vault, new SafetyNet(vault, shelf, programs, clock), shelf, ZoneOffset.UTC).teach(runner);
-        timetable = new Timetable(fleet, vault, runner, jobs, settings, List.of(), clock, ZoneOffset.UTC);
-        create = new CreateServer(fleet, runtime, programs, clock);
-        control = new ControlServer(fleet);
-        view = new ViewServers(fleet);
-        backups = new ManageBackups(fleet, vault, runner, timetable);
-        tasks = new ManageTasks(timetable, runner, jobs);
+        new BackupWork(fleet, vault, new SafetyNet(vault, shelf, programs, clock), shelf, servers, plan, diary, clock,
+                ZoneOffset.UTC).teach(runner);
+        timetable = new Timetable(fleet, vault, runner, jobs, plan, folders, List.of(), clock, ZoneOffset.UTC);
+        create = new CreateServer(fleet, runtime, programs, diary, clock);
+        control = new ControlServer(fleet, diary);
+        view = new ViewServers(fleet, access);
+        backups = new ManageBackups(fleet, vault, runner, plan, diary);
+        tasks = new ManageTasks(timetable, runner, jobs, access);
         fleet.resume(runner.unfinished(JobKind.GO_BACK));
         runner.resume();
     }
@@ -614,7 +623,7 @@ class BackupsTest {
         ServerId server = onlineServer();
         Backup backup = backUp(server);
 
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> backups.list(robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> backups.list(robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> backups.one(robin, server, backup.id()));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> backups.backUp(robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> backups.goBack(robin, server, backup.id()));

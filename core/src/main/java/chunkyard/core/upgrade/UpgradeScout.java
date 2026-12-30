@@ -54,11 +54,11 @@ public final class UpgradeScout {
 
     /** @param mods what would become of them */
     UpgradeCheck check(Server server, String version, ModMove mods) {
-        boolean software = programs.canRun(server.kind(), version);
+        boolean software = programs.canRun(server, version);
         Server next = server.onVersion(version, programs.java(version));
         long download = software ? programs.size(next) + mods.size() : 0;
-        return new UpgradeCheck(version, next.java(), software, mods.mods(), folders.freeSpace(),
-                download + net.roomFor(server) + SPARE_ROOM);
+        return new UpgradeCheck(version, next.java(), software, programs.isFinished(server.kind(), version), mods.mods(),
+                folders.freeSpace(), download + net.roomFor(server) + SPARE_ROOM);
     }
 
     /**
@@ -68,7 +68,7 @@ public final class UpgradeScout {
     Optional<NextVersion> look(Server server) {
         List<String> newer = programs.newerThan(server);
         Optional<UpgradeCheck> best = Optional.empty();
-        List<String> possible = newer.stream().filter(version -> programs.canRun(server.kind(), version))
+        List<String> possible = newer.stream().filter(version -> programs.canRun(server, version))
                 .limit(MOST_VERSIONS).toList();
         for (String version : possible) {
             UpgradeCheck check = check(server, version);
@@ -131,6 +131,11 @@ public final class UpgradeScout {
         });
         silenced(server.id()).ifPresent(version -> notes.setProperty("silenced", version));
         files.write(server.id(), NOTES, notes);
+    }
+
+    /** What was found counts no longer, because the server can get other versions now. */
+    synchronized void forget(ServerId server) {
+        folders.delete(server, NOTES);
     }
 
     /** Whether people should hear about this version. */

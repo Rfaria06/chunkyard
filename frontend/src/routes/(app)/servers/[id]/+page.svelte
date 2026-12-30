@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import Recent from '#lib/activity/Recent.svelte';
+	import { api, ask } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { isAdmin } from '#lib/me.ts';
 	import Day from '#lib/servers/Day.svelte';
 	import Players from '#lib/servers/Players.svelte';
+	import Reach from '#lib/servers/Reach.svelte';
 	import { ago } from '#lib/time.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import Tile from '#lib/ui/Tile.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
 	import { waitsFor } from '#lib/upgrades/words.ts';
@@ -26,7 +31,29 @@
 	});
 	const upgrades = $derived(data.upgrades);
 	const nextVersion = $derived(upgrades?.next?.version ?? upgrades?.newer[0]);
+	/** How far the next version is, or what else there is to do about versions. */
+	const progress = $derived.by(() => {
+		if (!nextVersion) return upgrades?.last ? t.upgrade.undo : t.server.versions;
+		const next = upgrades?.next;
+		if (!next) return t.server.nextUnknown;
+		if (next.ready) return t.server.nextReady;
+		return t.server.nextWaits(waitsFor(server.kind, next.software ? next.missing : 0));
+	});
 	const lastBackup = $derived(data.backups?.[0] && ago(data.backups[0].at));
+
+	let problem = $state('');
+	let renewing: Dialog;
+
+	async function renew() {
+		renewing.close();
+		problem = '';
+		try {
+			const path = { params: { path: { id: server.id } } };
+			await ask(api.POST('/api/v1/servers/{id}/join-link', path));
+		} catch (failure) {
+			problem = (failure as Error).message;
+		}
+	}
 
 	// The server has another version, or went back to the one before.
 	let before: string | undefined;
@@ -82,20 +109,10 @@
 			value={nextVersion ?? server.version}
 		>
 			{#if !nextVersion}<p class="muted">{t.server.newest}</p>{/if}
-			{#if nextVersion || upgrades.last}
-				<Button quiet href="{pageOf(server)}/upgrade">
-					{#if !nextVersion}
-						{t.upgrade.undo}
-					{:else if upgrades.next}
-						{upgrades.next.ready
-							? t.server.nextReady
-							: t.server.nextWaits(
-									waitsFor(server.kind, upgrades.next.software ? upgrades.next.missing : 0)
-								)}
-					{:else}
-						{t.server.nextUnknown}
-					{/if}
-				</Button>
+			{#if isAdmin()}
+				<Button quiet href="{pageOf(server)}/upgrade">{progress}</Button>
+			{:else if nextVersion}
+				<p class="muted">{progress}</p>
 			{/if}
 		</Tile>
 	{/if}
@@ -134,21 +151,49 @@
 			{#if upgrades}{t.server.friendsNeed(upgrades.friends)}{/if}
 			{t.server.joinPageText}
 		</p>
-		<Copy text={page.url.origin + server.joinPage} label={t.server.copyLink} />
+		<div class="link">
+			<Copy text={page.url.origin + server.joinPage} label={t.server.copyLink} />
+			{#if isAdmin()}
+				<Button quiet onclick={() => renewing.open()}>{t.server.newLink}</Button>
+			{/if}
+		</div>
+		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 	</Tile>
 	<Tile name={t.server.port} value={String(server.port)}>
 		<p class="muted">{t.server.portText}</p>
+		{#if isAdmin()}<Reach {server} />{/if}
 	</Tile>
 </div>
 <div class="more">
 	<Day {server} />
+	<Recent server={server.id} />
 </div>
 
+<Dialog bind:this={renewing} title={t.server.renewing.title}>
+	<p>{t.server.renewing.text}</p>
+	{#snippet actions()}
+		<Button onclick={renew}>{t.server.renewing.go}</Button>
+		<Button main onclick={() => renewing.close()}>{t.server.renewing.stay}</Button>
+	{/snippet}
+</Dialog>
+
 <style>
+	.link {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 16px;
+	}
+
+	.problem {
+		color: var(--warning);
+	}
+
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 		gap: 16px;
+		margin-bottom: 16px;
 	}
 
 	.more {

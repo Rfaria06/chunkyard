@@ -23,8 +23,12 @@ import java.util.function.Function;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 
+import chunkyard.core.account.AccessBook;
 import chunkyard.core.account.AccountId;
 import chunkyard.core.account.Actor;
+import chunkyard.core.account.InMemoryHelpers;
+import chunkyard.core.activity.Diary;
+import chunkyard.core.activity.InMemoryActivities;
 import chunkyard.core.player.PlayerId;
 import chunkyard.core.player.Profile;
 import chunkyard.core.player.port.PlayerFiles;
@@ -71,11 +75,14 @@ public final class Playground implements AutoCloseable {
     public final FakeReleases releases = new FakeReleases();
     public final ServerPrograms programs = new ServerPrograms(releases,
             List.of(new FakeSoftware(ServerKind.PAPER), new FakeSoftware(ServerKind.FABRIC),
-                    new FakeSoftware(ServerKind.NEOFORGE)), folders, () -> runtime.now);
-    private final InMemoryServers servers = new InMemoryServers();
+                    new FakeSoftware(ServerKind.NEOFORGE), new FakeSoftware(ServerKind.FORGE)), folders, () -> runtime.now);
+    public final InMemoryServers servers = new InMemoryServers();
+    public final InMemoryActivities activities = new InMemoryActivities();
+    public final Diary diary = new Diary(activities, () -> runtime.now);
+    public final AccessBook access = new AccessBook(new InMemoryHelpers());
     public final ServerFleet fleet;
     public final CreateServer create;
-    private final ControlServer controlServer;
+    public final ControlServer controlServer;
 
     public Playground() {
         this(_ -> StartChanges.NONE);
@@ -86,8 +93,8 @@ public final class Playground implements AutoCloseable {
         runtime.now = START;
         fleet = QuickFleet.of(servers, runtime, folders, programs, changes.apply(this), threads,
                 () -> runtime.now);
-        create = new CreateServer(fleet, runtime, programs, () -> runtime.now);
-        controlServer = new ControlServer(fleet);
+        create = new CreateServer(fleet, runtime, programs, diary, () -> runtime.now);
+        controlServer = new ControlServer(fleet, diary);
         var gameRules = runtime.answers;
         runtime.answers = (server, line) -> {
             obey(server, line.split(" ", 3));

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -62,6 +63,30 @@ class ModrinthPackTest {
                    "env": {"client": "required", "server": "required"},
                    "downloads": ["https://cdn.modrinth.com/maps.jar"], "fileSize": 7}],
                  "dependencies": {"minecraft": "26.3", "fabric-loader": "0.20.1"}}"""));
+    }
+
+    @Test
+    void aPackForEverybodySaysNothingAboutTheServer() throws IOException {
+        Release release = new Release("speed", "2", "Speed", "1.2", Maturity.RELEASE, Instant.EPOCH, Friends.NOTHING,
+                List.of(), List.of(), "", new Jar("speed.jar", "https://cdn.modrinth.com/speed.jar", "aa", "bb", 7));
+        Mod speed = new Mod("speed.jar", "Speed", "1.2", Friends.NOTHING, true, false, true, false, "aa", 7,
+                Instant.ofEpochSecond(5), Optional.of(release));
+        Mod own = new Mod("own.jar", "Own", "", Friends.CAN_ADD_IT, true, false, true, false, "cc", 3, Instant.EPOCH,
+                Optional.empty());
+        Mod guard = new Mod("guard.jar", "Guard", "", Friends.NOTHING, true, false, true, false, "dd", 3, Instant.EPOCH,
+                Optional.empty());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        new ModrinthPack(json).write(new Pack("Frostbite", "26.3", ServerKind.FABRIC, "0.20.1", "",
+                Stream.of(speed, own, guard).map(mod -> new Pack.Part(mod, false, InputStream::nullInputStream)).toList(),
+                Optional.empty()), out);
+
+        Map<String, byte[]> files = unzip(out.toByteArray());
+        assertThat(files).containsOnlyKeys("overrides/mods/own.jar", "server-overrides/mods/guard.jar",
+                "modrinth.index.json");
+        assertThat(json.readTree(files.get("modrinth.index.json")).get("files").get(0).get("env"))
+                .isEqualTo(json.readTree("""
+                        {"client": "unsupported", "server": "required"}"""));
     }
 
     @Test

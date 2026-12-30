@@ -90,8 +90,9 @@ class UpgradesTest {
             () -> ground.runtime.now);
     private final UpgradeWatch watch = new UpgradeWatch(ground.fleet, vault.jobs, scout, shelf, friends);
     private final ManageUpgrades upgrades = new ManageUpgrades(ground.fleet, ground.programs, scout, mover, shelf, changes,
-            vault.net, vault.runner, friends, () -> ground.runtime.now);
-    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs);
+            vault.net, vault.runner, friends, ground.diary, () -> ground.runtime.now);
+    private final ManageMods mods = new ManageMods(ground.fleet, shelf, sources, ground.programs, ground.runtime,
+            ground.diary);
     private final ModUpdates updates = new ModUpdates(ground.fleet, vault.jobs, shelf, sources, ground.programs,
             new ModpackNews(shelf, NO_MODPACKS, ground.folders), () -> ground.runtime.now);
 
@@ -109,7 +110,7 @@ class UpgradesTest {
         changes = new ModChanges(shelf, sources, ground.programs, ground.folders,
                 new SafetyNet(backups, worlds, ground.programs, () -> ground.runtime.now), worlds,
                 new SettingMove(ground.properties, worlds), new ModpackInstaller(NO_MODPACKS, sources, shelf,
-                        ground.programs, ground.folders, worlds), () -> ground.runtime.now);
+                        ground.programs, ground.folders, worlds), ground.diary, () -> ground.runtime.now);
         return changes;
     }
 
@@ -172,6 +173,31 @@ class UpgradesTest {
         return mods.list(ground.alex, server).mods().stream()
                 .filter(now -> now.mod().release().filter(release -> release.project().equals(project)).isPresent())
                 .findFirst().orElseThrow();
+    }
+
+    @Test
+    void whoeverDaresGetsWhatIsNotFinishedYet() {
+        ServerId server = playedServer(ServerKind.PAPER);
+        ground.releases.unfinished = List.of("27.0-snapshot-2", "27.0-snapshot-1");
+        FakeSoftware.versions = Set.of(OLD);
+        FakeSoftware.unfinished = Set.of(NEW, "27.0-snapshot-1");
+        assertThat(upgrades.list(ground.alex, server).newer()).doesNotContain("27.0-snapshot-1");
+        assertThat(upgrades.check(ground.alex, server, NEW).software()).isFalse();
+
+        Upgrades daring = upgrades.dare(ground.alex, server, true);
+
+        assertThat(daring.daring()).isTrue();
+        assertThat(daring.newer()).startsWith("27.0-snapshot-1", NEW).doesNotContain("27.0-snapshot-2");
+        assertThat(daring.next()).get().satisfies(next -> {
+            assertThat(next.version()).isEqualTo("27.0-snapshot-1");
+            assertThat(next.isReady()).isTrue();
+        });
+        assertThat(upgrades.check(ground.alex, server, NEW).finished()).isFalse();
+        assertThat(ground.fleet.now(server).server().daring()).isTrue();
+
+        assertThat(upgrades.dare(ground.alex, server, false).newer()).doesNotContain("27.0-snapshot-1");
+        assertThat(upgrades.check(ground.alex, server, NEW).software()).isFalse();
+        assertRefused(ErrorCode.ADMIN_ONLY, () -> upgrades.dare(ground.robin, server, true));
     }
 
     @Test
@@ -407,7 +433,7 @@ class UpgradesTest {
         GameRules rules = new GameRules(ground.fleet, worlds);
         ground.fleet.listen(rules);
         ManageSettings settings = new ManageSettings(ground.fleet, ground.runtime, ground.properties, ground.control, rules,
-                new NoHistory(), () -> ground.runtime.now);
+                shelf, new NoHistory(), ground.diary, () -> ground.runtime.now);
         ServerId server = playedServer(ServerKind.VANILLA);
         settings.change(ground.alex, server, Setting.PVP, "false");
         settings.change(ground.alex, server, Setting.COMMAND_BLOCKS, "true");
@@ -522,10 +548,14 @@ class UpgradesTest {
     void theStepsSayWhichVersionTheyAreFor() {
         ServerId server = playedServer(ServerKind.VANILLA);
         var steps = new CopyOnWriteArrayList<Step>();
-        new ViewServers(ground.fleet).watch(ground.alex, Optional.empty(), new ServerWatcher() {
+        new ViewServers(ground.fleet, ground.access).watch(ground.alex, Optional.empty(), new ServerWatcher() {
             @Override
             public void changed(ServerNow now) {
                 now.status().step().ifPresent(steps::add);
+            }
+
+            @Override
+            public void gone(ServerId server) {
             }
 
             @Override
@@ -563,7 +593,7 @@ class UpgradesTest {
     void onlyAnAdminChoosesTheVersion() {
         ServerId server = ground.onlineServer(OLD);
 
-        assertRefused(ErrorCode.ADMIN_ONLY, () -> upgrades.list(ground.robin, server));
+        assertRefused(ErrorCode.SERVER_NOT_FOUND, () -> upgrades.list(ground.robin, server));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> upgrades.check(ground.robin, server, NEW));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> upgrades.upgrade(ground.robin, server, NEW, false));
         assertRefused(ErrorCode.ADMIN_ONLY, () -> upgrades.undo(ground.robin, server));

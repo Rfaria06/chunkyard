@@ -30,6 +30,9 @@ public interface ServerFolders {
     /** Deletes a file, or a folder with everything in it. What is not there needs no deleting. */
     void delete(ServerId server, String path);
 
+    /** Deletes the server's whole folder. The server must not run. */
+    void deleteAll(ServerId server);
+
     /**
      * Unpacks the world out of a zip, wherever in it the world is. The folder only shows up once it is complete.
      *
@@ -45,6 +48,16 @@ public interface ServerFolders {
      * @throws chunkyard.core.ChunkyardException with {@code UPLOAD_BROKEN} or {@code DISK_FULL}
      */
     void unpack(ServerId server, String folder, InputStream zip);
+
+    /**
+     * Opens a zip in the server's folder to look at what is in it.
+     *
+     * @throws chunkyard.core.ChunkyardException with {@code UPLOAD_BROKEN} if it is none
+     */
+    Zip openZip(ServerId server, String path);
+
+    /** Every server that has a folder, also if Chunkyard does not know it. */
+    List<ServerId> all();
 
     /** Every file of the server, without links. */
     List<ServerFile> files(ServerId server);
@@ -63,6 +76,18 @@ public interface ServerFolders {
      * @param modified to the millisecond
      */
     record ServerFile(String path, long size, Instant modified) {
+    }
+
+    interface Zip extends AutoCloseable {
+
+        /** With a slash between folders, whatever system the zip comes from. */
+        List<ServerFile> files();
+
+        /** @param path as in {@link #files} */
+        InputStream open(String path);
+
+        @Override
+        void close();
     }
 
     /** Collects new files next to the server's own, so that nothing has changed if one of them cannot be read. */

@@ -198,6 +198,21 @@ class DockerRuntime implements ServerRuntime {
     }
 
     @Override
+    public void forget(ServerId server) {
+        ask(docker -> {
+            String name = nameOf(server);
+            removeByForce(docker, name + "-installer");
+            removeIfThere(docker, name);
+            try {
+                docker.removeNetworkCmd(name).exec();
+            } catch (NotFoundException e) {
+                // The server never ran.
+            }
+            return null;
+        });
+    }
+
+    @Override
     public void type(ServerId server, String line) {
         ask(docker -> {
             var typed = new TypedLine(line);

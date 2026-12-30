@@ -4,10 +4,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -23,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Paper, from the download service of PaperMC. For a new Minecraft, there are unfinished builds for weeks before the first
- * stable one, and only stable ones count here.
+ * stable one.
  */
 @ApplicationScoped
 class PaperBuilds implements ServerSoftware {
@@ -47,7 +48,8 @@ class PaperBuilds implements ServerSoftware {
 
     private final Web web;
     private final URI service;
-    private final Memory<Set<String>> versions = new Memory<>(FRESH, 1);
+    /** Whether each version has a stable build. */
+    private final Memory<Map<String, Boolean>> versions = new Memory<>(FRESH, 1);
     private final Memory<Build> builds = new Memory<>(FRESH, MOST_VERSIONS);
 
     @Inject
@@ -67,8 +69,22 @@ class PaperBuilds implements ServerSoftware {
 
     @Override
     public Set<String> versions() {
+        return versions(true);
+    }
+
+    @Override
+    public Set<String> unfinished() {
+        return versions(false);
+    }
+
+    private Set<String> versions(boolean finished) {
+        return all().entrySet().stream().filter(version -> version.getValue() == finished).map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private Map<String, Boolean> all() {
         return ask(versions, "the versions of Paper", () -> {
-            Set<String> stable = new HashSet<>();
+            Map<String, Boolean> stable = new HashMap<>();
             JsonNode page;
             Map<String, String> after = Map.of();
             do {
@@ -76,9 +92,9 @@ class PaperBuilds implements ServerSoftware {
                         .required("data").required("project").required("versions");
                 page.required("edges").valueStream()
                         .map(edge -> edge.required("node"))
-                        .filter(version -> version.required("builds").required("edges").valueStream()
-                                .anyMatch(build -> build.required("node").required("channel").asString().equals(STABLE)))
-                        .forEach(version -> stable.add(version.required("key").asString()));
+                        .forEach(version -> version.required("builds").required("edges").valueStream()
+                                .map(build -> build.required("node").required("channel").asString().equals(STABLE))
+                                .forEach(isStable -> stable.put(version.required("key").asString(), isStable)));
                 after = Map.of("after", page.required("pageInfo").path("endCursor").asString(""));
             } while (page.required("pageInfo").required("hasNextPage").asBoolean());
             return stable;
@@ -88,10 +104,13 @@ class PaperBuilds implements ServerSoftware {
     @Override
     public Build newest(String version) {
         return ask(builds, version, () -> {
-            return describe(version, web.read(service.resolve("v3/projects/paper/versions/" + version + "/builds")).valueStream()
+            List<JsonNode> all = web.read(service.resolve("v3/projects/paper/versions/" + version + "/builds")).valueStream()
+                    .toList();
+            return describe(version, all.stream()
                     .filter(build -> build.required("channel").asString().equals(STABLE))
                     .findFirst()
-                    .orElseThrow(() -> new IOException("Paper has no stable build for " + version)));
+                    .or(() -> all.stream().findFirst())
+                    .orElseThrow(() -> new IOException("Paper has no build for " + version)));
         });
     }
 

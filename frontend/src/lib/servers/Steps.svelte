@@ -20,10 +20,14 @@
 	let version = $state<string>();
 	/** Whether the server gets a modpack or another version of it, and whether it is backed up for that. */
 	let packing = $state<'NEW' | 'UPDATE'>();
+	/** Somebody has brought it from somewhere else, and this is its first start. */
+	let importing = $state(false);
 	/** It goes on without a mod, and only has to start. */
 	let leavingOut = $state(false);
 	$effect(() => {
 		if (!step) return;
+		importing =
+			step.what === 'UNPACK' || (importing && ['MINECRAFT', 'JAVA', 'INSTALL'].includes(step.what));
 		if (step.what === 'MODPACK') {
 			packing = 'NEW';
 		} else if (step.what === 'BACK_UP' && packing) {
@@ -67,6 +71,7 @@
 		}
 		if (changing) return [t.server.steps.backUp, t.server.steps.change, t.server.steps.start];
 		return [
+			...(importing ? [t.server.steps.unpack] : []),
 			t.server.steps.minecraft(server.version),
 			t.server.steps.java(server.java),
 			...install,
@@ -87,6 +92,7 @@
 			if (step?.what === 'JAVA' || step?.what === 'MINECRAFT') return mods + 1;
 			return step?.what === 'CHANGE' ? mods : step?.what === 'BACK_UP' ? 1 : 0;
 		}
+		if (importing) return step?.what === 'UNPACK' ? 0 : step?.what === 'JAVA' ? 2 : 1;
 		if (version && (step?.what === 'MINECRAFT' || step?.what === 'JAVA')) return 2;
 		return step?.what === 'JAVA' || step?.what === 'CHANGE' ? 1 : 0;
 	});

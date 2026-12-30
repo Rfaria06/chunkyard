@@ -21,6 +21,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -59,7 +60,7 @@ public final class BackupVault {
         this.copier = new ServerCopier(folders, contents);
     }
 
-    BackupPlace place() {
+    public BackupPlace place() {
         return storage.place();
     }
 
@@ -79,6 +80,21 @@ public final class BackupVault {
         return backup;
     }
 
+    /** What a server can go back to that has nothing else left. */
+    Optional<Backup> lastIntact(ServerId server) {
+        return of(server).stream().filter(backup -> !backup.damaged()).findFirst();
+    }
+
+    /** Every server that has a backup, also if nobody knows it anymore. */
+    synchronized Set<ServerId> servers() {
+        return known().values().stream().map(Backup::server).collect(Collectors.toSet());
+    }
+
+    /** What the server was like then. */
+    Server describe(Backup backup) {
+        return read(nameOf(backup), BackupIndex::readServer);
+    }
+
     synchronized Optional<Instant> oldest() {
         return known().values().stream().map(Backup::at).min(Comparator.naturalOrder());
     }
@@ -86,7 +102,8 @@ public final class BackupVault {
     /** @param draft everything about the new backup except its size */
     JobResult save(Backup draft, Server server, Progress progress) {
         return whileContentStays(() -> {
-            Copy copy = copier.save(server.id(), filesBefore(server.id()), progress);
+            Copy copy = copier.save(server.id(), filesBefore(server.id()),
+                    draft.reason() == Reason.BEFORE_ARCHIVING, progress);
             Backup backup = draft.size(copy.size());
             write(BackupIndex.of(backup, server, copy.files()));
             if (copy.healed()) {
@@ -122,7 +139,15 @@ public final class BackupVault {
     /** @param untouched folders that stay as they are */
     void putBack(Backup backup, Collection<String> untouched, Progress progress) {
         whileContentStays(() -> {
-            copier.putBack(backup.server(), read(backup).files(), untouched, progress);
+            copier.putBack(backup.server(), read(backup).files(), untouched, false, progress);
+            return null;
+        });
+    }
+
+    /** For a server that has nothing left. */
+    void bringBack(Backup backup, Progress progress) {
+        whileContentStays(() -> {
+            copier.putBack(backup.server(), read(backup).files(), List.of(), true, progress);
             return null;
         });
     }
@@ -154,8 +179,19 @@ public final class BackupVault {
         }
     }
 
-    /** Deletes the backups that are not worth keeping, and all content that no backup needs anymore. */
-    JobResult cleanUp(Collection<ServerId> servers, ZoneId zone, Progress progress) throws InterruptedException {
+    /** Also those with a name. */
+    void deleteAll(ServerId server) {
+        of(server).forEach(backup -> delete(server, backup.id()));
+    }
+
+    /**
+     * Deletes the backups that are not worth keeping, and all content that no backup needs anymore.
+     *
+     * @param servers  the ones that people play on
+     * @param archived the ones in the archive, which only keep their last backup and those with a name
+     */
+    JobResult cleanUp(Collection<ServerId> servers, KeepRule rule, Collection<ServerId> archived, ZoneId zone,
+            Progress progress) throws InterruptedException {
         // Never waits in line for the lock, because everybody else would then have to wait behind it.
         while (!cleaning.writeLock().tryLock()) {
             progress.reached(0);
@@ -164,15 +200,21 @@ public final class BackupVault {
         try {
             int deleted = 0;
             for (ServerId server : servers) {
-                for (Backup backup : KeepRule.surplus(of(server), zone)) {
-                    delete(server, backup.id());
-                    deleted++;
-                }
+                deleted += delete(server, rule.surplus(of(server), zone));
+            }
+            for (ServerId server : archived) {
+                deleted += delete(server, KeepRule.ONLY_THE_LAST.surplus(
+                        of(server).stream().filter(backup -> !backup.damaged()).toList(), zone));
             }
             return new JobResult(deleted, 0, deleteUnneeded(progress), 0);
         } finally {
             cleaning.writeLock().unlock();
         }
+    }
+
+    private int delete(ServerId server, List<Backup> backups) {
+        backups.forEach(backup -> delete(server, backup.id()));
+        return backups.size();
     }
 
     /** Asks the storage and not the list in here, as one unknown backup is enough to make a deletion wrong. */
@@ -193,6 +235,19 @@ public final class BackupVault {
         return freed;
     }
 
+    /** Reads everything that belongs to one backup, and returns whether a server can really go back to it. */
+    boolean verify(Backup backup, Progress progress) {
+        return whileContentStays(() -> {
+            Map<String, Long> needed = new HashMap<>();
+            read(backup).files().forEach(file -> needed.put(file.content(), file.file().size()));
+            Set<String> broken = lookForBroken(needed, progress);
+            if (!broken.isEmpty()) {
+                lookForDamage();
+            }
+            return broken.isEmpty();
+        });
+    }
+
     /** Reads everything that is stored, to find out whether it is still what it was. */
     JobResult check(Progress progress) {
         return whileContentStays(() -> {
@@ -209,19 +264,31 @@ public final class BackupVault {
                     unreadable++;
                 }
             }
-            Set<String> damaged = contents.damaged();
-            Map<String, Long> stored = contents.all();
-            Meter meter = new Meter(needed.values().stream().mapToLong(Long::longValue).sum(), progress);
-            needed.forEach((content, size) -> {
-                if (!Objects.equals(stored.get(content), size) || !contents.isIntact(content, size, meter::add)) {
-                    LOG.log(Level.ERROR, "The content " + content + " in the backups is damaged");
-                    contents.markDamaged(content);
-                } else if (damaged.contains(content)) {
-                    contents.markIntact(content);
-                }
-            });
+            lookForBroken(needed, progress);
             return new JobResult(names.size(), lookForDamage() + unreadable, 0, 0);
         });
+    }
+
+    /**
+     * Marks what is not what it was, and returns it.
+     *
+     * @param needed the size of all content to read
+     */
+    private Set<String> lookForBroken(Map<String, Long> needed, Progress progress) {
+        Set<String> damaged = contents.damaged();
+        Map<String, Long> stored = contents.all();
+        Set<String> broken = new HashSet<>();
+        Meter meter = new Meter(needed.values().stream().mapToLong(Long::longValue).sum(), progress);
+        needed.forEach((content, size) -> {
+            if (!Objects.equals(stored.get(content), size) || !contents.isIntact(content, size, meter::add)) {
+                LOG.log(Level.ERROR, "The content " + content + " in the backups is damaged");
+                contents.markDamaged(content);
+                broken.add(content);
+            } else if (damaged.contains(content)) {
+                contents.markIntact(content);
+            }
+        });
+        return broken;
     }
 
     /** Returns how many backups need damaged content. */

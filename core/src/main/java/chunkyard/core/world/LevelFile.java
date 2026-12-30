@@ -4,7 +4,9 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
@@ -14,16 +16,17 @@ import java.util.zip.GZIPInputStream;
  *
  * @param name    what its owner called it
  * @param version the last Minecraft that played it. Empty before Minecraft 1.9, which did not write it down
+ * @param brands  what has opened it so far, such as "vanilla", "fabric" or "Paper". Empty before Minecraft 1.13
  */
-record LevelFile(Optional<String> name, Optional<String> version, Optional<Instant> lastPlayed) {
+public record LevelFile(Optional<String> name, Optional<String> version, Optional<Instant> lastPlayed, List<String> brands) {
 
-    static final String NAME = "level.dat";
-    static final LevelFile NOTHING = new LevelFile(Optional.empty(), Optional.empty(), Optional.empty());
+    public static final String NAME = "level.dat";
+    public static final LevelFile NOTHING = new LevelFile(Optional.empty(), Optional.empty(), Optional.empty(), List.of());
 
     private static final int DEEPEST = 512;
 
     /** @throws IOException if it is no such file */
-    static LevelFile read(InputStream file) throws IOException {
+    public static LevelFile read(InputStream file) throws IOException {
         try (DataInputStream in = new DataInputStream(new GZIPInputStream(file))) {
             if (in.readByte() != 10) {
                 throw new IOException("This is no level.dat");
@@ -35,7 +38,10 @@ record LevelFile(Optional<String> name, Optional<String> version, Optional<Insta
                     Optional.ofNullable(in(data, "Version").get("Name")).map(String::valueOf),
                     data.get("LastPlayed") instanceof Long millis
                             ? Optional.of(Instant.ofEpochMilli(millis))
-                            : Optional.empty());
+                            : Optional.empty(),
+                    data.get("ServerBrands") instanceof List<?> brands
+                            ? brands.stream().map(String::valueOf).toList()
+                            : List.of());
         }
     }
 
@@ -74,9 +80,14 @@ record LevelFile(Optional<String> name, Optional<String> version, Optional<Insta
             }
             case 9 -> {
                 int kind = in.readByte();
+                List<Object> texts = new ArrayList<>();
                 for (int left = in.readInt(); left > 0; left--) {
-                    readValue(in, kind, depth + 1);
+                    Object value = readValue(in, kind, depth + 1);
+                    if (value instanceof String text) {
+                        texts.add(text);
+                    }
                 }
+                return texts;
             }
             case 10 -> {
                 return readCompound(in, depth);

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 
 import io.quarkus.test.common.http.TestHTTPResource;
@@ -48,10 +49,10 @@ class WebAppTest {
 
     @Test
     void signingInLeadsBackToThePageThatWasAskedFor() {
-        Page page = visitor.signIn("alex", "/friends");
+        Page page = visitor.signIn("alex", "/activity");
 
-        assertThat(page).hasURL(Pattern.compile("/friends$"));
-        assertThat(heading(page, "Friends")).isVisible();
+        assertThat(page).hasURL(Pattern.compile("/activity$"));
+        assertThat(heading(page, "Activity")).isVisible();
     }
 
     @Test
@@ -74,10 +75,10 @@ class WebAppTest {
         Page page = visitor.signIn("alex", "/");
         page.context().clearCookies(new BrowserContext.ClearCookiesOptions().setName("q_session"));
 
-        page.navigate("/friends");
+        page.navigate("/activity");
 
-        assertThat(heading(page, "Friends")).isVisible();
-        assertThat(page).hasURL(Pattern.compile("/friends$"));
+        assertThat(heading(page, "Activity")).isVisible();
+        assertThat(page).hasURL(Pattern.compile("/activity$"));
     }
 
     @Test
@@ -108,6 +109,25 @@ class WebAppTest {
         link(page, "Chunkyard settings").click();
 
         assertThat(page.getByText("Signed in through " + signInProvider.getHost() + ".")).isVisible();
+    }
+
+    /** Other tests have made servers, so the page has to believe that there are none. */
+    @Test
+    void anAdminWithoutServersSeesWhetherEverythingIsThere() {
+        visitor.page().route("**/api/v1/servers", route -> route.fulfill(new Route.FulfillOptions()
+                .setContentType("application/json").setBody("[]")));
+        visitor.page().route("**/api/v1/events*", Route::abort);
+        Page page = visitor.signIn("alex", "/");
+
+        assertThat(page.getByText("Welcome, alex. You can start playing.")).isVisible();
+        assertThat(page.getByText("Servers can run here")).isVisible();
+        assertThat(page.getByText(Pattern.compile("^\\d+ GB memory, .+ free$"))).isVisible();
+        assertThat(page.getByText("They are on the same disk. Another one for the backups is safer.")).isVisible();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show me how")).click();
+        assertThat(page.getByText("Send port 25565, as TCP, to this computer.")).isVisible();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Close")).click();
+        link(page, "Create the first server").click();
+        assertThat(heading(page, "What do you want to play?")).isVisible();
     }
 
     @Test
@@ -146,19 +166,19 @@ class WebAppTest {
                 route.resume();
             }
         });
-        page.route("**/friends", route -> {
+        page.route("**/activity", route -> {
             if (route.request().isNavigationRequest()) {
                 gone.set(false);
             }
             route.resume();
         });
 
-        link(page, "Friends").hover();
+        link(page, "Activity").hover();
         page.waitForTimeout(1000);
         assertThat(page).hasURL(Pattern.compile("/$"));
         assertThat(gone).isTrue();
-        link(page, "Friends").click();
-        assertThat(heading(page, "Friends")).isVisible();
+        link(page, "Activity").click();
+        assertThat(heading(page, "Activity")).isVisible();
         assertThat(gone).isFalse();
 
         AtomicBoolean first = new AtomicBoolean(true);

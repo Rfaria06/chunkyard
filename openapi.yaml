@@ -2,6 +2,63 @@
 openapi: 3.1.0
 components:
   schemas:
+    Access:
+      required:
+      - servers
+      type: object
+      properties:
+        servers:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+          description: All servers that they help on from now on
+    Activity:
+      required:
+      - id
+      - at
+      - what
+      - topic
+      - about
+      - before
+      - after
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        at:
+          $ref: "#/components/schemas/Instant"
+        what:
+          $ref: "#/components/schemas/What"
+        topic:
+          $ref: "#/components/schemas/Topic"
+        by:
+          type: string
+          description: The person or player who did it. Left out if Chunkyard did
+            it on its own
+        server:
+          $ref: "#/components/schemas/UUID"
+          description: Left out if it is about Chunkyard itself. The server can be
+            gone by now
+          type: string
+        serverName:
+          type: string
+          description: What the server was called then
+        about:
+          type: string
+          description: "What it happened to, such as the name of a player or a mod.\
+            \ Often empty"
+        before:
+          type: string
+          description: "What it was, if something changed"
+        after:
+          type: string
+          description: "What it became, or the code of what went wrong"
+        target:
+          $ref: "#/components/schemas/UUID"
+          description: What to name to take it back
+          type: string
     ApiError:
       required:
       - code
@@ -18,6 +75,43 @@ components:
       - RIGHT_AWAY
       - AFTER_RESTART
       - WITH_NEXT_START
+    ArchivedServer:
+      required:
+      - id
+      - name
+      - picture
+      - kind
+      - version
+      - at
+      - found
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+        picture:
+          $ref: "#/components/schemas/Picture"
+        kind:
+          $ref: "#/components/schemas/ServerKind"
+        version:
+          type: string
+        at:
+          $ref: "#/components/schemas/Instant"
+          description: "When it was archived, or when its last backup was made if\
+            \ it was found"
+          type: string
+        by:
+          type: string
+          description: Who archived it
+        size:
+          type: integer
+          format: int64
+          description: "How large its last backup is, in bytes. Left out if nobody\
+            \ can read one"
+        found:
+          type: boolean
+          description: Whether Chunkyard only knows it from the backups
     Attention:
       required:
       - kind
@@ -100,6 +194,17 @@ components:
           type: string
           description: "The version of its modpack that the server had, if it had\
             \ one"
+    BackupKeeping:
+      required:
+      - keeping
+      type: object
+      properties:
+        keeping:
+          $ref: "#/components/schemas/Keeping"
+          description: "Always the last 12. After that, one a day and then one a week:\
+            \ for a week 7 and none, for a month 7 and 4, for a quarter 14 and 13,\
+            \ for a year 30 and 52"
+          type: string
     BackupName:
       type: object
       properties:
@@ -112,6 +217,7 @@ components:
       - besideWorlds
       - hours
       - possibleHours
+      - keeping
       type: object
       properties:
         place:
@@ -128,6 +234,10 @@ components:
           items:
             type: integer
             format: int32
+        keeping:
+          $ref: "#/components/schemas/Keeping"
+          description: How far back they reach
+          type: string
     Ban:
       required:
       - reason
@@ -143,6 +253,13 @@ components:
           $ref: "#/components/schemas/Instant"
           description: Left out if somebody has to end it
           type: string
+    BringBack:
+      type: object
+      properties:
+        licenceAccepted:
+          type: boolean
+          description: "Whether you accept the Minecraft licence terms, https://www.minecraft.net/en-us/eula.\
+            \ Only needed for a server that Chunkyard has found in the backups"
     Command:
       required:
       - command
@@ -150,6 +267,19 @@ components:
       properties:
         command:
           type: string
+    Connection:
+      required:
+      - result
+      type: object
+      properties:
+        result:
+          $ref: "#/components/schemas/Result"
+          description: ONLY_AT_HOME if the address means nothing outside of your network
+          type: string
+        leadsTo:
+          type: string
+          description: The number that the name in your address stands for on the
+            internet
     ConsoleLine:
       required:
       - at
@@ -219,6 +349,96 @@ components:
       - NO_VERSION
       - NEEDS_OTHERS
       - CONFLICT
+    FoundServer:
+      required:
+      - id
+      - name
+      - onlyWorld
+      - lacksMods
+      - kind
+      - kinds
+      - worlds
+      - mods
+      - size
+      - suggestedMemory
+      - minMemory
+      - maxMemory
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+          description: "What the server, its world or the file is called"
+        onlyWorld:
+          type: boolean
+          description: Whether there is only a world in it
+        lacksMods:
+          type: boolean
+          description: Whether the world was played with mods that are not in the
+            zip
+        kind:
+          $ref: "#/components/schemas/ServerKind"
+          description: "What the server was made of, or what fits the world"
+          type: string
+        kinds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerKindOptions"
+          description: The versions of Minecraft that can open it
+        played:
+          type: string
+          description: "The version that has played it last, if anything in there\
+            \ says it"
+        worlds:
+          type: integer
+          format: int32
+        mods:
+          type: integer
+          format: int32
+          description: How many mods or plugins
+        size:
+          type: integer
+          format: int64
+          description: In bytes
+        suggestedMemory:
+          type: integer
+          format: int32
+          description: "In megabytes, like the other two"
+        minMemory:
+          type: integer
+          format: int32
+        maxMemory:
+          type: integer
+          format: int32
+    Friend:
+      required:
+      - id
+      - name
+      - servers
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+          description: The same as in the lists of the servers
+          type: string
+        name:
+          type: string
+        servers:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+          description: The servers they can join
+        playing:
+          $ref: "#/components/schemas/UUID"
+          description: The server they are playing on right now
+          type: string
+        lastSeen:
+          $ref: "#/components/schemas/Instant"
+          description: When they joined or left any of them for the last time
+          type: string
     FriendMod:
       type: object
       required:
@@ -327,12 +547,16 @@ components:
       required:
       - version
       - signInProvider
+      - friendsHost
       type: object
       properties:
         version:
           type: string
         signInProvider:
           type: string
+        friendsHost:
+          type: string
+          description: The name or address under which friends reach the servers
     Instant:
       type: string
       format: date-time
@@ -420,6 +644,9 @@ components:
       - DELETE_WORLD
       - LOOK_FOR_UPDATES
       - LOOK_FOR_VERSIONS
+      - ARCHIVE
+      - BRING_BACK
+      - DELETE_SERVER
     JoinPage:
       required:
       - server
@@ -466,6 +693,13 @@ components:
           $ref: "#/components/schemas/FriendPack"
           description: Left out if the normal game is all that friends can use
           type: object
+    Keeping:
+      type: string
+      enum:
+      - WEEK
+      - MONTH
+      - QUARTER
+      - YEAR
     KickReason:
       type: object
       properties:
@@ -499,6 +733,8 @@ components:
     Kind3:
       type: string
       enum:
+      - SERVER_FAILED
+      - DISK_LOW
       - TASK_FAILED
       - BACKUP_OVERDUE
       - BACKUPS_BESIDE_WORLDS
@@ -974,6 +1210,11 @@ components:
             $ref: "#/components/schemas/NotLoaded"
           description: "What the running server goes on without, because it is broken\
             \ or misses something"
+        moreMemory:
+          type: integer
+          format: int32
+          description: "How much memory would suit the server with all of these, in\
+            \ megabytes. Left out if it has enough"
         lookedAt:
           $ref: "#/components/schemas/Instant"
           description: When Chunkyard looked for updates for the last time
@@ -1033,6 +1274,11 @@ components:
           $ref: "#/components/schemas/ModpackChoice"
           description: Decides about the kind and the version
           type: object
+        upload:
+          $ref: "#/components/schemas/UUID"
+          description: The id of an uploaded zip to make the server from. Name the
+            kind and version as well
+          type: string
         memory:
           type: integer
           format: int32
@@ -1119,6 +1365,35 @@ components:
       - DONE
       - FAILED
       - STOPPED
+    Person:
+      required:
+      - id
+      - name
+      - admin
+      - lastSeen
+      - servers
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/UUID"
+        name:
+          type: string
+          description: As the sign-in provider calls them
+        admin:
+          type: boolean
+          description: Whether they were an admin the last time. Admins can do everything
+            on every server
+        lastSeen:
+          $ref: "#/components/schemas/Instant"
+          description: When they used Chunkyard for the last time
+          type: string
+        servers:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+          description: The servers they help on
     Picture:
       type: string
       enum:
@@ -1191,7 +1466,7 @@ components:
       - percent
       properties:
         what:
-          $ref: "#/components/schemas/What"
+          $ref: "#/components/schemas/What1"
         percent:
           type: integer
           format: int32
@@ -1199,6 +1474,31 @@ components:
           type: string
           description: "The other version of Minecraft that this is for, if the server\
             \ gets one"
+    Readiness:
+      required:
+      - freeSpace
+      - curseForge
+      type: object
+      properties:
+        problem:
+          $ref: "#/components/schemas/ApiError"
+          description: Why no server can run here. Left out if they can
+          type: object
+        memory:
+          type: integer
+          format: int32
+          description: "Of the computer, in megabytes"
+        freeSpace:
+          type: integer
+          format: int64
+          description: "On the disk with the servers, in bytes"
+        besideWorlds:
+          type: boolean
+          description: Whether one broken disk would take the worlds and their backups.
+            Left out if nobody can reach the place for backups
+        curseForge:
+          type: boolean
+          description: Whether mods and modpacks can come from CurseForge as well
     Reason:
       type: string
       enum:
@@ -1209,6 +1509,13 @@ components:
       - BEFORE_CHANGING_MODS
       - BEFORE_UPGRADE
       - BEFORE_MODPACK_UPDATE
+      - BEFORE_ARCHIVING
+    Result:
+      type: string
+      enum:
+      - REACHED
+      - NOT_REACHED
+      - ONLY_AT_HOME
     Rhythm:
       type: string
       enum:
@@ -1402,10 +1709,11 @@ components:
       - NEOFORGE
       - FORGE
     ServerKindOptions:
+      type: object
       required:
       - kind
       - versions
-      type: object
+      - unfinished
       properties:
         kind:
           $ref: "#/components/schemas/ServerKind"
@@ -1415,6 +1723,12 @@ components:
             type: string
           description: Newest first. Empty if those who make this kind possible do
             not answer right now
+        unfinished:
+          type: array
+          items:
+            type: string
+          description: What it can run in addition if you do not mind that Minecraft
+            or the software for this kind is not finished yet
     ServerLoad:
       type: object
       required:
@@ -1571,6 +1885,7 @@ components:
       - ONLINE
       - STOPPING
       - GOING_BACK
+      - LEAVING
       - FAILED
     ServerStatus:
       type: object
@@ -1692,6 +2007,12 @@ components:
     Topic:
       type: string
       enum:
+      - CHANGES
+      - PLAYERS
+      - BACKUPS
+    Topic1:
+      type: string
+      enum:
       - ALL
       - ADVENTURE
       - BUILDING
@@ -1713,6 +2034,7 @@ components:
       - java
       - ready
       - software
+      - finished
       - mods
       - enoughRoom
       - free
@@ -1731,6 +2053,9 @@ components:
         software:
           type: boolean
           description: Whether the software that loads the mods or plugins is ready
+        finished:
+          type: boolean
+          description: Whether the makers of that and of Minecraft call it finished
         mods:
           type: array
           items:
@@ -1774,6 +2099,7 @@ components:
     Upgrades:
       required:
       - friends
+      - unfinished
       - newer
       - reminder
       type: object
@@ -1784,6 +2110,9 @@ components:
             type: string
           description: "The versions of the game that friends can join with, newest\
             \ first"
+        unfinished:
+          type: boolean
+          description: Whether versions that are not finished yet count as well
         newer:
           type: array
           items:
@@ -1816,6 +2145,62 @@ components:
     What:
       type: string
       enum:
+      - SERVER_CREATED
+      - SERVER_IMPORTED
+      - SERVER_ARCHIVED
+      - SERVER_BROUGHT_BACK
+      - SERVER_DELETED
+      - STARTED
+      - STOPPED
+      - RESTARTED
+      - FAILED
+      - COMMAND_TYPED
+      - SETTING_CHANGED
+      - WORLD_CREATED
+      - WORLD_UPLOADED
+      - WORLD_RENAMED
+      - WORLD_USED
+      - WORLD_DELETED
+      - MOD_ADDED
+      - MOD_UPDATED
+      - MODS_UPDATED
+      - MOD_REMOVED
+      - MOD_TURNED_ON
+      - MOD_TURNED_OFF
+      - CHANGE_TAKEN_BACK
+      - UPGRADED
+      - UNFINISHED_WANTED
+      - UNFINISHED_UNWANTED
+      - MODPACK_UPDATED
+      - FILE_CHANGED
+      - FILE_UPLOADED
+      - FILE_DELETED
+      - JOIN_LINK_RENEWED
+      - HELPER_ADDED
+      - HELPER_REMOVED
+      - SOURCE_CONNECTED
+      - SOURCE_DISCONNECTED
+      - JOINED
+      - LEFT
+      - PLAYER_ADDED
+      - PLAYER_REMOVED
+      - ROLE_CHANGED
+      - KICKED
+      - BANNED
+      - BAN_ENDED
+      - BACKED_UP
+      - BACKUP_FAILED
+      - WENT_BACK
+      - BACKUP_NAMED
+      - BACKUP_DELETED
+      - BACKUPS_CLEANED_UP
+      - BACKUPS_DAMAGED
+      - BACKUP_HOURS_CHANGED
+      - BACKUP_KEEPING_CHANGED
+    What1:
+      type: string
+      enum:
+      - UNPACK
       - MODPACK
       - BACK_UP
       - CHANGE
@@ -1859,6 +2244,234 @@ components:
           type: string
           description: Up to 40 characters
 paths:
+  /api/v1/access:
+    get:
+      summary: "Everybody who has signed in, and the servers they help on"
+      operationId: listPeople
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Person"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/access/{person}:
+    put:
+      summary: Choose which servers somebody helps on
+      description: "A helper can start, stop and restart these servers, use their\
+        \ console, and decide who can join. They see everything else about them, but\
+        \ cannot change it."
+      operationId: setAccess
+      parameters:
+      - name: person
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Access"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Person"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity:
+    get:
+      summary: "What people and Chunkyard did, newest first, up to 50 at a time"
+      description: "To see what came earlier, ask again with the time of the last\
+        \ one you got as `before`."
+      operationId: listActivity
+      parameters:
+      - name: before
+        in: query
+        schema:
+          description: Only what happened earlier
+          format: date-time
+          type: string
+          examples:
+          - 2022-03-10T16:15:50Z
+      - name: by
+        in: query
+        schema:
+          description: Only what this person or player did
+          type: string
+      - name: server
+        in: query
+        schema:
+          pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+          description: Only what happened on this server
+          format: uuid
+          type: string
+      - name: topic
+        in: query
+        schema:
+          $ref: "#/components/schemas/Topic"
+      - name: unasked
+        in: query
+        schema:
+          description: Only what Chunkyard did on its own
+          type: boolean
+          default: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Activity"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity/people:
+    get:
+      summary: The names of everybody who did something
+      operationId: listActivePeople
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/archive:
+    get:
+      summary: "Every server in the archive, the last one first"
+      description: "Also has the servers that Chunkyard only finds in the backups,\
+        \ because its database is another one."
+      operationId: listArchive
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArchivedServer"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/archive/{id}:
+    delete:
+      summary: Delete a server in the archive with all of its backups
+      description: Answers at once. Nobody can bring it back afterwards.
+      operationId: deleteArchivedServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/archive/{id}/bring-back:
+    post:
+      summary: Take a server out of the archive
+      description: "Answers at once. When the job has ended, the server is there again\
+        \ and off."
+      operationId: bringServerBack
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BringBack"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/archive/{id}/download:
+    get:
+      summary: A server in the archive as a zip that works without Chunkyard
+      operationId: downloadArchivedServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/zip:
+              schema:
+                format: binary
+                type: string
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/attention:
     get:
       summary: Everything that needs somebody
@@ -1920,6 +2533,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/backup-settings/keeping:
+    put:
+      summary: Change how long backups without a name are kept
+      description: What is too much then goes with the next clean-up.
+      operationId: keepBackups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupKeeping"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupSettings"
+        "400":
+          description: Bad Request
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/catalog/modpacks:
     get:
       summary: "Find modpacks that a server can have, up to 20 at a time"
@@ -1942,7 +2581,7 @@ paths:
         in: query
         schema:
           allOf:
-          - $ref: "#/components/schemas/Topic"
+          - $ref: "#/components/schemas/Topic1"
           - default: ALL
       - name: words
         in: query
@@ -2050,10 +2689,13 @@ paths:
     get:
       summary: "Live events, as a stream of server-sent events"
       description: "Sends every server you may see as an event named \"server\", and\
-        \ again whenever it changes. Does the same for running jobs with events named\
-        \ \"job\", the last of which says how the job ended. With `console`, also\
-        \ the newest lines of that server's console as one event named \"console\"\
-        , and every new line as an event named \"line\"."
+        \ again whenever it changes. One that is archived, deleted or not yours to\
+        \ see anymore is named in an event \"gone\". Does the same for running jobs\
+        \ with events named \"job\", the last of which says how the job ended. What\
+        \ somebody has just done is an event named \"activity\", like in the list\
+        \ of all activity. With `console`, also the newest lines of that server's\
+        \ console as one event named \"console\", and every new line as an event named\
+        \ \"line\"."
       operationId: watchEvents
       parameters:
       - name: console
@@ -2071,6 +2713,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/friends:
+    get:
+      summary: "Everybody who can join any of the servers you may see, by name"
+      operationId: listFriends
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Friend"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/imports:
+    post:
+      summary: Upload a zip to make a server from
+      description: "The zip can have the folder of a server in it, whatever ran it\
+        \ before, or only a world. Says what it is. To make a server from it, name\
+        \ its id when you create one. It waits for that for a day."
+      operationId: uploadServer
+      parameters:
+      - name: name
+        in: query
+        schema:
+          description: What the file is called
+          type: string
+          default: ""
+      requestBody:
+        content:
+          application/zip:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoundServer"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/imports/{id}:
+    delete:
+      summary: Delete an uploaded zip that no server was made from
+      operationId: discardUpload
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "204":
+          description: Gone
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/installation:
     get:
       summary: "How this Chunkyard was set up, for admins"
@@ -2082,6 +2796,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Installation"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/installation/readiness:
+    get:
+      summary: "Whether this computer has everything to run servers, for admins"
+      operationId: checkInstallation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
         default:
           description: Any failure
           content:
@@ -2444,6 +3175,56 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    delete:
+      summary: Delete a server with all of its worlds and backups
+      description: Answers at once. Whoever is playing gets a countdown first. Nobody
+        can bring it back afterwards.
+      operationId: deleteServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/archive:
+    post:
+      summary: Put a server into the archive
+      description: "Answers at once. Whoever is playing gets a countdown first. The\
+        \ server is stopped and backed up, and then its folder is deleted. Of its\
+        \ other backups, only those with a name are kept."
+      operationId: archiveServer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/servers/{id}/backups:
     get:
       summary: "Every backup of a server, newest first"
@@ -2608,6 +3389,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/connection-check:
+    post:
+      summary: Find out whether friends can reach a server from outside
+      description: "Asks the free service mcstatus.io to look at the address of the\
+        \ server, which has to be online. The answer can be up to a minute old."
+      operationId: checkConnection
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
         default:
           description: Any failure
           content:
@@ -2892,6 +3698,30 @@ paths:
       responses:
         "204":
           description: Uploaded
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/join-link:
+    post:
+      summary: Make a new link to the page for friends
+      description: The old link does not work anymore from then on.
+      operationId: renewJoinLink
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
         default:
           description: Any failure
           content:
@@ -3245,6 +4075,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ModCheck"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/mods/pack:
+    get:
+      summary: "All mods of a server as a modpack, for whoever wants to play the same"
+      description: "In the format of Modrinth, which most launchers understand. Other\
+        \ people can also make a server from it. It does not say where this server\
+        \ is, and leaves out what only its author may pass on. Only for servers whose\
+        \ mods somebody has chosen one by one."
+      operationId: exportMods
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/x-modrinth-modpack+zip:
+              schema:
+                format: binary
+                type: string
         default:
           description: Any failure
           content:
@@ -3957,6 +4815,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Job"
+        default:
+          description: Any failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/servers/{id}/upgrades/unfinished:
+    put:
+      summary: Choose whether a server may also get versions that are not finished
+        yet
+      description: "That is about the next Minecraft while Mojang still works on it,\
+        \ and about builds of Paper, NeoForge or Forge that their makers do not call\
+        \ stable."
+      operationId: wantUnfinishedVersions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeReminder"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upgrades"
+        "400":
+          description: Bad Request
         default:
           description: Any failure
           content:

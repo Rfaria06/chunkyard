@@ -31,6 +31,7 @@ import chunkyard.core.backup.BackupId;
 import chunkyard.core.mod.port.JarReader;
 import chunkyard.core.mod.port.JarReader.Label;
 import chunkyard.core.server.CheckedDownload;
+import chunkyard.core.server.MemoryRange;
 import chunkyard.core.server.PropertyFiles;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
@@ -105,6 +106,16 @@ public final class ModShelf {
             install(server.id(), mods);
         }
         return mods;
+    }
+
+    /**
+     * How much memory suits the server, in megabytes.
+     *
+     * @param possible what a server can have here
+     */
+    public int memoryFor(Server server, MemoryRange possible) {
+        return possible.suiting(server.kind().changesTheGameOfFriends()
+                ? (int) installed(server).stream().filter(Mod::on).count() : 0);
     }
 
     /** Asks the catalog once more about the files it did not know. */

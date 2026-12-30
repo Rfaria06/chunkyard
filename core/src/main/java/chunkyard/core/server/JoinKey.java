@@ -8,7 +8,7 @@ public record JoinKey(String value) {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    static JoinKey random() {
+    public static JoinKey random() {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return new JoinKey(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));

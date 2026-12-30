@@ -34,7 +34,9 @@ final class ServerCopier {
     private static final Logger LOG = System.getLogger(ServerCopier.class.getName());
 
     /** They tell what happened, so nobody wants them to go back in time, and they never stand still. */
-    private static final List<String> LEFT_OUT = List.of("logs/", "crash-reports/", "debug/", ".chunkyard/");
+    private static final List<String> LEFT_OUT = List.of("logs/", "crash-reports/", "debug/");
+    /** What somebody has planned for the next start, for example. It has nothing to do with going back in time. */
+    private static final String PLANS = ".chunkyard/";
     /** Who may join is about people and not about the world. Nobody expects a ban to end with a griefed house. */
     private static final Set<String> PEOPLE = Set.of("whitelist.json", "ops.json", "banned-players.json",
             "banned-ips.json");
@@ -52,8 +54,9 @@ final class ServerCopier {
      * Only reads files that changed since the backup before, which it can tell by their size and time.
      *
      * @param before the files of the backup before, if there is one
+     * @param plans  whether this is all that will be left of the server, so that its plans have to be part of it
      */
-    Copy save(ServerId server, Collection<SavedFile> before, Progress progress) {
+    Copy save(ServerId server, Collection<SavedFile> before, boolean plans, Progress progress) {
         Map<String, SavedFile> known = byPath(before);
         Set<String> damaged = contents.damaged();
         Map<String, Long> stored = contents.all();
@@ -63,7 +66,7 @@ final class ServerCopier {
         boolean healed = false;
         // Files can still change, for example when a player leaves or the server ends. Those are copied again.
         for (int round = 1;; round++) {
-            Map<String, ServerFile> files = filesOf(server);
+            Map<String, ServerFile> files = filesOf(server, plans);
             saved.keySet().retainAll(files.keySet());
             List<ServerFile> open = files.values().stream()
                     .filter(file -> !saved.containsKey(file.path()) || !saved.get(file.path()).file().equals(file))
@@ -107,7 +110,7 @@ final class ServerCopier {
     }
 
     long sizeSince(ServerId server, Instant time) {
-        return filesOf(server).values().stream()
+        return filesOf(server, false).values().stream()
                 .filter(file -> file.modified().isAfter(time))
                 .mapToLong(ServerFile::size)
                 .sum();
@@ -154,12 +157,14 @@ final class ServerCopier {
      * Leaves the server as it is unless everything could be read.
      *
      * @param untouched folders of other worlds. They stay as they are, because nobody asked to go back in them
+     * @param plans     whether to put back what was planned then as well
      */
-    void putBack(ServerId server, Collection<SavedFile> files, Collection<String> untouched, Progress progress) {
+    void putBack(ServerId server, Collection<SavedFile> files, Collection<String> untouched, boolean plans,
+            Progress progress) {
         requireIntact(files);
-        Map<String, ServerFile> now = filesOf(server);
+        Map<String, ServerFile> now = filesOf(server, plans);
         Predicate<String> stays = path -> untouched.stream().anyMatch(folder -> path.startsWith(folder + "/"))
-                || PEOPLE.contains(path) && now.containsKey(path);
+                || PEOPLE.contains(path) && now.containsKey(path) || !plans && path.startsWith(PLANS);
         List<SavedFile> different = files.stream()
                 .filter(saved -> !saved.file().equals(now.get(saved.file().path())))
                 .filter(saved -> !stays.test(saved.file().path()))
@@ -210,10 +215,10 @@ final class ServerCopier {
         zip.finish();
     }
 
-    private Map<String, ServerFile> filesOf(ServerId server) {
+    private Map<String, ServerFile> filesOf(ServerId server, boolean plans) {
         Map<String, ServerFile> files = new TreeMap<>();
         for (ServerFile file : folders.files(server)) {
-            if (LEFT_OUT.stream().noneMatch(file.path()::startsWith)) {
+            if (LEFT_OUT.stream().noneMatch(file.path()::startsWith) && (plans || !file.path().startsWith(PLANS))) {
                 files.put(file.path(), file);
             }
         }

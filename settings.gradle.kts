@@ -15,6 +15,7 @@ include(
     "adapters:forge",
     "adapters:formats",
     "adapters:login",
+    "adapters:mcstatus",
     "adapters:minecraft",
     "adapters:modrinth",
     "adapters:mojang",

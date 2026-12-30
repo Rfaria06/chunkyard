@@ -20,6 +20,13 @@ public final class FakeReleases implements MinecraftReleases {
     /** Every other version has one of its own. */
     public Map<String, Integer> protocols = Map.of();
 
+    public volatile List<String> unfinished = List.of();
+
+    @Override
+    public List<String> unfinished() {
+        return unfinished;
+    }
+
     @Override
     public List<String> versions() {
         return versions;

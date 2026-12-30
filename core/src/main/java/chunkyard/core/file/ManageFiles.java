@@ -27,6 +27,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.file.Entry.Kind;
 import chunkyard.core.file.port.SyntaxCheck;
 import chunkyard.core.server.CheckedDownload;
@@ -61,21 +63,24 @@ public final class ManageFiles {
     private static final Pattern NO_TEXT = Pattern.compile(
             ".*\\.(?:jar|disabled|zip|gz|png|jpe?g|gif|webp|ogg|dat|dat_old|nbt|mca|mcc|db|sqlite|h2|lock|class|so|dll)");
     private static final String ZIPPED_LOG = ".log.gz";
+    private static final String LOGS = "logs/";
 
     private final ServerFleet fleet;
     private final ServerFolders folders;
     private final ServerProperties properties;
     private final WorldShelf worlds;
     private final SyntaxCheck syntax;
+    private final Diary diary;
     private final InstantSource clock;
 
     public ManageFiles(ServerFleet fleet, ServerFolders folders, ServerProperties properties, WorldShelf worlds,
-            SyntaxCheck syntax, InstantSource clock) {
+            SyntaxCheck syntax, Diary diary, InstantSource clock) {
         this.fleet = fleet;
         this.folders = folders;
         this.properties = properties;
         this.worlds = worlds;
         this.syntax = syntax;
+        this.diary = diary;
         this.clock = clock;
     }
 
@@ -166,6 +171,7 @@ public final class ManageFiles {
             } else {
                 folders.write(id, file, text);
             }
+            diary.note(actor, server, What.FILE_CHANGED, file);
         }
         return mistake;
     }
@@ -189,6 +195,7 @@ public final class ManageFiles {
             throw new ChunkyardException(ErrorCode.FILE_NOT_EDITABLE);
         }
         folders.save(id, path, content);
+        diary.note(actor, server, What.FILE_UPLOADED, path);
     }
 
     /** Only a single file. Its text is kept like before a change. */
@@ -213,12 +220,18 @@ public final class ManageFiles {
             }
         }
         folders.delete(id, file);
+        diary.note(actor, server, What.FILE_DELETED, file);
     }
 
     /** @throws ChunkyardException with {@code FILE_NOT_FOUND}, which can only be told before a download begins */
     public void requireThere(Actor actor, ServerId id, String path) {
-        actor.requireAdmin();
         String file = valid(path);
+        if (file.startsWith(LOGS)) {
+            // The console tells the same.
+            actor.requireHelper(id);
+        } else {
+            actor.requireAdmin();
+        }
         ServerId server = fleet.now(id).server().id();
         if (HIDDEN.matcher(file).matches() || !folders.contains(server, file)) {
             throw new ChunkyardException(ErrorCode.FILE_NOT_FOUND);

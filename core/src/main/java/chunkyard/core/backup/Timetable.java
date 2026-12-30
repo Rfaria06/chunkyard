@@ -20,7 +20,6 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.backup.Attention.Kind;
 import chunkyard.core.backup.ScheduledTask.Rhythm;
-import chunkyard.core.installation.port.Settings;
 import chunkyard.core.job.Job;
 import chunkyard.core.job.JobEnd;
 import chunkyard.core.job.JobEnd.Outcome;
@@ -32,6 +31,8 @@ import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerFleet;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerNow;
+import chunkyard.core.server.ServerState;
+import chunkyard.core.server.port.ServerFolders;
 
 /**
  * Knows what has to run when, and starts it. It checks no permissions, so it is only for the use cases.
@@ -43,34 +44,34 @@ public final class Timetable {
 
     private static final Logger LOG = System.getLogger(Timetable.class.getName());
 
-    static final List<Integer> POSSIBLE_HOURS = List.of(1, 2, 6);
-    private static final String HOURS = "backup.hours";
-    private static final int USUAL_HOURS = 2;
-
     private static final LocalTime CLEAN_UP = LocalTime.of(4, 0);
     private static final LocalTime CHECK = LocalTime.of(5, 0);
     private static final Duration AFTER_FAILURE = Duration.ofMinutes(30);
     private static final Duration OVERDUE = Duration.ofHours(1);
     private static final Duration REMEMBERED = Duration.ofDays(90);
+    /** A few large worlds fill that within days. */
+    private static final long LITTLE_ROOM = 5_000_000_000L;
     private static final Set<JobKind> LOOKING = Set.of(JobKind.LOOK_FOR_UPDATES, JobKind.LOOK_FOR_VERSIONS);
 
     private final ServerFleet fleet;
     private final BackupVault vault;
     private final JobRunner runner;
     private final Jobs jobs;
-    private final Settings settings;
+    private final BackupPlan plan;
+    private final ServerFolders folders;
     private final List<OtherTasks> others;
     private final InstantSource clock;
     private final ZoneId zone;
 
     /** @param zone where it has to be night for what runs at night */
-    public Timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, Settings settings,
+    public Timetable(ServerFleet fleet, BackupVault vault, JobRunner runner, Jobs jobs, BackupPlan plan, ServerFolders folders,
             List<OtherTasks> others, InstantSource clock, ZoneId zone) {
         this.fleet = fleet;
         this.vault = vault;
         this.runner = runner;
         this.jobs = jobs;
-        this.settings = settings;
+        this.plan = plan;
+        this.folders = folders;
         this.others = others;
         this.clock = clock;
         this.zone = zone;
@@ -109,7 +110,8 @@ public final class Timetable {
 
     List<ScheduledTask> tasks() {
         List<ServerNow> servers = fleet.all();
-        if (servers.isEmpty()) {
+        // What is in the archive has to last for years, so it is still looked after when nothing else is left.
+        if (servers.isEmpty() && oldestBackup().isEmpty()) {
             return List.of();
         }
         List<JobNow> running = runner.running();
@@ -126,7 +128,7 @@ public final class Timetable {
         Optional<Job> last = jobs.lastEnded(JobKind.BACK_UP, Optional.of(server.id()));
         boolean playing = !now.status().players().isEmpty();
         return new ScheduledTask("back-up-" + server.id(), JobKind.BACK_UP, Optional.of(server.id()),
-                Rhythm.WHILE_PLAYED, hours(), nextBackup(server, playing, last),
+                Rhythm.WHILE_PLAYED, plan.hours(), nextBackup(server, playing, last),
                 runningOne(running, JobKind.BACK_UP, Optional.of(server.id())), last);
     }
 
@@ -138,13 +140,13 @@ public final class Timetable {
         if (!played) {
             return Optional.empty();
         }
-        Instant next = newest.map(at -> at.plus(Duration.ofHours(hours())))
+        Instant next = newest.map(at -> at.plus(Duration.ofHours(plan.hours())))
                 .or(server::lastPlayed)
                 .orElseGet(clock::instant);
         // One that somebody stopped is not started again right away, and neither is one that failed.
         Optional<Instant> notBefore = last.filter(job -> newest.isEmpty() || job.startedAt().isAfter(newest.get()))
                 .flatMap(job -> job.end().map(JobEnd::outcome).map(outcome -> job.startedAt().plus(
-                        outcome == Outcome.FAILED ? AFTER_FAILURE : Duration.ofHours(hours()))));
+                        outcome == Outcome.FAILED ? AFTER_FAILURE : Duration.ofHours(plan.hours()))));
         return notBefore.filter(time -> time.isAfter(next)).or(() -> Optional.of(next));
     }
 
@@ -192,6 +194,13 @@ public final class Timetable {
     List<Attention> attention() {
         List<ScheduledTask> tasks = tasks();
         List<Attention> attention = new ArrayList<>();
+        fleet.all().stream().filter(now -> now.status().state() == ServerState.FAILED).forEach(now -> attention.add(
+                new Attention(Kind.SERVER_FAILED, Optional.of(now.server().id()), Optional.empty(), now.status().problem(), 0,
+                        Optional.empty())));
+        if (!tasks.isEmpty() && folders.freeSpace() < LITTLE_ROOM) {
+            attention.add(new Attention(Kind.DISK_LOW, Optional.empty(), Optional.empty(), Optional.empty(), 0,
+                    Optional.empty()));
+        }
         others.forEach(other -> attention.addAll(other.attention()));
         for (ScheduledTask task : tasks) {
             Optional<Job> failed = task.last().filter(job -> outcome(job) == Outcome.FAILED);
@@ -214,16 +223,5 @@ public final class Timetable {
 
     private static Outcome outcome(Job job) {
         return job.end().orElseThrow().outcome();
-    }
-
-    int hours() {
-        return settings.get(HOURS).map(Integer::valueOf).orElse(USUAL_HOURS);
-    }
-
-    void setHours(int hours) {
-        if (!POSSIBLE_HOURS.contains(hours)) {
-            throw new ChunkyardException(ErrorCode.INTERVAL_INVALID);
-        }
-        settings.set(HOURS, String.valueOf(hours));
     }
 }

@@ -38,7 +38,9 @@ public record Backup(BackupId id, ServerId server, Instant at, Reason reason, Us
         /** Taken so that the server can go back to the version of Minecraft that it had. */
         BEFORE_UPGRADE,
         /** Taken so that the server can go back to the version of its modpack that it had. */
-        BEFORE_MODPACK_UPDATE
+        BEFORE_MODPACK_UPDATE,
+        /** All that is left of a server in the archive. */
+        BEFORE_ARCHIVING
     }
 
     /**

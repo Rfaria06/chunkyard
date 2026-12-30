@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Licence from '#lib/ui/Licence.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
 	import World from '#lib/worlds/World.svelte';
@@ -28,6 +29,9 @@
 	const modpack = $derived(chosen === 'MODPACK' ? data.modpack : undefined);
 	const kind = $derived<Server['kind']>(
 		chosen === 'MODS' ? loader : chosen === 'MODPACK' ? 'VANILLA' : chosen
+	);
+	const unfinished = $derived(
+		data.options.kinds.find((options) => options.kind === kind)?.unfinished ?? []
 	);
 	const versionsOf = (kind: Server['kind']) =>
 		data.options.kinds.find((options) => options.kind === kind)?.versions ?? [];
@@ -83,6 +87,7 @@
 </script>
 
 {#snippet browse()}
+	<Button href="/servers/import">{t.newServer.import}</Button>
 	<Button href="/modpacks">{t.newServer.browse}</Button>
 {/snippet}
 
@@ -126,18 +131,7 @@
 						autocomplete="off"
 					/>
 				</div>
-				<label class="licence">
-					<input type="checkbox" bind:checked={licenceAccepted} required />
-					<span>
-						{t.newServer.licence.before}<a
-							href="https://www.minecraft.net/en-us/eula"
-							target="_blank"
-							rel="noreferrer"
-						>
-							{t.newServer.licence.link}
-						</a>{t.newServer.licence.after}
-					</span>
-				</label>
+				<Licence bind:accepted={licenceAccepted} />
 				<div class="send">
 					<Button main submit disabled={creating}>
 						{start
@@ -203,11 +197,21 @@
 									{#each versions.slice(1) as older (older)}
 										<option value={older}>{older}</option>
 									{/each}
+									{#if unfinished.length}
+										<optgroup label={t.newServer.unfinished}>
+											{#each unfinished as early (early)}
+												<option value={early}>{early}</option>
+											{/each}
+										</optgroup>
+									{/if}
 								</select>
 							{:else}
 								{newestName}
 							{/if}
 						</dd>
+						{#if version && unfinished.includes(version)}
+							<p class="tight">{t.newServer.unfinishedText}</p>
+						{/if}
 					</div>
 					<div>
 						<dt>{t.newServer.world}</dt>
@@ -300,8 +304,7 @@
 		align-self: flex-end;
 	}
 
-	[type='radio'],
-	[type='checkbox'] {
+	[type='radio'] {
 		flex: none;
 		width: 24px;
 		height: 24px;
@@ -358,12 +361,6 @@
 	.field label {
 		font-size: 15px;
 		font-weight: 500;
-	}
-
-	.licence {
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
 	}
 
 	.send {

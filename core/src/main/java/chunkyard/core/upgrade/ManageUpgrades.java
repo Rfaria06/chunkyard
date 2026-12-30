@@ -9,6 +9,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.Backup;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.job.JobKind;
@@ -43,10 +45,12 @@ public final class ManageUpgrades {
     private final SafetyNet net;
     private final JobRunner runner;
     private final FriendVersions friends;
+    private final Diary diary;
     private final InstantSource clock;
 
     public ManageUpgrades(ServerFleet fleet, ServerPrograms programs, UpgradeScout scout, ModMover mover, ModShelf shelf,
-            ModChanges changes, SafetyNet net, JobRunner runner, FriendVersions friends, InstantSource clock) {
+            ModChanges changes, SafetyNet net, JobRunner runner, FriendVersions friends, Diary diary,
+            InstantSource clock) {
         this.fleet = fleet;
         this.programs = programs;
         this.scout = scout;
@@ -56,16 +60,17 @@ public final class ManageUpgrades {
         this.net = net;
         this.runner = runner;
         this.friends = friends;
+        this.diary = diary;
         this.clock = clock;
     }
 
     public Upgrades list(Actor actor, ServerId id) {
-        actor.requireAdmin();
+        actor.requireHelper(id);
         ServerNow now = fleet.now(id);
         Server server = now.server();
         List<String> newer = newerThan(server);
         Optional<NextVersion> next = scout.next(server, newer);
-        return new Upgrades(friends.of(server), newer, next,
+        return new Upgrades(friends.of(server), server.daring(), newer, next,
                 next.filter(found -> scout.isWorthTelling(id, found.version())).isPresent(),
                 net.beforeLastUpgrade(server).map(backup -> new Done(backup.then().version(), backup.at(), backup.madeBy(),
                         backup.id(), playedSince(backup, now))),
@@ -114,7 +119,9 @@ public final class ManageUpgrades {
         // Before the server does anything, because it could already have the next one to tell about.
         shelf.forgetUpgradeSetback(id);
         try {
-            return fleet.restartForVersion(id, version);
+            ServerNow now = fleet.restartForVersion(id, version);
+            diary.note(actor, server, What.UPGRADED, "", server.version(), version);
+            return now;
         } catch (ChunkyardException e) {
             changes.leave(upgrade);
             throw e;
@@ -139,6 +146,22 @@ public final class ManageUpgrades {
         Backup backup = net.beforeLastUpgrade(fleet.now(id).server())
                 .orElseThrow(() -> new ChunkyardException(ErrorCode.UPGRADE_NOT_FOUND));
         return runner.start(JobKind.GO_BACK, Optional.of(id), Optional.of(backup.id().value()), Optional.of(actor.name()));
+    }
+
+    /**
+     * Chooses whether the server may also get versions that are not finished yet, and looks again for what it could get.
+     *
+     * @param daring whether to tell people about those as well
+     */
+    public Upgrades dare(Actor actor, ServerId id, boolean daring) {
+        actor.requireAdmin();
+        Server before = fleet.now(id).server();
+        if (before.daring() != daring) {
+            fleet.dare(id, daring);
+            diary.note(actor, before, daring ? What.UNFINISHED_WANTED : What.UNFINISHED_UNWANTED);
+            scout.forget(id);
+        }
+        return list(actor, id);
     }
 
     /**

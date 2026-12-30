@@ -1,6 +1,7 @@
 import { invalidateAll } from '$app/navigation';
 import {
 	api,
+	type Activity,
 	type Attention,
 	type ConsoleLine,
 	type Job,
@@ -25,6 +26,8 @@ class Live {
 	ended = $state.raw<Job>();
 	tasks = $state.raw<ScheduledTask[]>([]);
 	attention = $state.raw<Attention[]>([]);
+	/** What somebody or Chunkyard has just done. */
+	happened = $state.raw<Activity>();
 
 	#over = new Set<string>();
 	#started = false;
@@ -63,6 +66,14 @@ class Live {
 	}
 
 	#put(server: Server) {
+		const before = this.servers.find(({ id }) => id === server.id)?.status.state;
+		if (
+			before &&
+			before !== server.status.state &&
+			[before, server.status.state].includes('FAILED')
+		) {
+			this.refresh();
+		}
 		this.servers = this.servers.some(({ id }) => id === server.id)
 			? this.servers.map((known) => (known.id === server.id ? server : known))
 			: [...this.servers, server];
@@ -115,6 +126,12 @@ class Live {
 			}
 		};
 		stream.addEventListener('server', ({ data }) => this.#put(JSON.parse(data)));
+		stream.addEventListener('gone', ({ data }) => {
+			const { id } = JSON.parse(data);
+			this.servers = this.servers.filter((server) => server.id !== id);
+			this.refresh();
+		});
+		stream.addEventListener('activity', ({ data }) => (this.happened = JSON.parse(data)));
 		stream.addEventListener('job', ({ data }) => this.putJob(JSON.parse(data)));
 		stream.addEventListener('console', ({ data }) => (this.lines = JSON.parse(data)));
 		stream.addEventListener('line', ({ data }) => {

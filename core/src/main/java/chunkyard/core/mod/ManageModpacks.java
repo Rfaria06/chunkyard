@@ -11,6 +11,8 @@ import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
 import chunkyard.core.account.Actor;
+import chunkyard.core.activity.Activity.What;
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.job.JobKind;
 import chunkyard.core.job.JobNow;
@@ -53,11 +55,13 @@ public final class ManageModpacks {
     private final ModChanges changes;
     private final SafetyNet net;
     private final JobRunner runner;
+    private final Diary diary;
     private final InstantSource clock;
 
     public ManageModpacks(ServerFleet fleet, ServerRuntime runtime, CreateServer createServer, ServerPrograms programs,
             ServerFolders folders, ModpackCatalogs catalogs, ModpackInstaller installer, ModpackNews news, ModShelf shelf,
-            ModMover mover, ModChanges changes, SafetyNet net, JobRunner runner, InstantSource clock) {
+            ModMover mover, ModChanges changes, SafetyNet net, JobRunner runner, Diary diary,
+            InstantSource clock) {
         this.fleet = fleet;
         this.runtime = runtime;
         this.createServer = createServer;
@@ -71,6 +75,7 @@ public final class ManageModpacks {
         this.changes = changes;
         this.net = net;
         this.runner = runner;
+        this.diary = diary;
         this.clock = clock;
     }
 
@@ -105,7 +110,7 @@ public final class ManageModpacks {
     }
 
     public Optional<byte[]> picture(Actor actor, Source source, String project) {
-        actor.requireAdmin();
+        actor.requireHelper();
         return catalogs.of(source).picture(project);
     }
 
@@ -129,7 +134,7 @@ public final class ManageModpacks {
 
     /** Empty if somebody has chosen the mods of the server one by one, or if it has none. */
     public Optional<ModpackNow> now(Actor actor, ServerId id) {
-        actor.requireAdmin();
+        actor.requireHelper(id);
         return now(fleet.now(id));
     }
 
@@ -238,7 +243,10 @@ public final class ManageModpacks {
         // Before the server does anything, because it could already have the next one to tell about.
         shelf.forgetModpackSetback(id);
         try {
-            return fleet.restartForModpack(id, check.content().number());
+            ServerNow now = fleet.restartForModpack(id, check.content().number());
+            diary.note(actor, server, What.MODPACK_UPDATED, check.content().name(),
+                    shelf.modpack(id).map(Modpack::number).orElse(""), check.content().number());
+            return now;
         } catch (ChunkyardException e) {
             changes.leave(upgrade);
             throw e;

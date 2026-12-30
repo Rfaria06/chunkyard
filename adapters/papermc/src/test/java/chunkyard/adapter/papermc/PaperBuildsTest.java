@@ -51,7 +51,10 @@ class PaperBuildsTest {
                 [{"id": 279, "channel": "ALPHA"},
                  {"id": 278, "channel": "STABLE", "downloads": {"server:default": {"name": "paper-26.3-278.jar",
                    "checksums": {"sha256": "4f24"}, "size": 55330203, "url": "%spaper.jar"}}}]""".formatted(address));
-        answers.put("/v3/projects/paper/versions/26.4.1/builds", "[{\"id\": 94, \"channel\": \"BETA\"}]");
+        answers.put("/v3/projects/paper/versions/26.4.1/builds", """
+                [{"id": 94, "channel": "BETA", "downloads": {"server:default": {"name": "paper-26.4.1-94.jar",
+                   "checksums": {"sha256": "5a31"}, "size": 55400000, "url": "%spaper.jar"}}},
+                 {"id": 93, "channel": "BETA"}]""".formatted(address));
         answers.put("/paper.jar", "the program");
         papermc.createContext("/", request -> {
             names.add(request.getRequestHeaders().getFirst("User-Agent"));
@@ -73,8 +76,14 @@ class PaperBuildsTest {
     }
 
     @Test
-    void onlyVersionsWithAStableBuildCount() {
+    void knowsWhichVersionsHaveAStableBuild() {
         assertThat(builds.versions()).containsExactlyInAnyOrder("26.3", "1.12.2");
+        assertThat(builds.unfinished()).containsExactly("26.4.1");
+    }
+
+    @Test
+    void takesAnUnfinishedBuildIfThereIsNoOther() {
+        assertThat(builds.newest("26.4.1").name()).isEqualTo("94");
     }
 
     @Test
@@ -98,7 +107,7 @@ class PaperBuildsTest {
 
     @Test
     void saysSoIfNobodyAnswers() {
-        assertThatExceptionOfType(ChunkyardException.class).isThrownBy(() -> builds.newest("26.4.1"))
+        assertThatExceptionOfType(ChunkyardException.class).isThrownBy(() -> builds.newest("26.4"))
                 .extracting(ChunkyardException::code).isEqualTo(ErrorCode.SOFTWARE_UNREACHABLE);
         answers.clear();
         assertThatExceptionOfType(ChunkyardException.class).isThrownBy(builds::versions)

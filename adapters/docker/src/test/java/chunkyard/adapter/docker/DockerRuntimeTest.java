@@ -168,6 +168,24 @@ class DockerRuntimeTest {
     }
 
     @Test
+    void forgetsAServerOnlyOnceItHasEnded() throws Exception {
+        runtime.forget(server);
+        runtime.start(launch(256), percent -> {
+        });
+        var end = follow(runtime, output);
+        waitForOutput("Done (");
+        assertProblem(ErrorCode.RUNTIME_REFUSED, () -> runtime.forget(server));
+
+        runtime.type(server, "stop");
+        assertThat(end.get()).isEqualTo(RunEnd.FINISHED);
+        runtime.forget(server);
+
+        output.clear();
+        assertThat(runtime.follow(server, (_, line) -> output.add(line))).isEqualTo(RunEnd.FINISHED);
+        assertThat(output).isEmpty();
+    }
+
+    @Test
     void noticesThatAnotherProgramHasThePort() throws IOException {
         try (ServerSocket _ = new ServerSocket(port)) {
             assertProblem(ErrorCode.PORT_TAKEN, () -> runtime.start(launch(256), percent -> {

@@ -5,7 +5,10 @@ import java.time.InstantSource;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 
+import chunkyard.core.activity.Diary;
 import chunkyard.core.job.JobRunner;
+import chunkyard.core.mod.ModShelf;
+import chunkyard.core.player.ListFriends;
 import chunkyard.core.player.ManagePlayers;
 import chunkyard.core.player.PlayerBook;
 import chunkyard.core.player.port.PlayerFiles;
@@ -36,8 +39,14 @@ class PlayBeans {
 
     @Produces
     @Singleton
-    ManagePlayers managePlayers(PlayerBook book, Profiles profiles) {
-        return new ManagePlayers(book, profiles, clock);
+    ManagePlayers managePlayers(ServerFleet fleet, PlayerBook book, Profiles profiles, Diary diary) {
+        return new ManagePlayers(fleet, book, profiles, diary, clock);
+    }
+
+    @Produces
+    @Singleton
+    ListFriends listFriends(ServerFleet fleet, PlayerBook book) {
+        return new ListFriends(fleet, book);
     }
 
     @Produces
@@ -48,8 +57,8 @@ class PlayBeans {
 
     @Produces
     @Singleton
-    ManageWorlds manageWorlds(ServerFleet fleet, WorldShelf shelf, JobRunner runner) {
-        return new ManageWorlds(fleet, shelf, runner);
+    ManageWorlds manageWorlds(ServerFleet fleet, WorldShelf shelf, JobRunner runner, Diary diary) {
+        return new ManageWorlds(fleet, shelf, runner, diary);
     }
 
     @Produces
@@ -61,7 +70,7 @@ class PlayBeans {
     @Produces
     @Singleton
     ManageSettings manageSettings(ServerFleet fleet, ServerRuntime runtime, ServerProperties properties,
-            ServerControl control, GameRules rules, SettingChanges changes) {
-        return new ManageSettings(fleet, runtime, properties, control, rules, changes, clock);
+            ServerControl control, GameRules rules, ModShelf mods, SettingChanges changes, Diary diary) {
+        return new ManageSettings(fleet, runtime, properties, control, rules, mods, changes, diary, clock);
     }
 }

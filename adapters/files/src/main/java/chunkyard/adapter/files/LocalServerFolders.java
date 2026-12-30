@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -106,6 +107,18 @@ class LocalServerFolders implements ServerFolders {
     }
 
     @Override
+    public void deleteAll(ServerId server) {
+        Path folder = folderOf(server);
+        try {
+            if (Files.exists(folder)) {
+                deleteAll(folder);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void unpackWorld(ServerId server, String folder, InputStream zip) {
         new UploadedZip(folderOf(server)).unpack(zip, resolve(server, folder), UploadedWorld::folderIn,
                 UploadedWorld::isWorthKeeping);
@@ -114,6 +127,34 @@ class LocalServerFolders implements ServerFolders {
     @Override
     public void unpack(ServerId server, String folder, InputStream zip) {
         new UploadedZip(folderOf(server)).unpack(zip, resolve(server, folder), _ -> "", _ -> true);
+    }
+
+    @Override
+    public Zip openZip(ServerId server, String path) {
+        return new LocalZip(resolve(server, path));
+    }
+
+    @Override
+    public List<ServerId> all() {
+        if (!Files.exists(servers)) {
+            return List.of();
+        }
+        try (Stream<Path> found = Files.list(servers)) {
+            return found.filter(Files::isDirectory)
+                    .flatMap(folder -> idOf(folder.getFileName().toString()).stream())
+                    .toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Empty for a folder that somebody else has put there. */
+    private static Optional<ServerId> idOf(String name) {
+        try {
+            return Optional.of(new ServerId(UUID.fromString(name)));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     @Override

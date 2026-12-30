@@ -5,6 +5,7 @@ import java.time.InstantSource;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 
+import chunkyard.core.activity.Diary;
 import chunkyard.core.backup.SafetyNet;
 import chunkyard.core.job.JobRunner;
 import chunkyard.core.job.port.Jobs;
@@ -46,7 +47,8 @@ class UpgradeBeans {
     @Produces
     @Singleton
     ManageUpgrades manageUpgrades(ServerFleet fleet, ServerPrograms programs, UpgradeScout scout, ModMover mover,
-            ModShelf shelf, ModChanges changes, SafetyNet net, JobRunner runner, FriendVersions friends) {
-        return new ManageUpgrades(fleet, programs, scout, mover, shelf, changes, net, runner, friends, clock);
+            ModShelf shelf, ModChanges changes, SafetyNet net, JobRunner runner, FriendVersions friends,
+            Diary diary) {
+        return new ManageUpgrades(fleet, programs, scout, mover, shelf, changes, net, runner, friends, diary, clock);
     }
 }

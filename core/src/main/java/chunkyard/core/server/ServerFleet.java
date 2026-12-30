@@ -53,6 +53,8 @@ public final class ServerFleet {
 
     private static final Set<ServerState> NOT_RUNNING = Set.of(ServerState.OFF, ServerState.FAILED);
     private static final Set<ServerState> RUNNING = Set.of(ServerState.STARTING, ServerState.ONLINE);
+    /** It is busy with something that nobody can interrupt. */
+    private static final Set<ServerState> OCCUPIED = Set.of(ServerState.GOING_BACK, ServerState.LEAVING);
     private static final Set<ServerState> SETTLED = Set.of(ServerState.OFF, ServerState.FAILED, ServerState.ONLINE);
 
     private static final int LAST_PORT = 65535;
@@ -161,9 +163,31 @@ public final class ServerFleet {
         return live.now();
     }
 
+    /** Whether the server is there and not in the archive. */
+    public synchronized boolean has(ServerId id) {
+        return fleet.containsKey(id);
+    }
+
+    /** Takes in a server from the archive, whose files are in place again. It stays off until somebody starts it. */
+    public synchronized void takeIn(Server archived) {
+        boolean taken = fleet.values().stream().anyMatch(live -> live.server().port() == archived.port());
+        Server server = archived.wanted(false).onPort(taken ? freePort(Launch.MINECRAFT_PORT) : archived.port());
+        servers.bringBack(server.id(), server.port());
+        LiveServer live = new LiveServer(server, ServerState.OFF, watchers);
+        fleet.put(server.id(), live);
+        live.update(known -> known);
+        inBackground(live, () -> {
+            // If only the database was lost, it may have gone on all the time.
+            if (runtime.isRunning(server.id())) {
+                resume(live, false);
+            }
+        });
+    }
+
     public ServerNow start(ServerId id) {
         LiveServer live = get(id);
-        if (!startIfOff(live) && Set.of(ServerState.STOPPING, ServerState.GOING_BACK).contains(live.now().status().state())) {
+        ServerState before = live.now().status().state();
+        if (!startIfOff(live) && (before == ServerState.STOPPING || OCCUPIED.contains(before))) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         return live.now();
@@ -187,8 +211,8 @@ public final class ServerFleet {
                 want(live, false);
                 warnAndStop(live, "stops");
             });
-        } else if (Set.of(ServerState.PREPARING, ServerState.GOING_BACK).contains(live.now().status().state())
-                || live.comesBack()) {
+        } else if (live.now().status().state() == ServerState.PREPARING
+                || OCCUPIED.contains(live.now().status().state()) || live.comesBack()) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         return live.now();
@@ -338,6 +362,20 @@ public final class ServerFleet {
         get(id).update(server -> server.named(name));
     }
 
+    /** Whether it may also get versions that are not finished yet. */
+    public void dare(ServerId id, boolean daring) {
+        servers.setDaring(id, daring);
+        get(id).update(server -> server.daring(daring));
+    }
+
+    ServerNow renewJoinKey(ServerId id) {
+        LiveServer live = get(id);
+        JoinKey key = JoinKey.random();
+        servers.setJoinKey(id, key);
+        live.update(server -> server.withJoinKey(key));
+        return live.now();
+    }
+
     /** Counts from the next start. */
     public void giveMemory(ServerId id, int memory) {
         servers.setMemory(id, memory);
@@ -436,23 +474,45 @@ public final class ServerFleet {
      */
     public void whileDown(ServerId id, FileWork<Server> work) throws InterruptedException {
         LiveServer live = get(id);
+        takeDown(live, ServerState.GOING_BACK, "goesBack", () -> {
+            adopt(live, work.run());
+            changes.forget(id);
+        });
+    }
+
+    /**
+     * Takes the server down for the work and out of the fleet right after it. Only if the work fails, the server comes back.
+     * Whoever is playing gets a countdown first.
+     */
+    public void letGo(ServerId id, FileWork<?> work) throws InterruptedException {
+        LiveServer live = get(id);
+        takeDown(live, ServerState.LEAVING, "leaves", () -> {
+            work.run();
+            synchronized (this) {
+                fleet.remove(id);
+            }
+            watchers.forEach(watcher -> watcher.gone(id));
+        });
+    }
+
+    private void takeDown(LiveServer live, ServerState state, String warning, Work work) throws InterruptedException {
+        ServerId id = live.server().id();
         if (!live.await(SETTLED, second.multipliedBy(SECONDS_TO_SETTLE))) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
-        if (live.stopToBecome(ServerState.GOING_BACK)) {
-            warnAndStop(live, "goesBack");
-            live.await(Set.of(ServerState.GOING_BACK, ServerState.FAILED), LAST_CHANCE);
+        if (live.stopToBecome(state)) {
+            warnAndStop(live, warning);
+            live.await(Set.of(state, ServerState.FAILED), LAST_CHANCE);
         } else {
-            live.changeFrom(NOT_RUNNING, ServerState.GOING_BACK);
+            live.changeFrom(NOT_RUNNING, state);
         }
-        if (live.now().status().state() != ServerState.GOING_BACK) {
+        if (live.now().status().state() != state) {
             throw new ChunkyardException(ErrorCode.SERVER_BUSY);
         }
         live.files().lockInterruptibly();
         try {
             requireNotRunning(id);
-            adopt(live, work.run());
-            changes.forget(id);
+            work.run();
         } catch (ChunkyardException e) {
             if (e.code() == ErrorCode.STOPPED_HALFWAY) {
                 live.failed(e.code());
@@ -460,8 +520,8 @@ public final class ServerFleet {
             throw e;
         } finally {
             live.files().unlock();
-            if (!Thread.currentThread().isInterrupted()) {
-                comeBack(live);
+            if (!Thread.currentThread().isInterrupted() && has(id)) {
+                comeBack(live, state);
             }
         }
     }
@@ -475,10 +535,10 @@ public final class ServerFleet {
         }
     }
 
-    private void comeBack(LiveServer live) {
+    private void comeBack(LiveServer live, ServerState from) {
         if (!live.server().wanted()) {
-            live.changeFrom(Set.of(ServerState.GOING_BACK), ServerState.OFF);
-        } else if (live.changeFrom(Set.of(ServerState.GOING_BACK), ServerState.PREPARING)) {
+            live.changeFrom(Set.of(from), ServerState.OFF);
+        } else if (live.changeFrom(Set.of(from), ServerState.PREPARING)) {
             inBackground(live, () -> bringUp(live));
         }
     }
@@ -536,10 +596,14 @@ public final class ServerFleet {
             RunEnd end = runtime.follow(live.server().id(), (at, printed) -> print(live, at, printed));
             Server before = live.server();
             Set<String> playing = live.players();
+            boolean comesBack = live.comesBack();
             boolean tryAgain = !live.wasOnline() && live.now().status().state() == ServerState.STARTING
                     && changes.failed(before, live.logOfRun());
             ServerState state = live.ended(end, clock.instant(), tryAgain);
             rememberWhoPlayed(live, before, playing, live.server().lastPlayed());
+            if (state == ServerState.FAILED || state == ServerState.PREPARING && !comesBack && !tryAgain) {
+                tellOfFailure(live, live.now().status().problem().orElse(ErrorCode.SERVER_CRASHED));
+            }
             if (state == ServerState.OFF && live.server().wanted()) {
                 want(live, false);
             }
@@ -585,7 +649,13 @@ public final class ServerFleet {
 
     private void rememberWhoPlayed(LiveServer live, Server before, Set<String> playing, Optional<Instant> at) {
         Server server = live.server();
+        Set<String> now = live.players();
         if (!server.lastPlayed().equals(before.lastPlayed())) {
+            Instant when = server.lastPlayed().orElseThrow();
+            now.stream().filter(name -> !playing.contains(name))
+                    .forEach(name -> listeners.forEach(listener -> tell(listener, on -> on.joined(server, name, when))));
+            playing.stream().filter(name -> !now.contains(name))
+                    .forEach(name -> listeners.forEach(listener -> tell(listener, on -> on.left(server, name, when))));
             try {
                 servers.setPlayed(server.id(), server.lastPlayed().orElseThrow(), server.played());
             } catch (RuntimeException e) {
@@ -593,11 +663,15 @@ public final class ServerFleet {
             }
         }
         Set<String> cameOrWent = new HashSet<>(playing);
-        cameOrWent.addAll(live.players());
-        cameOrWent.removeIf(name -> playing.contains(name) && live.players().contains(name));
+        cameOrWent.addAll(now);
+        cameOrWent.removeIf(name -> playing.contains(name) && now.contains(name));
         if (!cameOrWent.isEmpty()) {
             listeners.forEach(listener -> tell(listener, on -> on.seen(server, cameOrWent, at.orElseGet(clock::instant))));
         }
+    }
+
+    private void tellOfFailure(LiveServer live, ErrorCode problem) {
+        listeners.forEach(listener -> tell(listener, on -> on.failed(live.server(), problem, clock.instant())));
     }
 
     private static void tell(ServerEvents listener, Consumer<ServerEvents> news) {
@@ -742,9 +816,11 @@ public final class ServerFleet {
             } catch (ChunkyardException e) {
                 LOG.log(Level.WARNING, "The server " + live.server().name() + " has a problem", e);
                 live.failed(e.code());
+                tellOfFailure(live, e.code());
             } catch (RuntimeException e) {
                 LOG.log(Level.ERROR, "The server " + live.server().name() + " has a problem", e);
                 live.failed(ErrorCode.UNEXPECTED);
+                tellOfFailure(live, ErrorCode.UNEXPECTED);
             }
         });
     }

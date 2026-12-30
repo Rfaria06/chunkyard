@@ -23,6 +23,12 @@
 
 	function describe({ kind, server, task, problem, count, version = '' }: Attention) {
 		const name = targetOf({ server });
+		if (kind === 'SERVER_FAILED') {
+			return { title: t.attention.serverFailed(name), text: problem?.message };
+		}
+		if (kind === 'DISK_LOW') {
+			return { title: t.attention.diskLow, text: t.attention.diskLowText };
+		}
 		if (kind === 'UPGRADE_READY') {
 			return {
 				title: t.attention.upgradeReady(name, version),
@@ -105,6 +111,10 @@
 						<Button disabled={isRunning(attention)} onclick={() => run(id)}>
 							{attention.task.last?.end?.damaged ? t.attention.checkAgain : t.tasks.tryAgain}
 						</Button>
+					{:else if attention.kind === 'DISK_LOW'}
+						<!-- There is no single place to go for that. -->
+					{:else if server && attention.kind === 'SERVER_FAILED'}
+						<Button href={pageOf(server)}>{t.attention.look}</Button>
 					{:else if server && isUpgrade(attention)}
 						<Button href="{pageOf(server)}/upgrade">{t.attention.details}</Button>
 					{:else if server}

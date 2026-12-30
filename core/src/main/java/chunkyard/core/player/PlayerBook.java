@@ -99,7 +99,7 @@ public final class PlayerBook implements ServerEvents {
     }
 
     /** Somebody who is playing right now can be unknown for a moment, until the server has written down who they are. */
-    private Player get(ServerId server, PlayerId id) {
+    Player get(ServerId server, PlayerId id) {
         return list(server).players().stream()
                 .filter(player -> player.profile().id().equals(id))
                 .findFirst()

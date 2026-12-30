@@ -17,6 +17,8 @@ import java.util.UUID;
 import chunkyard.core.backup.Backup.Reason;
 import chunkyard.core.backup.Backup.ServerThen;
 import chunkyard.core.backup.Backup.UsedWorld;
+import chunkyard.core.server.JoinKey;
+import chunkyard.core.server.Picture;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerKind;
@@ -51,6 +53,16 @@ record BackupIndex(Backup backup, Map<String, String> server, List<SavedFile> fi
         about.put("server-memory", String.valueOf(server.memory()));
         about.put("server-port", String.valueOf(server.port()));
         return new BackupIndex(backup, about, files);
+    }
+
+    /** The server as it was then, for when the database knows nothing about it anymore. */
+    static Server readServer(InputStream stored) throws IOException {
+        Map<String, String> about = readAbout(reader(stored));
+        Backup backup = backup(about);
+        return new Server(backup.server(), about.get("server-name"), Picture.valueOf(about.get("server-picture")),
+                backup.then().kind(), backup.then().version(), backup.then().java(),
+                Integer.parseInt(about.get("server-memory")), Integer.parseInt(about.get("server-port")), JoinKey.random(), "",
+                false, false, Optional.of(backup.at()), backup.then().played());
     }
 
     byte[] write() {

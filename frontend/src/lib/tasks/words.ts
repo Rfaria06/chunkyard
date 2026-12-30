@@ -77,6 +77,12 @@ export function storyOf(job: Job) {
 			return words.goBack(targetOf(job), job.startedBy ?? t.app);
 		case 'DELETE_WORLD':
 			return words.deleteWorld(targetOf(job), job.startedBy ?? t.app);
+		case 'ARCHIVE':
+			return words.archive(targetOf(job), job.startedBy ?? t.app);
+		case 'BRING_BACK':
+			return words.bringBack(targetOf(job), job.startedBy ?? t.app);
+		case 'DELETE_SERVER':
+			return words.deleteServer(job.startedBy ?? t.app);
 		case 'LOOK_FOR_UPDATES':
 			return words.lookedForUpdates(targetOf(job), end.updates);
 		case 'LOOK_FOR_VERSIONS':

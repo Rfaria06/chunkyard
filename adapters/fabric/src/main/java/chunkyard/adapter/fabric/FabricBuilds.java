@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -39,7 +40,8 @@ class FabricBuilds implements ServerSoftware {
 
     private final Web web;
     private final URI service;
-    private final Memory<Set<String>> versions = new Memory<>(FRESH, 1);
+    /** Whether Mojang calls each version finished. */
+    private final Memory<Map<String, Boolean>> versions = new Memory<>(FRESH, 1);
     private final Memory<String> newest = new Memory<>(FRESH, 1);
     /** The parts of a build never change. */
     private final Memory<Build> builds = new Memory<>(Duration.ofDays(1), MOST_VERSIONS);
@@ -61,10 +63,21 @@ class FabricBuilds implements ServerSoftware {
 
     @Override
     public Set<String> versions() {
+        return versions(true);
+    }
+
+    /** Fabric itself is finished, but follows Minecraft while that is still being made. */
+    @Override
+    public Set<String> unfinished() {
+        return versions(false);
+    }
+
+    private Set<String> versions(boolean finished) {
         return ask(versions, "the versions for Fabric", () -> web.read(service.resolve("game")).valueStream()
-                .filter(version -> version.required("stable").asBoolean())
-                .map(version -> version.required("version").asString())
-                .collect(Collectors.toSet()));
+                .collect(Collectors.toMap(version -> version.required("version").asString(),
+                        version -> version.required("stable").asBoolean())))
+                .entrySet().stream().filter(version -> version.getValue() == finished).map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
     }
 
     /** Every build works with every version of Minecraft. */

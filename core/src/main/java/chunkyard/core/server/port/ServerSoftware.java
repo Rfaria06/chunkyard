@@ -18,7 +18,10 @@ public interface ServerSoftware {
     /** The versions of Minecraft that it has a finished build for. */
     Set<String> versions();
 
-    /** The newest finished build for a version of Minecraft. */
+    /** The versions of Minecraft that only have builds which their makers do not call finished yet. */
+    Set<String> unfinished();
+
+    /** The newest finished build for a version of Minecraft. If there is none, it is the newest of the others. */
     Build newest(String version);
 
     /** A certain build, for somebody who already knows its name. It can also be an unfinished one. */

@@ -3,36 +3,24 @@ package chunkyard.bootstrap;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.net.Socket;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipOutputStream;
 
 import jakarta.inject.Inject;
 
 import javax.sql.DataSource;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.github.dockerjava.api.exception.NotFoundException;
-import com.github.dockerjava.core.DefaultDockerClientConfig;
-import com.github.dockerjava.core.DockerClientImpl;
-import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
@@ -44,31 +32,12 @@ import com.microsoft.playwright.options.FilePayload;
 import com.microsoft.playwright.options.RequestOptions;
 import com.microsoft.playwright.options.SelectOption;
 
-import chunkyard.core.account.AccountId;
-import chunkyard.core.account.Actor;
-import chunkyard.core.server.ControlServer;
 import chunkyard.core.server.HealthWatch;
-import chunkyard.core.server.ServerId;
-import chunkyard.core.server.ServerState;
-import chunkyard.core.server.ViewServers;
-import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 
 /** Everything is real here except Minecraft: servers run in the Docker of this computer, see {@link StandInReleases}. */
 @QuarkusTest
-class MinecraftServersTest {
-
-    /** The first server may have to wait until Docker has downloaded Java. */
-    private static final double PATIENCE = 120_000;
-
-    @TestHTTPResource
-    URI app;
-
-    @Inject
-    ViewServers viewServers;
-
-    @Inject
-    ControlServer controlServer;
+class MinecraftServersTest extends RealServers {
 
     @Inject
     HealthWatch healthWatch;
@@ -79,70 +48,11 @@ class MinecraftServersTest {
     @Inject
     DataSource database;
 
-    private Visitor visitor;
-
-    @BeforeEach
-    void openBrowser() {
-        visitor = new Visitor(app);
-    }
-
-    /** The servers are stopped first, because Chunkyard would start one again that just disappears. */
-    @AfterEach
-    void cleanUp() throws IOException, InterruptedException {
-        try {
-            visitor.close();
-        } finally {
-            removeServers();
-        }
-    }
-
-    private void removeServers() throws IOException, InterruptedException {
-        Actor cleaner = new Actor(new AccountId(new UUID(0, 0)), "clean-up", true);
-        var config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
-        try (var docker = DockerClientImpl.getInstance(config,
-                new ApacheDockerHttpClient.Builder().dockerHost(config.getDockerHost()).build())) {
-            for (var now : viewServers.all(cleaner)) {
-                stop(cleaner, now.server().id());
-                String name = "chunkyard-" + now.server().id();
-                try {
-                    docker.removeContainerCmd(name).withForce(true).exec();
-                    docker.removeNetworkCmd(name).exec();
-                } catch (NotFoundException e) {
-                    // An earlier test cleaned it up.
-                }
-            }
-        }
-    }
-
-    private void waitUntilOneIsOnline() {
-        Actor admin = new Actor(new AccountId(new UUID(0, 0)), "test", true);
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos((long) PATIENCE);
-        while (System.nanoTime() < deadline
-                && viewServers.all(admin).stream().noneMatch(now -> now.status().state() == ServerState.ONLINE)) {
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
-        }
-    }
-
-    private void stop(Actor cleaner, ServerId server) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos((long) PATIENCE);
-        while (System.nanoTime() < deadline) {
-            switch (viewServers.one(cleaner, server).status().state()) {
-                case OFF, FAILED -> {
-                    return;
-                }
-                case STARTING, ONLINE -> controlServer.stop(cleaner, server);
-                default -> {
-                    // It will soon be one of the others.
-                }
-            }
-            Thread.sleep(50);
-        }
-    }
-
     @Test
     void aServerFromItsFirstClickToTheEnd() throws Exception {
         Page page = visitor.signIn("alex", "/");
-        link(page, "New server").click();
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(Pattern.compile("New server|Create the first server")))
+                .click();
         name(page).fill("Frostbite");
         button(page, "Create and start").click();
         assertThat(page).hasURL(Pattern.compile("/servers/new$"));
@@ -486,6 +396,12 @@ class MinecraftServersTest {
             }
         }
 
+        Download forOthers = page.waitForDownload(() -> link(page, "Save them as a modpack").click());
+        assertThat(forOthers.suggestedFilename()).isEqualTo("Snowfall.mrpack");
+        try (ZipFile zip = new ZipFile(forOthers.path().toFile())) {
+            assertThat(zip.stream().map(ZipEntry::getName)).containsExactly("modrinth.index.json");
+        }
+
         page.getByLabel("Find something new").fill("broken");
         add(page, "Broken");
         button(page, "Restart now").click();
@@ -522,6 +438,46 @@ class MinecraftServersTest {
         button(page, "Undo").click();
         assertThat(row(page, "Backpacks")).containsText("Update ready");
         assertThat(page.request().get("/api/v1/catalog/mods/maps/picture").status()).isEqualTo(404);
+    }
+
+    @Test
+    void whoeverLikesNewThingsGetsVersionsThatAreNotFinished() {
+        Page page = visitor.signIn("alex", "/servers/new");
+        page.getByText("With plugins").click();
+        name(page).fill("Early bird");
+        page.getByLabel("I accept the Minecraft licence terms").check();
+        button(page, "Create and start").click();
+        waitForState(page, "Online");
+
+        link(page, "Waiting for Paper").click();
+        assertThat(heading(page, "Not yet. Paper is not ready for 26.4.1.")).isVisible();
+        page.getByLabel("Show versions that are not finished yet").check();
+        assertThat(heading(page, "Early bird can move to 26.4.1.")).isVisible();
+        assertThat(page.getByText("The makers of 26.4.1 still work on it, so things can break.").first()).isVisible();
+        button(page, "Upgrade").click();
+        button(page, "Upgrade").last().click();
+        assertThat(heading(page, "Early bird has the newest Minecraft."))
+                .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
+        link(page, "Overview").click();
+        assertThat(page.getByText("alex turned on versions that are not finished yet")).isVisible();
+
+        link(page, "Servers").first().click();
+        link(page, "New server").click();
+        button(page, "Change").click();
+        page.getByLabel("Version").selectOption("26.5-snapshot-1");
+        assertThat(page.getByText("Its makers still work on this version, so things can break.")).isVisible();
+    }
+
+    @Test
+    void anAddressThatOnlyWorksAtHomeIsNoSecret() {
+        Page page = visitor.signIn("alex", "/servers/new");
+        createServer(page, "Homestead");
+
+        button(page, "Can friends get through?").click();
+        assertThat(page.getByText("The free service mcstatus.io has a look at localhost")).isVisible();
+        button(page, "Have a look").click();
+
+        assertThat(page.getByText("localhost means something else, or nothing, outside your home.")).isVisible();
     }
 
     @Test
@@ -586,15 +542,6 @@ class MinecraftServersTest {
                 + mod.toLowerCase(Locale.ROOT)));
         offer.getByRole(AriaRole.BUTTON).click();
         assertThat(offer).containsText("Added");
-    }
-
-    private static Locator row(Page page, String text) {
-        return page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHas(
-                page.getByRole(AriaRole.ROWHEADER).filter(new Locator.FilterOptions().setHasText(text)))).first();
-    }
-
-    private static Locator heading(Page page, String text) {
-        return page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(text).setExact(true).setLevel(1));
     }
 
     @Test
@@ -800,25 +747,6 @@ class MinecraftServersTest {
         assertThat(page.getByText("“Message in the list of servers” counts after a restart.")).isVisible();
     }
 
-    /** Every file says its own name. */
-    private static byte[] zip(String... names) throws IOException {
-        var zipped = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(zipped)) {
-            for (String name : names) {
-                zip.putNextEntry(new ZipEntry(name));
-                zip.write(name.getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        return zipped.toByteArray();
-    }
-
-    private static void createServer(Page page, String name) {
-        name(page).fill(name);
-        page.getByLabel("I accept the Minecraft licence terms").check();
-        button(page, "Create and start").click();
-        waitForState(page, "Online");
-    }
-
     @Test
     void whoeverIsNoAdminDoesNotEvenSeeThatThereAreServers() {
         Page alex = visitor.signIn("alex", "/");
@@ -831,25 +759,29 @@ class MinecraftServersTest {
             Page robin = other.signIn("robin", "/");
             assertThat(robin.getByText("As soon as someone gives you access")).isVisible();
             assertThat(link(robin, "New server")).hasCount(0);
+            String server = "/api/v1/servers/" + id;
             for (String action : List.of("start", "stop", "restart")) {
-                assertThat(robin.request().post("/api/v1/servers/" + id + "/" + action).text()).contains("admin_only");
+                assertThat(robin.request().post(server + "/" + action).text()).contains("server_not_found");
             }
-            assertThat(robin.request().get("/api/v1/servers/" + id).text()).contains("admin_only");
-            assertThat(robin.request().get("/api/v1/events?console=" + id).status()).isEqualTo(403);
-            assertThat(robin.request().get("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
-            assertThat(robin.request().post("/api/v1/servers/" + id + "/backups").text()).contains("admin_only");
-            assertThat(robin.request().post("/api/v1/servers/" + id + "/upgrades/undo").text()).contains("admin_only");
-            assertThat(robin.request().post("/api/v1/servers/" + id + "/modpack/update").text()).contains("admin_only");
+            // Whoever does not help on a server does not get to know that it exists.
+            for (String part : List.of("", "/backups", "/modpack", "/upgrades", "/players", "/settings", "/settings/changes",
+                    "/worlds", "/mods")) {
+                assertThat(robin.request().get(server + part).text()).as(part).contains("server_not_found");
+            }
+            assertThat(robin.request().get("/api/v1/events?console=" + id).status()).isEqualTo(404);
+            for (String part : List.of("/backups", "/upgrades/undo", "/modpack/update", "/archive", "/join-link")) {
+                assertThat(robin.request().post(server + part).text()).as(part).contains("admin_only");
+            }
+            for (String part : List.of("/modpack/update", "/modpack/update/news", "/upgrades/26.4.1", "/mods/search",
+                    "/files", "/files/text?path=server.properties", "/files/download?path=server.properties")) {
+                assertThat(robin.request().get(server + part).text()).as(part).contains("admin_only");
+            }
             assertThat(robin.request().get("/api/v1/mod-sources").text()).contains("admin_only");
             assertThat(robin.request().delete("/api/v1/mod-sources/CURSEFORGE/key").text()).contains("admin_only");
             for (String path : List.of("", "/MODRINTH/skyforge", "/MODRINTH/skyforge/picture")) {
                 assertThat(robin.request().get("/api/v1/catalog/modpacks" + path).text()).contains("admin_only");
             }
-            for (String part : List.of("modpack", "modpack/update", "modpack/update/news", "upgrades", "upgrades/26.4.1", "players", "settings", "settings/changes", "worlds", "mods", "mods/search",
-                    "files", "files/text?path=server.properties", "files/download?path=server.properties")) {
-                assertThat(robin.request().get("/api/v1/servers/" + id + "/" + part).text()).contains("admin_only");
-            }
-            for (String list : List.of("scheduled-tasks", "jobs", "attention")) {
+            for (String list : List.of("servers", "friends", "activity", "archive", "scheduled-tasks", "jobs", "attention")) {
                 assertThat(robin.request().get("/api/v1/" + list).text()).isEqualTo("[]");
             }
         }
@@ -870,32 +802,5 @@ class MinecraftServersTest {
 
         assertThat(nonsense.status()).isEqualTo(400);
         assertThat(nonsense.text()).contains("bad_request");
-    }
-
-    private static void type(Page page, String command) {
-        page.getByLabel("Command").fill(command);
-        button(page, "Send").click();
-    }
-
-    private static void waitForState(Page page, String state) {
-        try {
-            assertThat(page.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions().setHasText(state)))
-                    .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(PATIENCE));
-        } catch (AssertionError e) {
-            throw new AssertionError("Instead of \"" + state + "\", the page says:\n" + page.locator("body").innerText(), e);
-        }
-    }
-
-    /** Only the one that can be seen, as there are others in the dialogs. */
-    private static Locator name(Page page) {
-        return page.getByRole(AriaRole.TEXTBOX, new Page.GetByRoleOptions().setName("Name").setExact(true));
-    }
-
-    private static Locator link(Page page, String name) {
-        return page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name).setExact(true));
-    }
-
-    private static Locator button(Page page, String name) {
-        return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true));
     }
 }

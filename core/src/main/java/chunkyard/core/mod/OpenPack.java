@@ -13,16 +13,18 @@ import java.util.stream.Collectors;
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
 import chunkyard.core.UseCase;
+import chunkyard.core.account.Actor;
 import chunkyard.core.mod.port.ModpackCatalog;
 import chunkyard.core.mod.port.PackFormat;
 import chunkyard.core.server.JoinKey;
 import chunkyard.core.server.Server;
 import chunkyard.core.server.ServerFleet;
+import chunkyard.core.server.ServerId;
 import chunkyard.core.server.ServerNow;
 import chunkyard.core.server.ServerPrograms;
 import chunkyard.core.server.port.ServerFolders;
 
-/** For friends who only have the link: which mods they need, and all of them in one file. */
+/** Which mods friends need who only have the link, and all of them in one file. An admin can also give the mods to others. */
 @UseCase
 public final class OpenPack {
 
@@ -112,6 +114,38 @@ public final class OpenPack {
         format.write(new Pack(server.name(), server.version(), server.kind(), build, address, mods.stream()
                 .map(mod -> new Pack.Part(mod, needed.contains(mod), () -> content(server, mod)))
                 .toList(), modpack.map(pack -> base(server, pack))), out);
+    }
+
+    /**
+     * Makes sure that {@link #export} has something to write, which can only be told before that begins.
+     *
+     * @throws ChunkyardException with {@code MODS_IMPOSSIBLE} if nobody has chosen any mods for this server one by one
+     */
+    public void requireExport(Actor actor, ServerId id) {
+        actor.requireAdmin();
+        Server server = fleet.now(id).server();
+        if (!server.kind().changesTheGameOfFriends() || shelf.hasModpack(id) || programs.build(id).isEmpty()
+                || modsToShare(server).isEmpty()) {
+            throw new ChunkyardException(ErrorCode.MODS_IMPOSSIBLE);
+        }
+    }
+
+    /**
+     * All mods of a server as a modpack that others can play or make a server from. It does not say where this server is, and
+     * leaves out what only its author may give to others.
+     */
+    public void export(Actor actor, ServerId id, OutputStream out) throws IOException {
+        requireExport(actor, id);
+        Server server = fleet.now(id).server();
+        List<Mod> mods = modsToShare(server);
+        Set<Mod> needed = ModPlan.neededByFriends(mods.stream().filter(mod -> mod.friends() != Friends.NOTHING).toList());
+        format.write(new Pack(server.name(), server.version(), server.kind(), programs.build(id).orElseThrow(), "",
+                mods.stream().map(mod -> new Pack.Part(mod, needed.contains(mod), () -> content(server, mod))).toList(),
+                Optional.empty()), out);
+    }
+
+    private List<Mod> modsToShare(Server server) {
+        return shelf.installed(server).stream().filter(mod -> mod.on() && !isByHand(mod)).toList();
     }
 
     private Pack.Base base(Server server, Modpack modpack) {

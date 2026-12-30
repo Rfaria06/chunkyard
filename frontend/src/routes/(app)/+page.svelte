@@ -1,7 +1,9 @@
 <script lang="ts">
+	import Archive from '#lib/archive/Archive.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import ServerCard from '#lib/servers/ServerCard.svelte';
+	import Welcome from '#lib/servers/Welcome.svelte';
 	import NeedsYou from '#lib/tasks/NeedsYou.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -13,7 +15,7 @@
 </script>
 
 {#snippet newServer()}
-	{#if data.me.admin}
+	{#if data.me.admin && live.servers.length}
 		<Button main href="/servers/new"><Icon name="add" size={16} />{t.servers.new}</Button>
 	{/if}
 {/snippet}
@@ -32,15 +34,18 @@
 			{/each}
 		</div>
 		<NeedsYou />
+	{:else if data.me.admin}
+		<Welcome name={data.me.name} />
 	{:else}
 		<section style:--glow={worlds.MEADOW.glow}>
 			<div class="words">
 				<h2>{t.servers.empty}</h2>
-				<p class="muted">{data.me.admin ? t.servers.emptyAdmin : t.servers.emptyHelper}</p>
+				<p class="muted">{t.servers.emptyHelper}</p>
 			</div>
 			<World picture="MEADOW" width={210} />
 		</section>
 	{/if}
+	{#if data.me.admin}<Archive />{/if}
 </Page>
 
 <style>

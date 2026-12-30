@@ -87,15 +87,53 @@ export const en = {
 		title: 'Your servers',
 		new: 'New server',
 		empty: 'No servers yet',
-		emptyAdmin: 'Name your first one and start it. Chunkyard takes care of the rest.',
 		emptyHelper: 'As soon as someone gives you access to a server, it shows up here.',
 		off: 'off',
 		paused: 'paused',
 		lastPlayed: (day: string) => `Last played ${day}`
 	},
 
+	/** Until there is a server. */
+	welcome: {
+		title: (name: string) => `Welcome, ${name}. You can start playing.`,
+		ready: 'Chunkyard has checked this computer, and will take care of the rest.',
+		checking: 'Chunkyard is checking this computer.',
+		notReady: 'Chunkyard has checked this computer, and one thing needs your help first.',
+		canRun: 'Servers can run here',
+		cannotRun: 'Servers cannot run here yet',
+		computer: (gigabytes: number, free: string) => `${gigabytes} GB memory, ${free} free`,
+		little: (free: string) =>
+			`Only ${free} are free on the disk, which is little for worlds and backups.`,
+		backups: 'Worlds and backups have a home',
+		besideWorlds: 'They are on the same disk. Another one for the backups is safer.',
+		apart: 'In different places, so that one broken disk does not take both.',
+		noBackups: 'Backups have no home yet',
+		noBackupsText: 'Chunkyard cannot reach the place where they should go.',
+		router: 'Friends outside your home',
+		routerText: (port: number) => `Your router has to let port ${port} through.`,
+		showMe: 'Show me how',
+		curseForge: 'CurseForge',
+		curseForgeText: 'Optional, for its mods and modpacks. Needs a free key.',
+		addKey: 'Add a key',
+		create: 'Create the first server',
+		how: {
+			text: 'Friends in the same Wi-Fi can join without this. For everybody else:',
+			steps: (port: number) => [
+				'Open the page of your router. Its address is often written on the back of it.',
+				'Look for “port forwarding”. Some routers call it port sharing or virtual server.',
+				`Send port ${port}, as TCP, to this computer. Every further server has the next port.`,
+				'If this computer has a firewall, let the same port in there.'
+			],
+			after: 'As soon as a server is online, its overview can find out whether friends get through.'
+		}
+	},
+
 	attention: {
 		title: 'Needs you',
+		serverFailed: (server: string) => `${server} is not running.`,
+		diskLow: 'The disk with your servers is almost full.',
+		diskLowText:
+			'Without space, worlds cannot be saved anymore. Archive or delete what nobody plays on, or make some room.',
 		backupFailed: (server: string) => `The last backup of ${server} failed.`,
 		backupOverdue: (server: string) => `${server} should have been backed up by now.`,
 		backupOverdueText: 'Chunkyard keeps trying. Restart the server if this does not go away.',
@@ -220,6 +258,7 @@ export const en = {
 			after: '. Mojang asks this of everyone who runs a server.'
 		},
 		browse: 'Browse modpacks',
+		import: 'Import a server',
 		modpack: 'Modpack',
 		decidedByModpack: (version: string) => `${version}, as the pack needs it`,
 		memoryTight: 'This computer does not have more to spare, so it may not run well.',
@@ -241,11 +280,45 @@ export const en = {
 		version: 'Version',
 		newest: (version: string) => `${version}, the newest`,
 		newestReady: (version: string) => `${version}, the newest that is ready for this`,
+		unfinished: 'Not finished yet',
+		unfinishedText:
+			'Its makers still work on this version, so things can break. You can move to the finished one later.',
 		world: 'World',
 		worldNew: 'New and random',
 		memory: 'Memory',
 		whoCanJoin: 'Who can join',
 		onlyAdded: 'Only people you add'
+	},
+
+	/** From another computer or another program. */
+	importing: {
+		page: 'Import a server',
+		title: 'Bring a server you already have',
+		text: 'Upload a zip with the folder of the server, whatever ran it before. A zip with only a world works as well. Your own copy stays as it is.',
+		choose: 'Choose a zip',
+		drop: 'Drop the zip here',
+		where: 'A world you have played alone is in “saves”, inside the folder of Minecraft.',
+		uploading: 'Uploading',
+		looking: 'Having a look at what is in there. This can take a moment.',
+		found: (what: string) => `Found ${what}`,
+		aServer: 'a server',
+		aWorld: 'a world',
+		worlds: (count: number) => (count === 1 ? '1 world' : `${count} worlds`),
+		mods: (count: number, words: Words) => things(count, words),
+		played: (version: string) => `Last played with Minecraft ${version}`,
+		kind: 'Kind of server',
+		size: 'Size',
+		exact: (version: string) => `${version}, as before`,
+		newer: (version: string) => `${version}, because older ones cannot open it here`,
+		noVersion: (software: string, version: string) =>
+			`${software} is not ready for ${version} yet, and older versions cannot open this world.`,
+		upgrades: 'A newer version changes the world for good. Your zip stays as it is.',
+		lacksMods:
+			'This world was played with mods, and they are not in the zip. Add the same mods before the first start, or everything they added disappears. Better still, zip the whole folder of the server.',
+		start: 'Import and start',
+		chooseMods: 'Import and choose mods',
+		wait: 'Takes a minute or two. A large world takes longer.',
+		other: 'Take another zip'
 	},
 
 	server: {
@@ -268,6 +341,7 @@ export const en = {
 			ONLINE: 'Online',
 			STOPPING: 'Stopping',
 			GOING_BACK: 'Going back',
+			LEAVING: 'Packing up',
 			FAILED: 'Needs you'
 		},
 		paused: 'Paused',
@@ -306,6 +380,7 @@ export const en = {
 			java: (version: number) => `Get Java ${version}`,
 			install: (software: string) => `Set up ${software}`,
 			start: 'Start the server',
+			unpack: 'Unpack your files',
 			modpack: 'Get the modpack',
 			modpackMods: 'Get its mods and Minecraft',
 			leaveOut: 'It did not start, so leave out what only works for players',
@@ -332,6 +407,38 @@ export const en = {
 		port: 'Port',
 		portShort: (port: number) => `Port ${port}`,
 		portText: 'For friends outside your home, let it through your router or firewall, as TCP.',
+		reach: {
+			open: 'Can friends get through?',
+			text: (address: string) =>
+				`Only somebody outside your home can tell. The free service mcstatus.io has a look at ${address}, and gets to know nothing else.`,
+			offline: 'Start the server first. Nobody can reach it while it is off.',
+			check: 'Have a look',
+			checking: 'Looking…',
+			again: 'Look again',
+			title: {
+				REACHED: 'Friends get through',
+				NOT_REACHED: 'Friends do not get through yet',
+				ONLY_AT_HOME: 'This address only works at home'
+			},
+			reached: (address: string) =>
+				`Your server answers at ${address} from outside. If somebody still cannot join, add them to the players first.`,
+			notReached: (address: string) =>
+				`Nobody answers at ${address} from outside. Go through this:`,
+			router: (port: number) =>
+				`Your router has to send port ${port}, as TCP, to this computer. Look for “port forwarding” on its page.`,
+			firewall: (port: number) => `If this computer has a firewall, it has to let port ${port} in.`,
+			leadsTo: (host: string, number: string) =>
+				`${host} leads to ${number}. That has to be the address your router has on the internet, which its page shows.`,
+			leadsNowhere: (host: string) =>
+				`${host} leads nowhere right now. Check how it is written, and where you got the name.`,
+			shared:
+				'Some internet providers let many homes share one address, and then nothing gets through. Ask yours for an address of your own.',
+			wait: 'After a change, wait a minute before you look again.',
+			onlyAtHome: (host: string) =>
+				`${host} means something else, or nothing, outside your home. Friends there need a name or address that your router has on the internet.`,
+			change:
+				'Once you have one, set CHUNKYARD_FRIENDS_HOST to it, as docs/configuration.md explains. It then shows up here and on the join page.'
+		},
 		memory: 'Memory',
 		gigabytes: (megabytes: number) => `${tenths(megabytes / 1024)} GB`,
 		memoryUsed: (megabytes: number) => tenths(megabytes / 1024),
@@ -368,11 +475,22 @@ export const en = {
 				: `Friends can use Minecraft ${oneOf(versions)}.`,
 		minecraft: 'Minecraft',
 		newest: 'The newest there is.',
+		versions: 'Other versions',
 		nextVersion: 'Next version',
 		nextReady: 'Ready',
 		nextWaits: (waitsFor: string) => `Waiting for ${waitsFor}`,
 		nextUnknown: 'See if it is ready',
-		copyLink: 'Copy link'
+		copyLink: 'Copy link',
+		newLink: 'Make a new link',
+		renewing: {
+			title: 'Make a new link?',
+			text: 'The old one stops working at once, so only people with the new link can open the page. Everyone who can join stays on the list.',
+			go: 'Make a new link',
+			stay: 'Keep this one'
+		},
+		whatHappened: 'What happened',
+		allActivity: 'See everything',
+		nothingYet: 'Nothing has happened yet.'
 	},
 
 	upgrade: {
@@ -396,6 +514,13 @@ export const en = {
 		newest: (server: string) => `${server} has the newest Minecraft.`,
 		newestText:
 			'As soon as there is a new version, Chunkyard finds out whether everything is ready for it and tells you.',
+		notFinished: (version: string) =>
+			`The makers of ${version} still work on it, so things can break.`,
+		unfinished: {
+			title: 'Versions that are not finished yet',
+			text: 'For whoever wants to try new things early. Chunkyard then offers them like all others, but they can break something.',
+			label: 'Show versions that are not finished yet'
+		},
 		moving: (server: string, version: string) => `${server} moves to ${version}.`,
 		movingText: 'You can leave this page. If it does not start, it goes back on its own.',
 		returning: (server: string) => `${server} goes back.`,
@@ -477,6 +602,8 @@ export const en = {
 	world: {
 		title: 'Go back to any of these moments',
 		text: 'The current world is saved first, so you can always return.',
+		titleHelper: 'Backups',
+		textHelper: 'An admin can take the server back to any of these moments.',
 		empty: 'No backups yet',
 		emptyText: (hours: number) =>
 			`The first one is made as soon as someone plays, and then ${every(hours).toLowerCase()} while people play.`,
@@ -491,6 +618,7 @@ export const en = {
 		beforeUpgrade: (version: string) => `Before the upgrade from ${version}`,
 		beforeModpackUpdate: (number: string | undefined) =>
 			`Before the modpack was updated${number ? ` from ${number}` : ''}`,
+		beforeArchiving: 'Before it went into the archive',
 		beforeGoingBack: (moment: string) => `Before going back to ${moment}`,
 		kept: 'Kept forever',
 		damaged: 'Damaged',
@@ -622,6 +750,12 @@ export const en = {
 		nothing: 'Nothing fits that. Try another word.',
 		more: 'Show more',
 		close: 'Close the search',
+		moreMemory: (memory: string, words: string) =>
+			`With ${words}, ${memory} of memory would suit this server better.`,
+		moreMemoryText: 'It counts after a restart.',
+		giveIt: (memory: string) => `Give it ${memory}`,
+		share: 'Save them as a modpack',
+		shareText: 'For whoever wants to play the same. It does not say where your server is.',
 		upload: 'Use a file you have',
 		uploading: 'Uploading',
 		drop: 'Drop the file here',
@@ -825,6 +959,7 @@ export const en = {
 
 	serverSettings: {
 		title: 'Settings',
+		onlyAdmins: 'Only an admin can change these.',
 		find: 'Find a setting',
 		findExample: 'For example keep items, fly or distance',
 		nothing: 'No setting fits that. Try another word.',
@@ -841,7 +976,7 @@ export const en = {
 		},
 		normally: (value: string) =>
 			`${value.charAt(0).toUpperCase()}${value.slice(1)} is the normal Minecraft way.`,
-		usualMemory: (value: string) => `${value} is enough for most groups.`,
+		usualMemory: (value: string) => `${value} is enough for most groups with what is on it.`,
 		custom: (value: string) => `It is ${value} right now, set in the game or in a file.`,
 		on: 'on',
 		off: 'off',
@@ -1055,7 +1190,10 @@ export const en = {
 			LOOK_FOR_UPDATES: 'Look for updates',
 			LOOK_FOR_VERSIONS: 'Look for new Minecraft versions',
 			CLEAN_UP: 'Clean up old backups',
-			CHECK: 'Check that backups are intact'
+			CHECK: 'Check that backups are intact',
+			ARCHIVE: 'Archive a server',
+			BRING_BACK: 'Bring a server back',
+			DELETE_SERVER: 'Delete a server'
 		},
 		allServers: 'All servers',
 		everyWhilePlayed: (hours: number) => `${every(hours)} while people play`,
@@ -1097,6 +1235,9 @@ export const en = {
 			goBack: (server: string, by: string) => `${by} took ${server} back to an earlier backup`,
 			deleteWorld: (server: string, by: string) =>
 				`${by} deleted a world of ${server}, after a backup`,
+			archive: (server: string, by: string) => `${by} put ${server} into the archive`,
+			bringBack: (server: string, by: string) => `${by} brought ${server} back`,
+			deleteServer: (by: string) => `${by} deleted a server`,
 			lookedForUpdates: (server: string, count: number) =>
 				`Looked for updates on ${server}, ${count === 0 ? 'nothing new' : `found ${count}`}`,
 			lookedForVersions: (count: number) =>
@@ -1117,13 +1258,172 @@ export const en = {
 		page: 'Friends',
 		text: 'Everyone who plays on any of your servers.',
 		empty: 'No friends yet',
-		emptyText: 'Everyone who can join one of your servers shows up here.'
+		emptyText: 'Everyone who can join one of your servers shows up here.',
+		add: 'Add a friend',
+		columns: { name: 'Name', servers: 'Can join', seen: 'Last seen' },
+		never: 'Not yet',
+		playing: 'Playing now',
+		adding: {
+			title: 'Add a friend',
+			name: 'Minecraft name',
+			servers: 'Which servers can they join?',
+			add: 'Add'
+		},
+		helpers: {
+			title: 'Who can help you',
+			text: 'Friends can look after servers for you. They sign in to Chunkyard the same way as you, and show up here after that.',
+			nobody:
+				'Nobody but you has signed in so far. Give your friend an account at your sign-in provider, and send them the address of this page.',
+			everything: 'Everything',
+			you: 'Everything, this is you',
+			nothing: 'Does not help',
+			helpsOn: (servers: string[]) => `Helps on ${list(servers)}`,
+			lastHere: (moment: string) => `Last here ${moment}`,
+			choose: 'Choose servers',
+			choosing: (name: string) => `Where can ${name} help?`,
+			save: 'Save',
+			can: 'Helpers can',
+			canText:
+				'Start, stop and restart their servers, add and remove players, and use the console.',
+			cannot: 'Only admins can',
+			cannotText:
+				'Change settings and mods, upgrade, go back to a backup, archive or delete a server and choose helpers.'
+		}
 	},
 
 	activity: {
 		page: 'Activity',
 		empty: 'Nothing has happened yet',
-		emptyText: 'Everything people and Chunkyard do on your servers shows up here.'
+		emptyText: 'Everything people and Chunkyard do on your servers shows up here.',
+		nothing: 'Nothing fits that.',
+		who: 'Who',
+		everyone: 'Everyone',
+		server: 'Server',
+		allServers: 'All servers',
+		what: 'What',
+		topics: { ALL: 'Everything', CHANGES: 'Changes', PLAYERS: 'Players', BACKUPS: 'Backups' },
+		older: 'Show older',
+		undo: 'Undo',
+		undoFor: (story: string) => `Undo: ${story}`,
+		/** A sentence of its own. */
+		happened: {
+			failed: 'The server stopped on its own, or did not start.',
+			takenBack: 'The server did not start with a change, so it went back to how it was.',
+			backupFailed: 'A backup did not work.',
+			damaged: (count: number) =>
+				count === 1
+					? '1 backup turned out to be damaged.'
+					: `${count} backups turned out to be damaged.`
+		},
+		/** Stands behind the name of whoever did it. */
+		did: {
+			simple: {
+				SERVER_CREATED: 'created the server',
+				SERVER_IMPORTED: 'imported the server',
+				SERVER_ARCHIVED: 'put the server into the archive',
+				SERVER_BROUGHT_BACK: 'brought the server back',
+				SERVER_DELETED: 'deleted the server',
+				STARTED: 'started the server',
+				STOPPED: 'stopped the server',
+				RESTARTED: 'restarted the server',
+				JOIN_LINK_RENEWED: 'made a new link to the join page',
+				UNFINISHED_WANTED: 'turned on versions that are not finished yet',
+				UNFINISHED_UNWANTED: 'turned off versions that are not finished yet',
+				JOINED: 'joined',
+				LEFT: 'left',
+				BACKED_UP: 'made a backup'
+			},
+			typed: (command: string) => `typed “${command}” into the console`,
+			setting: (name: string, before: string, after: string) =>
+				`changed “${name}” from ${before} to ${after}`,
+			turned: (name: string, on: boolean) => `turned ${on ? 'on' : 'off'} “${name}”`,
+			worldCreated: (name: string) => `added the new world “${name}”`,
+			worldUploaded: (name: string) => `uploaded the world “${name}”`,
+			worldRenamed: (before: string, after: string) =>
+				`renamed the world “${before}” to “${after}”`,
+			worldUsed: (name: string) => `switched to the world “${name}”`,
+			worldDeleted: (name: string) => `deleted the world “${name}”, after a backup`,
+			modAdded: (word: string, name: string) => `added the ${word} ${name}`,
+			modUpdated: (name: string) => `updated ${name}`,
+			modsUpdated: (words: string) => `updated all ${words}`,
+			modRemoved: (word: string, name: string) => `removed the ${word} ${name}`,
+			upgraded: (before: string, after: string) => `moved it from Minecraft ${before} to ${after}`,
+			modpackUpdated: (name: string, before: string, after: string) =>
+				`updated ${name} from ${before} to ${after}`,
+			fileChanged: (path: string) => `changed the file ${path}`,
+			fileUploaded: (path: string) => `uploaded the file ${path}`,
+			fileDeleted: (path: string) => `deleted the file ${path}`,
+			helperAdded: (name: string) => `made ${name} a helper`,
+			helperRemoved: (name: string) => `made ${name} a helper no more`,
+			connected: (source: string) => `connected ${source}`,
+			disconnected: (source: string) => `disconnected ${source}`,
+			playerAdded: (name: string) => `let ${name} join`,
+			playerRemoved: (name: string) => `took ${name} off the list of who can join`,
+			role: {
+				PLAYER: (name: string) => `made ${name} a normal player`,
+				MODERATOR: (name: string) => `made ${name} a moderator`,
+				OPERATOR: (name: string) => `made ${name} an operator`
+			},
+			kicked: (name: string) => `threw out ${name} for now`,
+			banned: (name: string) => `banned ${name}`,
+			banEnded: (name: string) => `ended the ban of ${name}`,
+			wentBack: (moment: string) => `went back to the backup of ${moment}`,
+			backupNamed: (moment: string, name: string) => `named the backup of ${moment} “${name}”`,
+			backupUnnamed: (moment: string) => `took the name off the backup of ${moment}`,
+			backupDeleted: (moment: string) => `deleted the backup of ${moment}`,
+			cleanedUp: (count: number) =>
+				`cleaned up ${count === 1 ? '1 old backup' : `${count} old backups`}`,
+			hours: (hours: number) =>
+				`changed how often backups are made to ${every(hours).toLowerCase()}`,
+			keeping: (time: string) => `changed how long backups are kept to ${time.toLowerCase()}`
+		}
+	},
+
+	/** Servers that nobody plays on for now. */
+	archive: {
+		archived: 'archived',
+		found: 'found in the backups',
+		text: 'Its world is safe and can come back any time.',
+		foundText: 'Chunkyard does not know this server, but has a backup of it.',
+		unreadable: 'Chunkyard cannot reach its backup right now.',
+		since: (day: string, size: string) => `Since ${day}, ${size}`,
+		bringBack: 'Bring back',
+		returning: 'Coming back',
+		more: (name: string) => `More for ${name}`,
+		download: 'Download',
+		delete: 'Delete',
+		showAll: (count: number) => `Show all ${count} archived servers`,
+		returningDialog: {
+			title: (name: string) => `Bring ${name} back?`,
+			text: 'It comes back as it was in its last backup, with its worlds, mods and players. Nobody knows anymore who accepted the Minecraft licence terms for it, so that is up to you.',
+			later: 'Not now'
+		},
+		/** At the end of the settings of a server. */
+		title: 'When you are done playing',
+		about:
+			'The archive keeps the whole server as one last backup and frees its place on the disk. You can bring it back years later.',
+		archive: 'Archive',
+		deleteServer: 'Delete',
+		archiving: {
+			title: (name: string) => `Put ${name} into the archive?`,
+			text: 'The server stops, and everything about it is backed up one last time. Then its folder goes away. You find it on the page with your servers, and can bring it back from there.',
+			backups:
+				'Backups you have named stay as well. The others are cleaned up during the next night.',
+			playing: (count: number) =>
+				`${people(count)} ${count === 1 ? 'is' : 'are'} playing and will get a warning first.`,
+			go: 'Archive',
+			stay: 'Not now'
+		},
+		deleting: {
+			title: (name: string) => `Delete ${name} for good?`,
+			text: 'All of its worlds, its settings and its backups are gone after that, and nobody can bring them back.',
+			instead: 'If you may want it again one day, archive it.',
+			type: (name: string) => `Type “${name}” to delete it`,
+			go: 'Delete for good',
+			keep: 'Keep it'
+		},
+		archivingNow: 'Being archived',
+		deletingNow: 'Being deleted'
 	},
 
 	settings: {
@@ -1147,8 +1447,20 @@ export const en = {
 		intervalText: 'Only while people play. Nothing changes on an empty server.',
 		every,
 		kept: 'How long they are kept',
-		keptText:
-			'The last 12, then one a day for a week and one a week for a month. Backups you name stay forever.',
+		keeping: { WEEK: 'A week', MONTH: 'A month', QUARTER: 'Three months', YEAR: 'A year' },
+		keptText: {
+			WEEK: 'The last 12, then one a day for a week.',
+			MONTH: 'The last 12, then one a day for a week and one a week for a month.',
+			QUARTER: 'The last 12, then one a day for two weeks and one a week for three months.',
+			YEAR: 'The last 12, then one a day for a month and one a week for a year.'
+		},
+		keptForever: 'Backups you name stay forever.',
+		keepLess: {
+			title: 'Keep backups for less time?',
+			text: 'The ones that are older go during the next night, and nobody can bring them back. Those with a name stay.',
+			go: 'Keep them for less time',
+			stay: 'Leave it as it is'
+		},
 		sources: 'Mods and modpacks',
 		withoutSetup: 'Works without setup.',
 		connected: 'Connected',
@@ -1173,6 +1485,14 @@ export const en = {
 			text: 'Chunkyard forgets your key. What you have installed from there stays, but gets no updates anymore.',
 			stay: 'Stay connected'
 		},
+		friends: 'How friends reach you',
+		address: 'Address',
+		addressText: (host: string) =>
+			`Friends type ${host} into Minecraft, with a port behind it for all but one server. Set CHUNKYARD_FRIENDS_HOST if that has to be another name.`,
+		connection: 'Connection',
+		connectionText:
+			'The overview of a server that is online can find out whether friends get through.',
+		whatIsNew: 'What is new',
 		about: 'This Chunkyard',
 		version: (version: string) => `Version ${version}`,
 		versionText: 'Your servers stay online while Chunkyard updates.',

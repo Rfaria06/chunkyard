@@ -38,7 +38,7 @@ public final class WorldShelf {
     /** Paper keeps the Nether and the End next to a world and not inside, up to Minecraft 1.21. */
     private static final List<String> OTHER_DIMENSIONS = List.of("_nether", "_the_end");
     private static final String NOTES = "chunkyard.properties";
-    private static final String NAME = "name";
+    public static final String NAME = "name";
     private static final String PICTURE = "picture";
     private static final String SEED = "seed";
     /** In front of a game rule as it was when the server last said so. */
@@ -103,6 +103,11 @@ public final class WorldShelf {
     /** Whether somebody could miss the world that is in use, because Minecraft has created it already. */
     public boolean hasBeenPlayed(ServerId server) {
         return folders.contains(server, inUse(server) + "/" + LevelFile.NAME);
+    }
+
+    /** Whether people can call a world like that. */
+    public static boolean isName(String text) {
+        return ManageWorlds.isName(text);
     }
 
     /** Empty for the first world, as long as nobody has named it. */

@@ -39,6 +39,10 @@ public final class FakeRuntime implements ServerRuntime {
         serversHang = hang;
     }
 
+    public void goAway() {
+        reachable = false;
+    }
+
     @Override
     public int memory() {
         requireReachable();
@@ -91,6 +95,15 @@ public final class FakeRuntime implements ServerRuntime {
     @Override
     public void stop(ServerId server, Duration patience) {
         runs.get(server).end(RunEnd.FINISHED);
+    }
+
+    @Override
+    public void forget(ServerId server) {
+        requireReachable();
+        if (isRunning(server)) {
+            throw new ChunkyardException(ErrorCode.RUNTIME_REFUSED);
+        }
+        runs.remove(server);
     }
 
     @Override

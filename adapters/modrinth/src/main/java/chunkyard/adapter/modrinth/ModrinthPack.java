@@ -17,6 +17,7 @@ import java.util.zip.ZipOutputStream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import chunkyard.core.mod.Friends;
 import chunkyard.core.mod.Pack;
 import chunkyard.core.mod.Pack.Base;
 import chunkyard.core.mod.Pack.Part;
@@ -37,6 +38,8 @@ class ModrinthPack implements PackFormat {
 
     /** Goes over the files of the game as it is. */
     private static final String EXTRAS = "client-overrides/";
+    private static final String FOR_SERVERS = "server-overrides/";
+    private static final String FOR_ALL = "overrides/";
     /** The list of servers in the game. */
     private static final String SERVERS = EXTRAS + "servers.dat";
     static final String INDEX = "modrinth.index.json";
@@ -62,14 +65,17 @@ class ModrinthPack implements PackFormat {
             if (known.isPresent()) {
                 files.add(describe(part, known.get().jar()));
             } else {
-                zip.putNextEntry(new ZipEntry(EXTRAS + "mods/" + part.mod().file()));
+                zip.putNextEntry(new ZipEntry((!pack.address().isEmpty() ? EXTRAS
+                        : part.mod().friends() == Friends.NOTHING ? FOR_SERVERS : FOR_ALL) + "mods/" + part.mod().file()));
                 try (InputStream content = part.content().get()) {
                     content.transferTo(zip);
                 }
             }
         }
-        zip.putNextEntry(new ZipEntry(SERVERS));
-        zip.write(serverList(pack));
+        if (!pack.address().isEmpty()) {
+            zip.putNextEntry(new ZipEntry(SERVERS));
+            zip.write(serverList(pack));
+        }
         zip.putNextEntry(new ZipEntry(INDEX));
         Map<String, Object> index = new LinkedHashMap<>();
         index.put("formatVersion", 1);
@@ -107,7 +113,8 @@ class ModrinthPack implements PackFormat {
         return Map.of(
                 "path", "mods/" + part.mod().file(),
                 "hashes", Map.of("sha1", jar.sha1(), "sha512", jar.sha512()),
-                "env", Map.of("client", part.needed() ? "required" : "optional", "server", "required"),
+                "env", Map.of("client", part.needed() ? "required"
+                        : part.mod().friends() == Friends.NOTHING ? "unsupported" : "optional", "server", "required"),
                 "downloads", List.of(jar.address()),
                 "fileSize", jar.size());
     }
