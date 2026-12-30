@@ -167,6 +167,13 @@ as MCP, add a module under `adapters`, add it to `settings.gradle.kts` and `boot
 
 Database changes are Flyway scripts in the adapter that owns the table. Their numbers count across all modules.
 
+The floating islands are drawn in the browser with WebGL and without a library, in `frontend/src/lib/worlds/island`. `plans.ts`
+holds the same blocks as the still pictures next to it. `Island.svelte` turns what is known about a server into a `Mood`, and
+`feelOf` in `island.ts` says what that looks like. A day on the islands takes 20 minutes, as in Minecraft. One hidden canvas draws
+all of them one after the other, because browsers only allow a few 3D canvases. An island stands still while its server is paused
+or off, and nothing is drawn that cannot be seen. Small pictures use `World.svelte`, which also takes over if a browser has no
+WebGL 2 or somebody prefers less motion.
+
 Texts live in `frontend/src/lib/i18n`, one file per language, and the sentences for failed requests in
 `errors.properties` in `adapters/rest`.
 

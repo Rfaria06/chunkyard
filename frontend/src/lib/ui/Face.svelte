@@ -1,15 +1,9 @@
 <script lang="ts">
+	import { looksOf } from './face.ts';
+
 	let { id, size = 26 }: { id: string; size?: number } = $props();
 
-	const skins = ['#E8B48C', '#F0C8A0', '#8A5A3C', '#C68A5E', '#F3CFB0'];
-	const hairs = ['#3B2A20', '#D9A238', '#23232B', '#8C4A20', '#A33A45', '#6B6B72'];
-	const eyes = ['#4A3A2E', '#2F56A8', '#3F7A5A', '#3E3E46'];
-
-	/** The same person always gets the same face. */
-	const number = $derived([...id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7));
-	const skin = $derived(skins[number % skins.length]);
-	const hair = $derived(hairs[(number >>> 4) % hairs.length]);
-	const eye = $derived(eyes[(number >>> 9) % eyes.length]);
+	const { skin, hair, eye } = $derived(looksOf(id));
 </script>
 
 <svg aria-hidden="true" viewBox="0 0 8 8" width={size} height={size} shape-rendering="crispEdges">

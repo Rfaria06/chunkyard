@@ -7,12 +7,13 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Copy from '#lib/ui/Copy.svelte';
 	import Dot from '#lib/ui/Dot.svelte';
-	import World from '#lib/worlds/World.svelte';
+	import Island from '#lib/worlds/Island.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { data } = $props();
 
 	let explaining = $state(false);
+	let glow = $state<string>();
 
 	const title = $derived(t.join.title(data.server));
 	const others = $derived(data.versions.filter((version) => version !== data.version));
@@ -72,8 +73,18 @@
 {/snippet}
 
 <div class="page">
-	<header style:--glow={worlds[data.picture].glow}>
-		<World picture={data.picture} width={216} />
+	<header style:--glow={glow ?? worlds[data.picture].glow}>
+		<div class="island">
+			<!-- Who is playing is nobody's business here, only how many. -->
+			<Island
+				picture={data.picture}
+				width={216}
+				mood={data.paused ? 'PAUSED' : data.online ? 'AWAKE' : 'ASLEEP'}
+				names={Array.from({ length: data.playing }, (_, index) => `${index} friend`)}
+				madeUp
+				bind:glow
+			/>
+		</div>
 		<h1>{title}</h1>
 		<div class="status">
 			<span class="badge">
@@ -168,9 +179,14 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 10px;
+		overflow: clip;
 		padding: 22px 20px 16px;
 		background: radial-gradient(75% 75% at 50% 34%, var(--glow) 0%, var(--card) 100%);
 		box-shadow: inset 0 0 0 1px #282828;
+	}
+
+	.island {
+		margin: 16px 0 34px;
 	}
 
 	h1 {
