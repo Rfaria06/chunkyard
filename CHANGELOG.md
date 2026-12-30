@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Rfaria06/chunkyard/compare/v0.2.0...v0.2.1) (2026-12-30)
+
+
+### Fixed
+
+* keep a server without enough memory from slowing down the computer ([43e56d5](https://github.com/Rfaria06/chunkyard/commit/43e56d5f5dfb80c9b7432ed4b9cbd3a0d0fc4bc4))
+
 ## [0.2.0](https://github.com/Rfaria06/chunkyard/compare/v0.1.0...v0.2.0) (2026-12-30)
 
 
