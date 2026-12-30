@@ -56,6 +56,11 @@ class DockerRuntime implements ServerRuntime {
 
     private static final String FOLDER = "/server";
     private static final long MEGABYTE = 1024 * 1024;
+    /**
+     * As good as none, because a server that is moved to the disk slows down the whole computer. Docker does not tell systemd
+     * about a limit of zero, and systemd then lifts it with its next reload, such as after an update of the computer.
+     */
+    private static final long SWAP = MEGABYTE;
     private static final int MANY_CONNECTIONS = 200;
     private static final Duration PATIENCE = Duration.ofSeconds(10);
     /**
@@ -159,7 +164,7 @@ class DockerRuntime implements ServerRuntime {
                         .withMounts(List.of(mounts.mount(docker, folder, FOLDER)))
                         .withNetworkMode(nameOf(launch.server()))
                         .withMemory(memory)
-                        .withMemorySwap(memory)
+                        .withMemorySwap(memory + SWAP)
                         .withPidsLimit(2048L)
                         .withCapDrop(Capability.ALL)
                         .withSecurityOpts(List.of("no-new-privileges"))

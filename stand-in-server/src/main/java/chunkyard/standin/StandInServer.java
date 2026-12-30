@@ -242,15 +242,11 @@ public final class StandInServer {
 
     private void leak() {
         while (true) {
-            try {
-                ByteBuffer part = ByteBuffer.allocateDirect(1 << 20);
-                while (part.hasRemaining()) {
-                    part.putLong(1);
-                }
-                leak.add(part);
-            } catch (OutOfMemoryError e) {
-                // Linux can refuse before it ends the program, which is what this is for.
+            ByteBuffer part = ByteBuffer.allocateDirect(16 << 20);
+            while (part.hasRemaining()) {
+                part.putLong(1);
             }
+            leak.add(part);
         }
     }
 

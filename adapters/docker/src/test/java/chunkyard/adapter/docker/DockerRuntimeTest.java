@@ -155,6 +155,20 @@ class DockerRuntimeTest {
         assertThat(leak.get(60, TimeUnit.SECONDS)).as("It said %s", output).isEqualTo(RunEnd.OUT_OF_MEMORY);
     }
 
+    /** The test above failed now and then on Linux, whenever systemd was reloaded meanwhile. */
+    @Test
+    void aServerHasALimitForSwapThatSystemdKnows() throws IOException {
+        runtime.start(launch(256), percent -> {
+        });
+
+        var config = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
+        try (var docker = DockerClientImpl.getInstance(config,
+                new ApacheDockerHttpClient.Builder().dockerHost(config.getDockerHost()).build())) {
+            var limits = docker.inspectContainerCmd("chunkyard-" + server).exec().getHostConfig();
+            assertThat(limits.getMemorySwap() - limits.getMemory()).isBetween(1L, 1L << 20);
+        }
+    }
+
     @Test
     void runsAnInstallerInTheFolderOfTheServerUntilItEnds() throws Exception {
         for (int time = 0; time < 2; time++) {

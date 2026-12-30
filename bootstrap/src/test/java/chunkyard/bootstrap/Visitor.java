@@ -10,11 +10,19 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.assertions.PlaywrightAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.Cookie;
 
 /** Somebody with a browser. The people they can sign in as come from dev-realm.json, and their password is their name. */
 final class Visitor implements AutoCloseable {
+
+    /** In milliseconds. Costs nothing if everything works, and the computers of GitHub are sometimes very busy. */
+    private static final double PATIENCE = 30_000;
+
+    static {
+        PlaywrightAssertions.setDefaultAssertionTimeout(PATIENCE);
+    }
 
     private final Playwright playwright = Playwright.create();
     private final Browser browser = playwright.chromium().launch();
@@ -24,7 +32,7 @@ final class Visitor implements AutoCloseable {
 
     Visitor(URI app) {
         context = browser.newContext(new Browser.NewContextOptions().setBaseURL(app.toString()));
-        context.setDefaultTimeout(10_000);
+        context.setDefaultTimeout(PATIENCE);
         page = context.newPage();
         page.onPageError(problems::add);
         page.onConsoleMessage(message -> {

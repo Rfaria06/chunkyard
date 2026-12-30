@@ -98,6 +98,10 @@ jobs:
             echo "IMAGE_TAGS=$tags"
           } >> "$GITHUB_ENV"
 
+      # Not next to the tests: it also installs packages, and Ubuntu then restarts services and reloads systemd.
+      - name: Install the browser
+        run: gradle :bootstrap:installBrowser
+
       - name: Build and test
         run: gradle build
 
