@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.2.0](https://github.com/Rfaria06/chunkyard/compare/v0.1.0...v0.2.0) (2026-12-30)
+
+
+### New
+
+* check this computer before the first server, and say what is missing ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* choose how long backups are kept ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* find out whether friends can reach a server from outside, and what to change if not ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* get mods and modpacks from CurseForge too ([7354289](https://github.com/Rfaria06/chunkyard/commit/735428973dde50254614f688f8d2ad5de36a5195))
+* import a server or a world from a zip file ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* let friends help on the servers you choose ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* make a new link to the join page, so that the old one stops working ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* make a server from a ready-made modpack ([e6ad958](https://github.com/Rfaria06/chunkyard/commit/e6ad9587892b356180174c8d7577b96b664a7243))
+* move a server to a new Minecraft together with its mods ([df8d8d2](https://github.com/Rfaria06/chunkyard/commit/df8d8d26066a673c3ffc5c833c970143c34ef7a1))
+* put a server into the archive and bring it back years later, or delete it for good ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* run servers with NeoForge or Forge ([e93c63d](https://github.com/Rfaria06/chunkyard/commit/e93c63da33d663a4888c74d9e31216480327694b))
+* save the mods of a server as a modpack for others ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* say so on the start page when a server is not running or the disk is almost full ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* see who did what on your servers, and undo it ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* show how well a server runs, and when it is paused ([9df6e36](https://github.com/Rfaria06/chunkyard/commit/9df6e36edafd9a16e8702cd387349ba5e610e0b6))
+* show the port of every server ([87b8b96](https://github.com/Rfaria06/chunkyard/commit/87b8b963a0522d3ec4b2e58bee2730a54ac6fcdd))
+* suggest more memory for a server with many mods ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+* try versions of Minecraft and Paper that are not finished yet ([a13f1a7](https://github.com/Rfaria06/chunkyard/commit/a13f1a7b719df94ddece7b07d7f1abd1bfd8e5bd))
+
+
+### Fixed
+
+* always say why a server did not get another version ([2cbe2a6](https://github.com/Rfaria06/chunkyard/commit/2cbe2a6f4e535b8ee7a3d0d6f5f579eb0ab21a68))
+* always show until when somebody is banned ([76a007a](https://github.com/Rfaria06/chunkyard/commit/76a007a82ccb3f3ce3782f5aed9a1da677cb686e))
+* call a modpack what its page calls it ([3d0c4c5](https://github.com/Rfaria06/chunkyard/commit/3d0c4c506a051e07b11a624d252b7674cefee4e3))
+* keep mods that need something the makers of a modpack left out ([670f708](https://github.com/Rfaria06/chunkyard/commit/670f708991f4492e61e8629224620550ff6f3e53))
+* show mods as they are after a change made at a bad moment ([9a11887](https://github.com/Rfaria06/chunkyard/commit/9a118870241a34d08ea149da9a48f966bf305618))
+* tell PaperMC where to reach the makers of Chunkyard ([bfd3e3b](https://github.com/Rfaria06/chunkyard/commit/bfd3e3b4ae8719d25c176a22ab752d2e3f5bb023))
+
 ## 0.1.0 (2026-12-29)
 
 
