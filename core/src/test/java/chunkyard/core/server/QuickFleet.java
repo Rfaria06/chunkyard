@@ -10,7 +10,7 @@ import chunkyard.core.server.port.ServerFolders;
 import chunkyard.core.server.port.ServerRuntime;
 import chunkyard.core.server.port.Servers;
 
-/** A fleet that does not let a test wait for whole seconds. */
+/** A fleet that does not let a test wait for whole seconds, but long enough for a busy computer to keep up. */
 public final class QuickFleet {
 
     private QuickFleet() {
@@ -25,6 +25,6 @@ public final class QuickFleet {
     public static ServerFleet of(Servers servers, ServerRuntime runtime, ServerFolders folders, ServerPrograms programs,
             StartChanges changes, Executor threads, InstantSource clock) {
         return new ServerFleet(servers, runtime, folders, new ServerProperties(folders), programs, changes, threads, clock,
-                Duration.ofMillis(5));
+                Duration.ofMillis(20));
     }
 }

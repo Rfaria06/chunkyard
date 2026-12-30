@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 
 import chunkyard.core.ChunkyardException;
 import chunkyard.core.ErrorCode;
@@ -146,7 +147,7 @@ public final class FakeRuntime implements ServerRuntime {
 
         final Launch launch;
         public final List<String> typed = Collections.synchronizedList(new ArrayList<>());
-        private final List<String> printed = new ArrayList<>();
+        private final List<Printed> printed = new ArrayList<>();
         private final InstantSource clock;
         private RunEnd end;
 
@@ -156,7 +157,9 @@ public final class FakeRuntime implements ServerRuntime {
         }
 
         public synchronized void prints(String... lines) {
-            printed.addAll(List.of(lines));
+            // The time belongs to a line, as with a real server. Whoever reads it can be late, or read it once more.
+            Instant at = clock.instant();
+            Stream.of(lines).map(line -> new Printed(at, line)).forEach(printed::add);
             notifyAll();
         }
 
@@ -171,7 +174,7 @@ public final class FakeRuntime implements ServerRuntime {
 
         private RunEnd follow(BiConsumer<Instant, String> output) throws InterruptedException {
             for (int next = 0;; next++) {
-                String line;
+                Printed line;
                 synchronized (this) {
                     while (next == printed.size() && end == null) {
                         wait();
@@ -181,8 +184,11 @@ public final class FakeRuntime implements ServerRuntime {
                     }
                     line = printed.get(next);
                 }
-                output.accept(clock.instant(), line);
+                output.accept(line.at(), line.text());
             }
+        }
+
+        private record Printed(Instant at, String text) {
         }
     }
 }
