@@ -191,10 +191,14 @@ public final class ManageMods {
      */
     public ModList upload(Actor actor, ServerId id, String name, InputStream content) {
         actor.requireAdmin();
-        Mod mod = shelf.upload(server(id), fileName(name), content);
-        return change(actor, id, What.MOD_ADDED, true, plan -> {
-            requireNoConflict(plan, plan.add(mod));
-            return mod.name();
+        Server server = server(id);
+        String file = fileName(name);
+        return shelf.whileFilesArrive(id, () -> {
+            Mod mod = shelf.upload(server, file, content);
+            return change(actor, id, What.MOD_ADDED, true, plan -> {
+                requireNoConflict(plan, plan.add(mod));
+                return mod.name();
+            });
         });
     }
 

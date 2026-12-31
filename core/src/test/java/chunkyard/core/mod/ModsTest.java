@@ -478,6 +478,27 @@ class ModsTest {
     }
 
     @Test
+    void anUploadedFileIsStillThereWhenSomethingElseHappensMeanwhile() {
+        ServerId server = playedServer();
+        catalog.offers("backpacks", 1);
+        mods.add(ground.alex, server, "backpacks");
+        ground.controlServer.restart(ground.alex, server);
+        await(() -> ground.state(server) == ServerState.STARTING);
+
+        catalog.meanwhile(() -> ground.getOnline(server));
+        mods.upload(ground.alex, server, "first.jar", content("first work"));
+        catalog.meanwhile(() -> mods.upload(ground.alex, server, "third.jar", content("third work")));
+        mods.upload(ground.alex, server, "second.jar", content("second work"));
+        ground.restart(server);
+
+        assertThat(file(server, "mods/first.jar")).isEqualTo("first work");
+        assertThat(file(server, "mods/second.jar")).isEqualTo("second work");
+        assertThat(file(server, "mods/third.jar")).isEqualTo("third work");
+        assertThat(file(server, "mods/backpacks-1.jar")).isEqualTo("backpacks 1");
+        await(() -> ground.folders.files(server).stream().noneMatch(file -> file.path().startsWith(".chunkyard/")));
+    }
+
+    @Test
     void whatSomebodyPutsThereByHandIsKnownAsWell() {
         ServerId server = playedServer();
         Release release = catalog.offers("backpacks", 1);

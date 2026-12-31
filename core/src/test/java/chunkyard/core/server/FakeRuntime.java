@@ -149,6 +149,7 @@ public final class FakeRuntime implements ServerRuntime {
         public final List<String> typed = Collections.synchronizedList(new ArrayList<>());
         private final List<Printed> printed = new ArrayList<>();
         private final InstantSource clock;
+        private int heard;
         private RunEnd end;
 
         Run(Launch launch, InstantSource clock) {
@@ -172,6 +173,11 @@ public final class FakeRuntime implements ServerRuntime {
             return end;
         }
 
+        /** Whether everything that was printed until now has had its effect. */
+        public synchronized boolean isHeard() {
+            return heard == printed.size();
+        }
+
         private RunEnd follow(BiConsumer<Instant, String> output) throws InterruptedException {
             for (int next = 0;; next++) {
                 Printed line;
@@ -185,6 +191,9 @@ public final class FakeRuntime implements ServerRuntime {
                     line = printed.get(next);
                 }
                 output.accept(line.at(), line.text());
+                synchronized (this) {
+                    heard = Math.max(heard, next + 1);
+                }
             }
         }
 

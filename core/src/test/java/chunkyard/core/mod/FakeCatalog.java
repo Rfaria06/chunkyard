@@ -28,6 +28,13 @@ public final class FakeCatalog implements ModCatalog {
     private final Map<String, Optional<Release>> special = new LinkedHashMap<>();
     public volatile boolean offline;
     public volatile boolean downloadsFail;
+    /** What happens elsewhere while somebody waits for the next answer about files. */
+    private Runnable meanwhile = () -> {
+    };
+
+    public void meanwhile(Runnable happens) {
+        meanwhile = happens;
+    }
 
     public Release offers(String project, int number, Friends friends, List<String> needs, List<String> conflicts) {
         String content = project + " " + number;
@@ -78,6 +85,10 @@ public final class FakeCatalog implements ModCatalog {
     @Override
     public Map<String, Release> recognise(ServerKind kind, Collection<String> sha1s) {
         requireOnline();
+        Runnable now = meanwhile;
+        meanwhile = () -> {
+        };
+        now.run();
         return sha1s.stream().filter(bySha1::containsKey).collect(Collectors.toMap(sha1 -> sha1, bySha1::get));
     }
 

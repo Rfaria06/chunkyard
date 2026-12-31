@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,6 +73,9 @@ public final class ModShelf {
     private final PropertyFiles files;
     /** Updates from CurseForge, which nobody may write down. */
     private final Map<ServerId, List<Release>> unwritten = new ConcurrentHashMap<>();
+    /** How many people bring files right now, for changes that are not written down yet. */
+    private final Map<ServerId, Integer> bringing = new HashMap<>();
+    private final Set<ServerId> toClear = new HashSet<>();
     private final ModCatalogs catalog;
     private final JarReader jars;
 
@@ -554,7 +558,33 @@ public final class ModShelf {
         }
     }
 
+    /**
+     * Files arrive before anything says what they are for, so until the change is written down, nobody clears them away. That
+     * could be somebody else who changes something, or the server when it is online with its last changes.
+     *
+     * @param change gets files and writes down what they are for
+     */
+    <T> T whileFilesArrive(ServerId server, Supplier<T> change) {
+        synchronized (this) {
+            bringing.merge(server, 1, Integer::sum);
+        }
+        try {
+            return change.get();
+        } finally {
+            synchronized (this) {
+                boolean last = bringing.computeIfPresent(server, (_, people) -> people == 1 ? null : people - 1) == null;
+                if (last && toClear.remove(server)) {
+                    clearUploads(server, changes(server));
+                }
+            }
+        }
+    }
+
     private void clearUploads(ServerId server, Changes needed) {
+        if (bringing.containsKey(server)) {
+            toClear.add(server);
+            return;
+        }
         Set<String> wanted = needed.wishes().values().stream().flatMap(Optional::stream).map(Mod::file)
                 .collect(Collectors.toSet());
         trial(server).ifPresent(trial -> trial.changes().wishes().values().stream().flatMap(Optional::stream)

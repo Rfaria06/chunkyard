@@ -144,8 +144,11 @@ public final class Playground implements AutoCloseable {
 
     public void getOnline(ServerId server) {
         await(() -> state(server) == ServerState.STARTING);
-        runtime.runs.get(server).prints(LogLines.DONE);
+        FakeRuntime.Run run = runtime.runs.get(server);
+        run.prints(LogLines.DONE);
         await(() -> state(server) == ServerState.ONLINE);
+        // It is online a moment before its last changes are written down.
+        await(run::isHeard);
     }
 
     public ServerId stoppedServer(String version) {
