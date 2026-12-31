@@ -71,7 +71,7 @@ class PlayersTest {
         players.remove(ground.alex, server, MIKA.id());
 
         assertThat(ground.typed(server)).contains("whitelist reload", "kick Mika");
-        await(() -> list(server, MIKA).filter(Player::playing).isEmpty());
+        await(() -> list(server, MIKA).filter(player -> !player.playing()).isPresent());
         assertThat(list(server, MIKA)).contains(
                 new Player(MIKA, Role.PLAYER, false, false, Optional.of(START), Optional.empty()));
     }

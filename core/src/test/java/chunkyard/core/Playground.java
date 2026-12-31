@@ -115,7 +115,7 @@ public final class Playground implements AutoCloseable {
             case "ban" -> files.banned.put(server, List.of(
                     new PlayerFiles.Banned(named(words[1]), words.length > 2 ? words[2] : "", runtime.now)));
             case "pardon" -> files.banned.put(server, List.of());
-            case "kick" -> print(server, words[1] + " left the game");
+            case "kick" -> runtime.runs.get(server).prints(LogLines.info(words[1] + " left the game"));
             default -> {
             }
         }
@@ -144,11 +144,8 @@ public final class Playground implements AutoCloseable {
 
     public void getOnline(ServerId server) {
         await(() -> state(server) == ServerState.STARTING);
-        FakeRuntime.Run run = runtime.runs.get(server);
-        run.prints(LogLines.DONE);
+        printLine(server, LogLines.DONE);
         await(() -> state(server) == ServerState.ONLINE);
-        // It is online a moment before its last changes are written down.
-        await(run::isHeard);
     }
 
     public ServerId stoppedServer(String version) {
@@ -184,7 +181,14 @@ public final class Playground implements AutoCloseable {
     }
 
     public void print(ServerId server, String text) {
-        runtime.runs.get(server).prints(LogLines.info(text));
+        printLine(server, LogLines.info(text));
+    }
+
+    /** What a server prints can show a moment before all of it is written down, so this waits for the end of that. */
+    private void printLine(ServerId server, String line) {
+        FakeRuntime.Run run = runtime.runs.get(server);
+        run.prints(line);
+        await(run::isHeard);
     }
 
     public List<String> typed(ServerId server) {
