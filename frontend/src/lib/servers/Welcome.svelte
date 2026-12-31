@@ -6,7 +6,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import World from '#lib/worlds/World.svelte';
+	import Island from '#lib/worlds/Island.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { name }: { name: string } = $props();
@@ -24,6 +24,7 @@
 	});
 
 	let router: Dialog;
+	let glow = $state<string>();
 
 	$effect(() => {
 		api
@@ -39,7 +40,7 @@
 	</span>
 {/snippet}
 
-<section style:--glow={worlds.MEADOW.glow}>
+<section style:--glow={glow ?? worlds.MEADOW.glow}>
 	<div class="words">
 		<div>
 			<h2>{words.title(name)}</h2>
@@ -105,7 +106,7 @@
 			<Button href="/servers/import">{t.newServer.import}</Button>
 		</div>
 	</div>
-	<World picture="MEADOW" width={210} />
+	<div class="island"><Island picture="MEADOW" width={210} mood="AWAKE" bind:glow /></div>
 </section>
 
 <Dialog bind:this={router} title={words.router}>
@@ -125,6 +126,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		overflow: clip;
 		gap: 24px 48px;
 		padding: 28px 48px 28px 28px;
 		border: 1px solid var(--line);
@@ -133,6 +135,8 @@
 	}
 
 	.words {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex: 1 1 380px;
 		flex-direction: column;
@@ -216,8 +220,8 @@
 			padding: 22px 24px;
 		}
 
-		section > :global(img) {
-			margin: 0 auto;
+		.island {
+			margin: 20px auto 30px;
 		}
 	}
 </style>

@@ -12,10 +12,13 @@
 	import Copy from '#lib/ui/Copy.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { pageOf } from '#lib/ui/navigation.ts';
+	import Island, { moodOf } from '#lib/worlds/Island.svelte';
 	import World from '#lib/worlds/World.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { data, children } = $props();
+
+	let glow = $state<string>();
 
 	const server = $derived(live.servers.find(({ id }) => id === data.server.id) ?? data.server);
 	const status = $derived(server.status);
@@ -75,7 +78,7 @@
 
 {#if page.url.pathname === overview}
 	<div class="wide">
-		<div class="hero" style:--glow={worlds[server.picture].glow}>
+		<div class="hero" style:--glow={glow ?? worlds[server.picture].glow}>
 			<div class="words">
 				<Status {server} />
 				<h1>{server.name} <span>{server.version}</span></h1>
@@ -112,7 +115,15 @@
 					{/if}
 				</Controls>
 			</div>
-			<World picture={server.picture} width={230} />
+			<div class="island">
+				<Island
+					picture={server.picture}
+					width={230}
+					mood={moodOf(server)}
+					names={status.players}
+					bind:glow
+				/>
+			</div>
 		</div>
 	</div>
 {:else}
@@ -177,6 +188,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px 40px;
+		overflow: clip;
 		min-height: 336px;
 		padding: 24px 40px 24px 28px;
 		border: 1px solid var(--line);
@@ -185,6 +197,8 @@
 	}
 
 	.words {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex: 1 1 380px;
 		flex-direction: column;
@@ -294,8 +308,8 @@
 			gap: 0 16px;
 		}
 
-		.hero > :global(img) {
-			margin: 0 auto;
+		.island {
+			margin: 20px auto 30px;
 		}
 	}
 </style>

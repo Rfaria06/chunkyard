@@ -3,7 +3,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { shortDay } from '#lib/time.svelte.ts';
 	import { pageOf } from '#lib/ui/navigation.ts';
-	import World from '#lib/worlds/World.svelte';
+	import Island, { moodOf } from '#lib/worlds/Island.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 	import Controls from './Controls.svelte';
 	import Leaving from './Leaving.svelte';
@@ -13,6 +13,8 @@
 
 	let { server }: { server: Server } = $props();
 
+	let glow = $state<string>();
+
 	const status = $derived(server.status);
 	const about = $derived(
 		status.state === 'OFF' && server.lastPlayed
@@ -21,7 +23,7 @@
 	);
 </script>
 
-<article style:--glow={worlds[server.picture].glow}>
+<article style:--glow={glow ?? worlds[server.picture].glow}>
 	<div class="words">
 		<div>
 			<Status {server} />
@@ -50,7 +52,15 @@
 			<Controls {server} />
 		{/if}
 	</div>
-	<World picture={server.picture} width={210} />
+	<div class="island">
+		<Island
+			picture={server.picture}
+			width={210}
+			mood={moodOf(server)}
+			names={status.players}
+			bind:glow
+		/>
+	</div>
 </article>
 
 <style>
@@ -58,6 +68,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		overflow: clip;
 		min-height: 316px;
 		padding: 22px 20px 22px 24px;
 		border: 1px solid var(--line);
@@ -66,6 +77,8 @@
 	}
 
 	.words {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex: 1 1 200px;
 		flex-direction: column;
@@ -104,13 +117,13 @@
 		gap: 12px 16px;
 	}
 
-	article > :global(img) {
+	.island {
 		flex: 0 1 210px;
 		min-width: 0;
 	}
 
 	@media (max-width: 480px) {
-		article > :global(img) {
+		.island {
 			flex-basis: 120px;
 		}
 	}

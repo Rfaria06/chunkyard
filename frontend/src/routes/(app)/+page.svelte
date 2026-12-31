@@ -8,10 +8,12 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
-	import World from '#lib/worlds/World.svelte';
+	import Island from '#lib/worlds/Island.svelte';
 	import { worlds } from '#lib/worlds/worlds.ts';
 
 	let { data } = $props();
+
+	let glow = $state<string>();
 </script>
 
 {#snippet newServer()}
@@ -37,12 +39,12 @@
 	{:else if data.me.admin}
 		<Welcome name={data.me.name} />
 	{:else}
-		<section style:--glow={worlds.MEADOW.glow}>
+		<section style:--glow={glow ?? worlds.MEADOW.glow}>
 			<div class="words">
 				<h2>{t.servers.empty}</h2>
 				<p class="muted">{t.servers.emptyHelper}</p>
 			</div>
-			<World picture="MEADOW" width={210} />
+			<div class="island"><Island picture="MEADOW" width={210} mood="AWAKE" bind:glow /></div>
 		</section>
 	{/if}
 	{#if data.me.admin}<Archive />{/if}
@@ -60,6 +62,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		overflow: clip;
 		gap: 24px;
 		min-height: 316px;
 		padding: 22px 48px 22px 24px;
@@ -69,6 +72,8 @@
 	}
 
 	.words {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex: 1 1 200px;
 		flex-direction: column;
@@ -86,8 +91,8 @@
 			padding: 22px 24px;
 		}
 
-		section > :global(img) {
-			margin: 0 auto;
+		.island {
+			margin: 20px auto 30px;
 		}
 	}
 </style>
