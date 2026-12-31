@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/Rfaria06/chunkyard/compare/v0.2.1...v0.3.0) (2026-12-31)
+
+
+### New
+
+* bring the islands to life, with day, night and whoever is playing ([#4](https://github.com/Rfaria06/chunkyard/issues/4)) ([0def53f](https://github.com/Rfaria06/chunkyard/commit/0def53f2af7d4e21b1d15a555dae1a793480134f))
+
+
+### Fixed
+
+* keep an uploaded mod when something else happens meanwhile ([b317787](https://github.com/Rfaria06/chunkyard/commit/b317787296240c5dac2728b104a2ac1913b5a88a))
+* remember the newest game rules when a server has just started ([151c1f2](https://github.com/Rfaria06/chunkyard/commit/151c1f2113cd9eed469fa7050107bc929d5dd2e0))
+
 ## [0.2.1](https://github.com/Rfaria06/chunkyard/compare/v0.2.0...v0.2.1) (2026-12-30)
 
 
