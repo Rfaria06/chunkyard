@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +40,8 @@ public final class GameRules implements ServerEvents {
 
     private final ServerFleet fleet;
     private final WorldShelf shelf;
+    /** Whoever asks or tells a server also writes it down before the next one does, or an older answer could be the last. */
+    private final Map<ServerId, Object> talking = new ConcurrentHashMap<>();
 
     public GameRules(ServerFleet fleet, WorldShelf shelf) {
         this.fleet = fleet;
@@ -86,10 +89,20 @@ public final class GameRules implements ServerEvents {
         ask(server.id(), world, rules);
     }
 
+    private Object talking(ServerId server) {
+        return talking.computeIfAbsent(server, _ -> new Object());
+    }
+
     private void tell(Server server, String world, Map<Setting, Rule> rules, Map<Setting, String> values) {
         if (values.isEmpty()) {
             return;
         }
+        synchronized (talking(server.id())) {
+            tellNow(server, world, rules, values);
+        }
+    }
+
+    private void tellNow(Server server, String world, Map<Setting, Rule> rules, Map<Setting, String> values) {
         List<String> commands = values.entrySet().stream()
                 .map(change -> "gamerule " + rules.get(change.getKey()).name() + " "
                         + rules.get(change.getKey()).toMinecraft(change.getValue()))
@@ -110,8 +123,14 @@ public final class GameRules implements ServerEvents {
         shelf.note(server.id(), world, known, done);
     }
 
-    /** The answers come in the same order as the questions. */
     private void ask(ServerId server, String world, Map<Setting, Rule> rules) {
+        synchronized (talking(server)) {
+            askNow(server, world, rules);
+        }
+    }
+
+    /** The answers come in the same order as the questions. */
+    private void askNow(ServerId server, String world, Map<Setting, Rule> rules) {
         List<Setting> asked = List.copyOf(rules.keySet());
         List<String> answers = fleet.ask(server,
                 asked.stream().map(setting -> "gamerule " + rules.get(setting).name()).toList(), ANSWER);
